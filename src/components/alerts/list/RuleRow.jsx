@@ -8,8 +8,8 @@ import { managedText } from './ruleDisplay'
 /**
  * One rule, as D3's row anatomy lays it out: its state (and any snooze or mute
  * beside it), the pin that keeps it at the top of the list, its name as a real
- * link and any "managed by" note, how long it has been in its state, and its
- * controls. Who it tells and its scope (the service, endpoint or host it
+ * link with how long it has been in its state and any "managed by" note small
+ * under it, and its controls. Who it tells and its scope (the service, endpoint or host it
  * watches) moved to the expanded panel on 2026-12-02, at the user's request.
  * The condition sentence ("Error % > 3% critical…"), the current value, its
  * threshold multiple and a trend sparkline shared the row until 2026-11-26;
@@ -103,15 +103,13 @@ export default function RuleRow({
           <a className="rtab-rule-name" href={rulePath(view.id)} onClick={openRule} title={name}>{name}</a>
           {showSource && <span className="rtab-source" title={managed ?? undefined}>{SOURCE_LABELS[source]}</span>}
         </div>
-        {managed && (
-          <div className="rtab-rule-sentence">
-            <span className="rtab-managed">{managed}</span>
-          </div>
-        )}
-      </div>
-
-      <div className="rtab-rule-since">
-        <span className="rtab-since">{sinceText(view, nowSec)}</span>
+        {/* How long it has been in its state, small, under the name (the
+            user's call, 2 Dec 2026; it had a column of its own), then any
+            "From monitor…" note. */}
+        <div className="rtab-rule-sentence">
+          <span className="rtab-since">{sinceText(view, nowSec)}</span>
+          {managed && <span className="rtab-managed">{managed}</span>}
+        </div>
       </div>
 
       {/* Nothing in here toggles the row, a dialog a menu opens included. */}

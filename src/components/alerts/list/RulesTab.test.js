@@ -171,6 +171,14 @@ test('a row\'s controls: Snooze, View (an eye), Edit with its word, then Actions
   assert.match(block, /<\/svg>Actions<svg/)
 })
 
+test('how long a rule has been in its state sits small under its name, not in a column of its own', () => {
+  const html = page()
+  const start = html.indexOf('data-rule-id="501"')
+  const row = html.slice(start, html.indexOf('class="rtab-rule-actions"', start))
+  assert.match(row, /<div class="rtab-rule-main">[\s\S]*?class="rtab-rule-name"[\s\S]*?<div class="rtab-rule-sentence"><span class="rtab-since">Firing \d+m<\/span>/)
+  assert.doesNotMatch(html, /rtab-rule-since/)
+})
+
 test('no row carries Pause or Resume: both are in Actions, a paused rule\'s included', () => {
   const html = page()
   assert.doesNotMatch(html, /aria-label="(Pause|Resume) /)

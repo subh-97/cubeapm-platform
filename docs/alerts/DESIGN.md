@@ -310,7 +310,7 @@ incident still leads everything unpinned.
 | Name | A link to the rule page (its group is a tag in the expanded row) | plain text |
 | Sentence | `Error % > 3% critical, > 1% warning, for 5m`, from `describe.js`, above the raw query | raw PromQL alone in the expanded row |
 | Value | `14.2%` coloured by state, `4.7×` threshold, a sparkline over the range, and a delta vs the previous period | `0.29535866` |
-| Since | "Firing 13m" / "OK for 3d" / "Last fired 2h ago" | (none) |
+| Since | "Firing 13m" / "OK for 3d" / "Last fired 2h ago", small (11px, muted) under the name since 2026-12-02 — a column of its own until then | (none) |
 | Snooze | A menu: 5m / 15m / 30m / 1h / Custom… (firing and pending rows); icon-only since 2026-11-26, its name in `title`/`aria-label` | icon-only "Snooze" |
 | View | The rule's page: an eye alone, its name in `title`/`aria-label` (2026-12-02) | (the name link only) |
 | Edit | A link to the editor with its word (2026-12-02); inert, with the reason, on a read-only rule. Pause / Resume stood here as an icon-only button from 2026-11-26 until then, when it went back into Actions | part of the row's switch |
