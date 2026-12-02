@@ -12,7 +12,7 @@ import { renderToStaticMarkup } from 'react-dom/server.browser'
 import { resolveWindow } from '@/data/timeWindow'
 import { seededAlerts } from './fixtures.js'
 import {
-  LANE_CAP, buildLanes, clipIntervals, xPct, barTitle, focusRangeFor, seriesLabelText, timelineSummary,
+  LANE_CAP, buildLanes, clipIntervals, xPct, barTitle, focusRangeFor, seriesLabelText, timelineCounts, shortRangeLabel,
 } from './timelineLanes.js'
 import AlertTimeline from './AlertTimeline.jsx'
 
@@ -111,21 +111,23 @@ test('each bar is a real link to its rule and alert, titled with its word', () =
   assert.match(html, /<pattern id="rtab-hatch-/, 'pending is hatched')
 })
 
-test('the head sums the range up, short, and folds the panel to itself', () => {
+test('the head says the range, short, and folds the panel to itself; the legend counts critical and warning', () => {
   const critical = lanes.filter(l => l.worst === 'critical').length
   const warning = lanes.filter(l => l.worst === 'warning').length
   assert.ok(critical > 0 && warning > 0)
-  assert.equal(timelineSummary(lanes, hour), `Last 1 hr · ${critical} critical · ${warning} warning`)
-  const at = value => timelineSummary([], resolveWindow({ kind: 'preset', value }))
-  assert.equal(at('15m'), 'Last 15 min · 0 critical · 0 warning')
-  assert.equal(at('24h'), 'Last 24 hr · 0 critical · 0 warning')
-  assert.equal(at('7d'), 'Last 7 days · 0 critical · 0 warning')
+  assert.deepEqual(timelineCounts(lanes), { critical, warning })
+  assert.deepEqual(timelineCounts([]), { critical: 0, warning: 0 })
+  const at = value => shortRangeLabel(resolveWindow({ kind: 'preset', value }))
+  assert.equal(at('15m'), 'Last 15 min')
+  assert.equal(at('24h'), 'Last 24 hr')
+  assert.equal(at('7d'), 'Last 7 days')
 
   // The whole head is the button: its name is what it says, and it arrives folded.
   const html = markup({})
   assert.match(html, /^<div class="panel rtab-tl is-collapsed">/)
   const head = html.match(/<button[^>]*class="panel-head rtab-tl-head"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? ''
-  assert.match(head, new RegExp(`>Last 1 hr · ${critical} critical · ${warning} warning<`))
+  assert.match(head, />Last 1 hr</)
+  assert.doesNotMatch(head, /critical|warning/, 'the counts left the head')
   assert.match(head, /aria-expanded="false"/)
   assert.doesNotMatch(head, /aria-label=/, 'named by its own words')
   const bodyId = head.match(/aria-controls="([^"]+)"/)?.[1]
@@ -133,6 +135,11 @@ test('the head sums the range up, short, and folds the panel to itself', () => {
 
   const opened = markup({ defaultOpen: true })
   assert.match(opened, /^<div class="panel rtab-tl">/)
+  // The counts are on the legend, in brackets, read aloud with its words.
+  const legend = opened.match(/<div class="rtab-tl-legend">[\s\S]*?<\/div>/)?.[0] ?? ''
+  const words = legend.replace(/<!-- -->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+  assert.ok(words.startsWith(`Critical (${critical}) Warning (${warning}) Pending`), words)
+  assert.doesNotMatch(legend, /^<div class="rtab-tl-legend" aria-hidden/, 'its words are read, counts included')
   assert.match(opened, /class="panel-head rtab-tl-head is-divided" aria-expanded="true"/)
   assert.match(opened, new RegExp(`id="[^"]+" class="rtab-tl-body">`))
 })

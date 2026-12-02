@@ -13,20 +13,22 @@ const ICONS = { error: AlertTriangle, paused: Pause, nodata: CircleDashed }
 // The chip's word is the alert's state, never its severity: a critical or
 // warning alert reads Firing, and OK reads Normal, as the State filter does
 // (the user's call, 2 Dec 2026, replacing Q2's "a firing alert names its
-// severity"). The severity still shows, in the colour and the hover text.
+// severity"). Its colour is the state's too: every firing chip is red, a
+// warning one included (the user's call, the same day). The severity is in
+// the hover text, and in the value and timeline colours, which keep amber.
 const CHIP_WORD = { critical: 'Firing', warning: 'Firing', ok: 'Normal' }
 
 /**
  * An alert rule's evaluation state as a chip: Firing, Pending or Normal — or
  * Paused, Rule error or No data for a rule that is not evaluating. The colour
- * comes only from `statusForAlertState` (CLAUDE.md rule 1), so a firing chip
- * is red when critical and amber when warning. `detail` carries a rule error's
- * message into the hover text, which production never shows (R8).
+ * comes only from `statusForAlertState` (CLAUDE.md rule 1), asked for a firing
+ * alert as critical, so every Firing chip is red. `detail` carries a rule
+ * error's message into the hover text, which production never shows (R8).
  */
 export default function AlertStateChip({ state, severity, detail, className = '' }) {
   const key = alertStateKey(state, severity)
   if (!key) return null
-  const tone = statusForAlertState(state, severity)
+  const tone = statusForAlertState(state, state === 'firing' ? 'critical' : severity)
   const label = CHIP_WORD[key] ?? ALERT_STATE_LABELS[key]
   const severityWord = key === 'critical' || key === 'warning' ? ` (${key})` : ''
   const Icon = ICONS[key]

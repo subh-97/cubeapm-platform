@@ -135,14 +135,16 @@ export function shortRangeLabel(win) {
 }
 
 /**
- * The timeline head's summary: the range in short, then how many lanes
- * reached critical and how many warning at worst. A lane that only pended
+ * How many lanes reached critical, and how many warning, at worst — the
+ * legend's "Critical (6)" and "Warning (7)" (they summed the panel's head up
+ * until 2026-12-02, which now says only the range). A lane that only pended
  * counts in neither.
  */
-export function timelineSummary(lanes, win) {
-  const critical = lanes.filter(l => l.worst === 'critical').length
-  const warning = lanes.filter(l => l.worst === 'warning').length
-  return `${shortRangeLabel(win)} · ${critical} critical · ${warning} warning`
+export function timelineCounts(lanes) {
+  return {
+    critical: lanes.filter(l => l.worst === 'critical').length,
+    warning: lanes.filter(l => l.worst === 'warning').length,
+  }
 }
 
 /** A bar's state word: "Critical", "Warning", "Pending". */

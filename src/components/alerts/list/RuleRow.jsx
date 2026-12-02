@@ -23,11 +23,14 @@ import { managedText } from './ruleDisplay'
  * keyboard the row's toggle is a real button with `aria-expanded`, so Enter
  * and Space toggle it natively, and ↑ / ↓ move between rows.
  *
- * The controls (the user's call, 2 Dec 2026): Snooze on a firing or pending
- * rule, View (the rule's page; an eye alone, its name in title and
- * `aria-label`, rule 4), Edit with its word, then Actions — which holds Pause
- * or Resume again, and no longer Edit. Pause sat beside Snooze as its own
- * button from 2026-11-26 until then.
+ * The controls, in the user's order (2 Dec 2026): View (the rule's page, an
+ * eye), Edit (a pencil), Snooze, then Actions — which holds Pause or Resume
+ * again, and no longer Edit. View, Edit and Snooze are icons alone, their
+ * names in title and `aria-label` (rule 4); Actions keeps its word. Snooze is
+ * on every rule (it was on firing and pending ones only until then): a quiet
+ * rule can be snoozed ahead of trouble, and a paused or read-only one shows it
+ * disabled, saying why. Pause sat beside Snooze as its own button from
+ * 2026-11-26 until then.
  */
 const EDIT_IDS = ['edit']
 
@@ -38,7 +41,6 @@ export default function RuleRow({
   const source = ruleSource(view)
   const managed = managedText(view)
   const showSource = source === 'synthetic' || source === 'slo'
-  const live = view.state === 'firing' || view.state === 'pending'
   const blocked = snoozeBlockedReason(view)
   // Edit, pulled out of the Actions menu into its own button. The menu's own
   // descriptor carries whether the rule allows it (an SLO rule has no such
@@ -95,7 +97,6 @@ export default function RuleRow({
             <Pin aria-hidden="true" />
           </button>
         </div>
-        {view.suppression && <SuppressionChip suppression={view.suppression} nowSec={nowSec} />}
       </div>
 
       <div className="rtab-rule-main">
@@ -103,40 +104,40 @@ export default function RuleRow({
           <a className="rtab-rule-name" href={rulePath(view.id)} onClick={openRule} title={name}>{name}</a>
           {showSource && <span className="rtab-source" title={managed ?? undefined}>{SOURCE_LABELS[source]}</span>}
         </div>
-        {/* How long it has been in its state, small, under the name (the
-            user's call, 2 Dec 2026; it had a column of its own), then any
-            "From monitor…" note. */}
+        {/* Under the name, small (the user's calls, 2 Dec 2026): how long it
+            has been in its state (it had a column of its own), any snooze or
+            mute holding it (they sat under the state chip), then any "From
+            monitor…" note. */}
         <div className="rtab-rule-sentence">
           <span className="rtab-since">{sinceText(view, nowSec)}</span>
+          {view.suppression && <SuppressionChip suppression={view.suppression} nowSec={nowSec} />}
           {managed && <span className="rtab-managed">{managed}</span>}
         </div>
       </div>
 
       {/* Nothing in here toggles the row, a dialog a menu opens included. */}
       <div className="rtab-rule-actions" data-no-row-toggle="">
-        {live && (
-          <SnoozeMenu
-            onSnooze={spec => handlers.onSnooze(view, spec)}
-            disabled={!!blocked}
-            disabledReason={blocked ?? undefined}
-            nowSec={nowSec}
-            ruleName={name}
-            hideLabel
-            className="icon-only"
-          />
-        )}
         <a className="hbtn small icon-only" href={rulePath(view.id)} onClick={openRule} aria-label={`View ${name}`} title="View rule">
           <Eye aria-hidden="true" />
         </a>
         {editItem && (editItem.disabled ? (
-          <button type="button" className="hbtn small" aria-disabled="true" title={editItem.title ?? undefined} aria-label={`Edit ${name}`}>
-            <Pencil aria-hidden="true" />Edit
+          <button type="button" className="hbtn small icon-only" aria-disabled="true" title={editItem.title ?? undefined} aria-label={`Edit ${name}`}>
+            <Pencil aria-hidden="true" />
           </button>
         ) : (
-          <a className="hbtn small" href={ruleEditPath(view.id)} onClick={editRule} aria-label={`Edit ${name}`} title="Open this rule in the editor">
-            <Pencil aria-hidden="true" />Edit
+          <a className="hbtn small icon-only" href={ruleEditPath(view.id)} onClick={editRule} aria-label={`Edit ${name}`} title="Edit rule">
+            <Pencil aria-hidden="true" />
           </a>
         ))}
+        <SnoozeMenu
+          onSnooze={spec => handlers.onSnooze(view, spec)}
+          disabled={!!blocked}
+          disabledReason={blocked ?? undefined}
+          nowSec={nowSec}
+          ruleName={name}
+          hideLabel
+          className="icon-only"
+        />
         <RuleActionsMenu rule={view} onAction={id => handlers.onAction(view, id)} omit={EDIT_IDS} />
       </div>
     </div>

@@ -153,7 +153,7 @@ test('a pinned rule leads the list with its pin set, above the incident, paused 
   assert.equal(pinStore().getSnapshot().size, 0)
 })
 
-test('a row\'s controls: Snooze, View (an eye), Edit with its word, then Actions', () => {
+test('a row\'s controls: View (an eye), Edit (a pencil), Snooze, then Actions', () => {
   const html = page('?rule_id=501') // firing, active, not SLO
   const start = html.indexOf('data-rule-id="501"')
   const block = html.slice(html.indexOf('class="rtab-rule-actions"', start), html.indexOf('</div></div></div>', start))
@@ -162,21 +162,36 @@ test('a row\'s controls: Snooze, View (an eye), Edit with its word, then Actions
   assert.match(block, /<span class="sr-only">Snooze<\/span>/)
   // View is the rule's page, an eye alone, named for a screen reader and a pointer.
   assert.match(block, /<a class="hbtn small icon-only" href="\/alerts\/501" aria-label="View payment-service error rate" title="View rule"><svg[^>]*lucide-eye/)
-  // Edit is a link to the editor with its word; it is no longer in the menu.
-  assert.match(block, /<a class="hbtn small" href="\/alerts\/501\/edit" aria-label="Edit payment-service error rate"[^>]*><svg[^>]*lucide-pencil[\s\S]*?<\/svg>Edit<\/a>/)
+  // Edit is a link to the editor, a pencil alone, named; it is no longer in the menu.
+  assert.match(block, /<a class="hbtn small icon-only" href="\/alerts\/501\/edit" aria-label="Edit payment-service error rate" title="Edit rule"><svg[^>]*lucide-pencil[\s\S]*?<\/svg><\/a>/)
   assert.doesNotMatch(block, /aria-label="Pause /, 'Pause is back in the Actions menu')
-  // In that order, and Actions still carries its visible word.
+  // In the user's order, and Actions still carries its visible word.
   const at = re => block.search(re)
-  assert.ok(at(/Snooze/) < at(/lucide-eye/) && at(/lucide-eye/) < at(/>Edit</) && at(/>Edit</) < at(/>Actions</))
+  assert.ok(at(/lucide-eye/) < at(/lucide-pencil/) && at(/lucide-pencil/) < at(/Snooze/) && at(/Snooze/) < at(/>Actions</))
   assert.match(block, /<\/svg>Actions<svg/)
+  // Snooze is on every rule: a quiet one can be snoozed ahead of trouble; a
+  // paused one shows it disabled, saying why.
+  const controls = id => {
+    const from = html.indexOf('class="rtab-rule-actions"', html.indexOf(`data-rule-id="${id}"`))
+    return html.slice(from, html.indexOf('</div></div>', from))
+  }
+  const snoozeOf = id => controls(id).match(/<button[^>]*aria-label="Snooze [^"]*"[^>]*>/)?.[0]
+  assert.ok(snoozeOf('509') && !/disabled/.test(snoozeOf('509')), 'a quiet rule can be snoozed')
+  assert.match(snoozeOf('427') ?? '', /disabled=""[^>]*title="A paused rule sends nothing to snooze"|title="A paused rule sends nothing to snooze"[^>]*disabled=""/)
 })
 
-test('how long a rule has been in its state sits small under its name, not in a column of its own', () => {
+test('how long a rule has been in its state, and any snooze or mute, sit small under its name', () => {
   const html = page()
   const start = html.indexOf('data-rule-id="501"')
   const row = html.slice(start, html.indexOf('class="rtab-rule-actions"', start))
   assert.match(row, /<div class="rtab-rule-main">[\s\S]*?class="rtab-rule-name"[\s\S]*?<div class="rtab-rule-sentence"><span class="rtab-since">Firing \d+m<\/span>/)
   assert.doesNotMatch(html, /rtab-rule-since/)
+  // 507 is snoozed: its chip follows its age on that line, not the state chip.
+  const at = html.indexOf('data-rule-id="507"')
+  const snoozed = html.slice(at, html.indexOf('class="rtab-rule-actions"', at))
+  const state = snoozed.slice(0, snoozed.indexOf('class="rtab-rule-main"'))
+  assert.doesNotMatch(state, /alr-chip suppressed/, 'not under the state chip')
+  assert.match(snoozed, /<div class="rtab-rule-sentence"><span class="rtab-since">Firing \d+m<\/span><span class="alr-chip suppressed"[^>]*>[\s\S]*?Snoozed/)
 })
 
 test('no row carries Pause or Resume: both are in Actions, a paused rule\'s included', () => {

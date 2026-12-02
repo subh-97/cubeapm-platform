@@ -140,9 +140,13 @@ We read two dimensions, because suppression changes who gets told, not what is t
 | + Snoozed / Muted | silence or mute window | neutral secondary chip | Snoozed · 23m left / Muted until 07:00 |
 
 **Revised 2026-12-02 (the user's call):** the chip's word is the state, never the severity: Firing,
-Pending or Normal, as the State filter reads, with Critical and Warning both under Firing. The
-severity stays in the chip's colour (red or amber, through `statusForAlertState`) and its title
-("State: Firing (critical)"), so the signal Q2 protects is kept. Paused, Rule error and No data keep
+Pending or Normal, as the State filter reads, with Critical and Warning both under Firing. Later the
+same day the colour followed: **every Firing chip is red**, a warning one included (the chip asks
+`statusForAlertState` for a firing alert as critical, so it still goes through `status.js`). The
+severity is left to the chip's title ("State: Firing (warning)") and to the colours that are not the
+chip — an instance's value, the timeline's bars — which keep amber for a warning. This gives up, on
+the chip, the severity signal Q2 protected (finding #2: one colour for everything says nothing); it
+was the user's call, and is recorded so it is not mistaken for a slip. Paused, Rule error and No data keep
 their words: those rules are not evaluating, and Normal would misstate them
 (`AlertStateChip`). `ALERT_STATE_LABELS` is unchanged for its other readers.
 
@@ -305,15 +309,15 @@ incident still leads everything unpinned.
 
 | Element | Content | Replaces |
 |---|---|---|
-| State chip | `StatusBadge` with D1's label, plus a suppression chip when one applies | "normal" / "firing" badge |
+| State chip | `StatusBadge` with D1's label. A snooze or mute chip sat under it until 2026-12-02, when the user moved it under the name (below) | "normal" / "firing" badge |
 | Pin | Right after the state chip: pins the rule to the head of the list (`aria-pressed`) | (none) |
 | Name | A link to the rule page (its group is a tag in the expanded row) | plain text |
 | Sentence | `Error % > 3% critical, > 1% warning, for 5m`, from `describe.js`, above the raw query | raw PromQL alone in the expanded row |
 | Value | `14.2%` coloured by state, `4.7×` threshold, a sparkline over the range, and a delta vs the previous period | `0.29535866` |
-| Since | "Firing 13m" / "OK for 3d" / "Last fired 2h ago", small (11px, muted) under the name since 2026-12-02 — a column of its own until then | (none) |
-| Snooze | A menu: 5m / 15m / 30m / 1h / Custom… (firing and pending rows); icon-only since 2026-11-26, its name in `title`/`aria-label` | icon-only "Snooze" |
-| View | The rule's page: an eye alone, its name in `title`/`aria-label` (2026-12-02) | (the name link only) |
-| Edit | A link to the editor with its word (2026-12-02); inert, with the reason, on a read-only rule. Pause / Resume stood here as an icon-only button from 2026-11-26 until then, when it went back into Actions | part of the row's switch |
+| Since | "Firing 13m" / "OK for 3d" / "Last fired 2h ago", small (11px, muted) under the name since 2026-12-02 — a column of its own until then — followed on that line by any snooze or mute chip ("Snoozed · 26m left", "Muted until 19:30"), shrunk to 10px to sit on it | (none) |
+| Snooze | A menu: 5m / 15m / 30m / 1h / Custom…, on every rule since 2026-12-02 (firing and pending rows only until then; a quiet rule can be snoozed ahead of trouble, and a paused or read-only one shows it disabled, saying why); icon-only since 2026-11-26, its name in `title`/`aria-label`. Third — View, Edit, Snooze, Actions, the user's order | icon-only "Snooze" |
+| View | The rule's page: an eye alone, its name in `title`/`aria-label` (2026-12-02); first of the controls | (the name link only) |
+| Edit | A link to the editor, a pencil alone, named in `title`/`aria-label` (2026-12-02; it carried its word for an hour); inert, with the reason, on a read-only rule. Pause / Resume stood beside Snooze as an icon-only button from 2026-11-26 until then, when it went back into Actions | part of the row's switch |
 | Actions | A labelled menu: Pause / Resume, Clone, Notification history, Copy link, Delete… (Edit left it for its own button 2026-12-02; Pause / Resume was out of it 2026-11-26 – 2026-12-02) | the switch and five icons |
 
 - **Paused rules are listed with the rest**, after every other rule. From the first build until

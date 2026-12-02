@@ -37,8 +37,8 @@ function html(el) {
 }
 const noop = () => {}
 
-test('a firing alert chip says Firing; its colour and title carry the severity', () => {
-  // The user's call (2 Dec 2026), replacing Q2: the word is the state.
+test('a firing alert chip says Firing in red, whatever its severity; the title carries the severity', () => {
+  // The user's calls (2 Dec 2026), replacing Q2: the word and the colour are the state's.
   const crit = html(<AlertStateChip state="firing" severity="critical" />)
   assert.match(crit, />Firing</)
   assert.match(crit, /class="alr-chip loud critical"/)
@@ -47,8 +47,10 @@ test('a firing alert chip says Firing; its colour and title carry the severity',
   // No severity label is a warning.
   const warn = html(<AlertStateChip state="firing" severity={null} />)
   assert.match(warn, />Firing</)
-  assert.match(warn, /loud warning/)
+  assert.match(warn, /class="alr-chip loud critical"/, 'a warning is as red as a critical')
   assert.match(warn, /title="State: Firing \(warning\)"/)
+  // Pending stays the informational blue; only firing is red.
+  assert.match(html(<AlertStateChip state="pending" />), /class="alr-chip loud info"/)
 })
 
 test('each non-firing state has its own word, and the quiet ones recede', () => {

@@ -9,7 +9,7 @@ import ChartTooltip from '@/components/charts/ChartTooltip'
 import { rulePath, formatValue, formatElapsed } from './adapters'
 import {
   LANE_CAP, buildLanes, xPct, secAt, barLabel, barTitle, peakIn, clockAt, suppressedTitle, focusRangeFor,
-  timelineSummary,
+  timelineCounts, shortRangeLabel,
 } from './timelineLanes'
 import { isPlainClick } from './rulesList'
 
@@ -34,8 +34,9 @@ const DRAG_PX = 3
  * that span the page's range, through the same `useTimeFocus` every chart
  * uses; a click on a bar opens its rule focused on that stretch.
  *
- * The head sums the range up ("Last 1 hr · 5 critical · 8 warning"), and the
- * whole head is the button that folds the panel to itself and back, its
+ * The head says the range ("Last 1 hr"); how many lanes reached critical and
+ * warning sit on the legend ("Critical (6)", "Warning (7)"). The whole head is
+ * the button that folds the panel to itself and back, its
  * chevron up while open and down while folded, as the filter sections'. It
  * arrives folded (`defaultOpen` false) and is not remembered.
  */
@@ -134,7 +135,7 @@ export default function AlertTimeline({ timeline, byId, seriesFor, win, onOpenRu
         <span>Recent Timeline</span>
         <span className="panel-head-right">
           <span className="hint" title={setTimeRange ? 'Drag across the timeline to zoom' : undefined}>
-            {timelineSummary(lanes, win)}
+            {shortRangeLabel(win)}
           </span>
           <ChevronUp className="rtab-tl-chevron" aria-hidden="true" />
         </span>
@@ -249,7 +250,7 @@ export default function AlertTimeline({ timeline, byId, seriesFor, win, onOpenRu
                 ))}
               </div>
             </div>
-            <Legend hatchId={hatchId} heldColor={heldColor} />
+            <Legend hatchId={hatchId} heldColor={heldColor} counts={timelineCounts(lanes)} />
             <SeriesBudgetFooter budget={budget} noun="lanes" collapsible />
           </>
         )}
@@ -289,24 +290,28 @@ function BarTip({ tip, win }) {
   )
 }
 
-/** What the marks mean, for anyone who cannot tell the colours apart. */
-function Legend({ hatchId, heldColor }) {
+/**
+ * What the marks mean, for anyone who cannot tell the colours apart, with how
+ * many lanes reached critical and warning (`counts`). The swatches are
+ * decoration; the words, counts included, are read.
+ */
+function Legend({ hatchId, heldColor, counts }) {
   return (
-    <div className="rtab-tl-legend" aria-hidden="true">
+    <div className="rtab-tl-legend">
       <span className="rtab-tl-legend-item">
-        <svg viewBox="0 0 14 8"><rect width="14" height="8" rx="1.5" fill={statusColor(statusForAlertState('firing', 'critical'))} /></svg>Critical
+        <svg viewBox="0 0 14 8" aria-hidden="true"><rect width="14" height="8" rx="1.5" fill={statusColor(statusForAlertState('firing', 'critical'))} /></svg>Critical ({counts.critical})
       </span>
       <span className="rtab-tl-legend-item">
-        <svg viewBox="0 0 14 8"><rect width="14" height="8" rx="1.5" fill={statusColor(statusForAlertState('firing', 'warning'))} /></svg>Warning
+        <svg viewBox="0 0 14 8" aria-hidden="true"><rect width="14" height="8" rx="1.5" fill={statusColor(statusForAlertState('firing', 'warning'))} /></svg>Warning ({counts.warning})
       </span>
       <span className="rtab-tl-legend-item">
-        <svg viewBox="0 0 14 8"><rect width="14" height="8" rx="1.5" fill={`url(#${hatchId})`} /></svg>Pending
+        <svg viewBox="0 0 14 8" aria-hidden="true"><rect width="14" height="8" rx="1.5" fill={`url(#${hatchId})`} /></svg>Pending
       </span>
       <span className="rtab-tl-legend-item">
-        <svg viewBox="0 0 14 8"><rect width="14" height="8" rx="1.5" fill={heldColor} fillOpacity="0.5" /></svg>Snoozed or muted
+        <svg viewBox="0 0 14 8" aria-hidden="true"><rect width="14" height="8" rx="1.5" fill={heldColor} fillOpacity="0.5" /></svg>Snoozed or muted
       </span>
       <span className="rtab-tl-legend-item">
-        <svg viewBox="0 0 14 8"><line x1="7" x2="7" y1="1" y2="7" stroke="currentColor" strokeWidth="1.5" /></svg>Notification sent
+        <svg viewBox="0 0 14 8" aria-hidden="true"><line x1="7" x2="7" y1="1" y2="7" stroke="currentColor" strokeWidth="1.5" /></svg>Notification sent
       </span>
     </div>
   )

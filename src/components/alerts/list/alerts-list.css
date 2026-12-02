@@ -277,6 +277,10 @@
 /* Under the name: how long it has been in its state, small and quiet beside
    the 12.5px name, then any "From monitor…" note. */
 .rtab-rule-sentence .rtab-since { font-size: 11px; line-height: 1.3; color: var(--text-muted); }
+/* A snooze or mute, beside it: the dashed chip, made small enough to sit on
+   the 11px line rather than tower over it. */
+.rtab-rule-sentence .alr-chip.suppressed { gap: 3px; padding: 0 5px; font-size: 10px; line-height: 1.4; }
+.rtab-rule-sentence .alr-chip.suppressed svg { width: 10px; height: 10px; }
 .rtab-managed { font-size: 11px; color: var(--text-muted); }
 .rtab-managed::before { content: '·'; margin-right: 8px; }
 .rtab-scope {
@@ -300,9 +304,14 @@
 .rtab-since { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 
 .rtab-rule-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; cursor: default; }
-/* Snooze and View are icon-only here; Edit and Actions keep their words. The
+/* View, Edit and Snooze are icon-only here; Actions keeps its word. The
    menu trigger's chevron sits right by its icon with the label gone. */
 .rtab-rule-actions .alr-menu-btn.icon-only { gap: 3px; }
+/* The row's buttons are outlined a step firmer than a page button's
+   (--border-panel, not --border-subtle; the user's call, 2026-12-02), so the
+   four read as controls against the row; hover still goes to --border-strong. */
+.rtab-rule-actions .hbtn { border-color: var(--border-panel); }
+.rtab-rule-actions .hbtn:hover { border-color: var(--border-strong); }
 .rtab-rule-actions .hbtn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 
 /* ── A rule, expanded in place (D3) ────────────────────────────────────── */

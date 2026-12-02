@@ -62,8 +62,9 @@ not re-deriving.
 
 - `statusForAlertState()` and `statusForDelivery()` in `status.js` are the only way an alert state
   or a send becomes a colour (rule 1). A firing alert with no severity label is a warning
-  (sign-off Q2). *Revised 2026-12-02 (the user's call):* the chip's word is Firing, Pending or
-  Normal; the severity stays in its colour and title (`AlertStateChip`, DESIGN.md D1).
+  (sign-off Q2). *Revised 2026-12-02 (the user's calls):* the chip's word is Firing, Pending or
+  Normal, and every Firing chip is red, a warning one included; the severity is in its title, and
+  values and timeline bars keep amber for a warning (`AlertStateChip`, DESIGN.md D1).
 - **States someone may have to act on are solid** (critical, warning, pending, rule error); OK, no
   data and paused recede to a tint. On a solid fill the ink holds 4.5:1: the darkest ink on the
   dark theme's bright red and blue and on amber in either theme; white on the light theme's deeper
@@ -73,8 +74,9 @@ not re-deriving.
 ## The Rules tab
 
 - **What is firing comes first**: the timeline above the list, there while an unsilenced rule
-  fires, headed "Recent Timeline" with the range in short and its lanes counted ("Last 1 hr · 7
-  critical · 8 warning") and a chevron; the whole line is the button that folds the timeline to
+  fires, headed "Recent Timeline" with the range in short ("Last 1 hr") and a chevron; how many
+  lanes reached critical and warning sit on the legend, "Critical (7)" and "Warning (8)" (they were
+  on the head until 2026-12-02, the user's call). The whole head is the button that folds the timeline to
   it. It arrives folded (2026-10-24; open only when a quiet day's "Show timeline" brought it), and
   the fold is not remembered. "Drag across to zoom" moved to that line's title. The list is
   sorted by severity (rule 3), so the worst rule is the first row, and within a state by how far
@@ -87,9 +89,10 @@ not re-deriving.
   production's do (sign-off Q5); the name stays a link. The band's state pills and worst-incident banner were removed on
   2026-10-21, as was the Rules tab's "23 · 12 firing" count: the State facet and the first row
   already said the same.
-- **Snooze, View, Edit and an Actions menu per row** replace production's seven icon-only
-  controls (R11). Snooze and View are icon-only, their names in `title`/`aria-label`; Edit and
-  Actions keep their words. *Revised 2026-12-02 (the user's call):* Pause/Resume, which stood beside
+- **View, Edit, Snooze and an Actions menu per row**, in that order (the user's), replace
+  production's seven icon-only controls (R11). View, Edit and Snooze are icons, their names in
+  `title`/`aria-label`; Actions keeps its word. Snooze is on every rule (the user's call): a quiet
+  one can be snoozed ahead of trouble; a paused or read-only one shows it disabled, saying why. *Revised 2026-12-02 (the user's call):* Pause/Resume, which stood beside
   Snooze from 2026-11-26, is back in Actions, and Edit left the menu for a button of its own, with
   View (the rule's page, an eye) beside it (an SLO rule has no Pause or Edit; its SLO configures it, D18).
   An item a rule does not allow stays, disabled, with the reason as its title.
