@@ -3,7 +3,7 @@ import { AlertStateChip, SuppressionChip, SnoozeMenu, RuleActionsMenu, snoozeBlo
 import { rulePath, sinceText, displayName } from './adapters'
 import { ruleSource, SOURCE_LABELS } from './rulesQuery'
 import { clickTogglesRow, isPlainClick } from './rulesList'
-import { notifiesSummary, integrationIcon, scopeChips, managedText } from './ruleDisplay'
+import { scopeChips, managedText } from './ruleDisplay'
 
 const SCOPE_ICONS = { service: Server, endpoint: Waypoints, host: HardDrive }
 
@@ -40,8 +40,6 @@ export default function RuleRow({
   const showSource = source === 'synthetic' || source === 'slo'
   const live = view.state === 'firing' || view.state === 'pending'
   const blocked = snoozeBlockedReason(view)
-  const notifies = notifiesSummary(view)
-  const NotifyIcon = integrationIcon(notifies.type)
   // Pause or Resume, pulled out of the Actions menu into its own control. The
   // menu's own descriptor carries whether the rule allows it (an SLO rule has
   // no such item, and a read-only one is disabled with its reason).
@@ -116,10 +114,6 @@ export default function RuleRow({
 
       <div className="rtab-rule-since">
         <span className="rtab-since">{sinceText(view, nowSec)}</span>
-        <span className={`rtab-notifies${notifies.none ? ' is-none' : ''}`} title={notifies.title}>
-          <NotifyIcon aria-hidden="true" />
-          <span className="rtab-notifies-names">{notifies.text}</span>
-        </span>
       </div>
 
       {/* Nothing in here toggles the row, a dialog a menu opens included. */}

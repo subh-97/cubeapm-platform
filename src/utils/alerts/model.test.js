@@ -141,7 +141,7 @@ test('firing counts from the incident\'s start, not from its escalation', () => 
 
 test('tags leave out what the evaluator and the tiers own', () => {
   assert.deepEqual(v.get(426).tags, { kind: 'synthetic' }, 'severity belongs to the tiers; group and rule_id are reserved')
-  assert.deepEqual(v.get(501).tags, {})
+  assert.deepEqual(v.get(501).tags, { template: 'services.error-rate-high' }, 'made from a template, it keeps the template\'s label')
   assert.equal(v.get(501).annotations.runbook_url, 'https://runbooks.cubedemo.example/payments/error-rate')
 })
 

@@ -142,6 +142,13 @@ function notifyWords(view) {
 }
 
 /**
+ * The template a rule was made from — the `template` label Browse Templates
+ * puts on every rule it starts (ruleTemplates.js) — or null for a rule
+ * written from scratch.
+ */
+export const templateOf = view => view?.tags?.template || null
+
+/**
  * The whole rule as a sentence, in parts the editor can turn into links to
  * their fields (D6): `[{ text, field? }]`, `field` one of metric, scope,
  * condition, for, interval, notify, repeat.
@@ -181,6 +188,16 @@ export function ruleSentenceParts(view) {
 
 /** The whole rule as one sentence. */
 export const ruleSentence = view => ruleSentenceParts(view).map(p => p.text).join('')
+
+/**
+ * A saved rule's description: its sentence, led by "From templates," when a
+ * template made it (the user's wording, 2 Dec 2026). The editor keeps the bare
+ * sentence: it says where a template rule came from on its own line.
+ */
+export function ruleDescription(view) {
+  const sentence = ruleSentence(view)
+  return templateOf(view) ? `From templates, ${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}` : sentence
+}
 
 /** "4.7×" — a reading against the threshold it crossed. Null when there is none. */
 export function multipleText(view) {

@@ -301,10 +301,6 @@
 
 .rtab-rule-since { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .rtab-since { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-.rtab-notifies { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 11.5px; color: var(--text-secondary); }
-.rtab-notifies svg { width: 12px; height: 12px; flex-shrink: 0; color: var(--text-muted); }
-.rtab-notifies-names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rtab-notifies.is-none { color: var(--text-muted); }
 
 .rtab-rule-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; cursor: default; }
 /* Snooze and Pause are icon-only here; Actions keeps its word. The menu
@@ -353,6 +349,19 @@
 .rtab-cp { display: inline-flex; align-items: center; gap: 5px; }
 .rtab-cp svg { width: 13px; height: 13px; color: var(--text-secondary); flex-shrink: 0; }
 .rtab-cp-targets { color: var(--text-muted); font-size: 11.5px; }
+/* Notifies: a line per contact point — its name, then each destination as
+   its own chip with its own integration's mark, every email address apart. */
+.rtab-d-notify { display: flex; flex-direction: column; gap: 6px; }
+.rtab-notify { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.rtab-notify-name { font-weight: 500; color: var(--text-primary); }
+.rtab-notify-name.is-own { font-weight: 400; color: var(--text-secondary); }
+.rtab-dests { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.rtab-dest {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 1px 7px;
+  border: 1px solid var(--border-subtle); border-radius: 4px; font-size: 11.5px; color: var(--text-secondary);
+}
+.rtab-dest svg { width: 12px; height: 12px; color: var(--text-muted); flex-shrink: 0; }
+.rtab-dest-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rtab-tag { display: inline-flex; padding: 0 6px; border-radius: 3px; background: var(--brand-muted); color: var(--brand-on-muted); font-family: var(--font-mono); font-size: 11px; }
 .rtab-d-muted { color: var(--text-muted); }
 .rtab-d-error {

@@ -74,7 +74,17 @@ export default function RulesTable({
   // a commit writes the selection back to the URL. Its field catalogue adds the
   // live tag keys; its value suggestions and counts come from the rules.
   const chips = useMemo(() => selectionToChips(selection), [selection])
-  const setChips = useCallback(next => patch(chipsToSelection(next)), [patch])
+  // The builder calls this as it would a state setter: with chips, or with an
+  // updater of the latest chips (closing its overlay does, right after Enter
+  // commits a chip). `latestChips` holds what an earlier call in the same tick
+  // set, before the URL — and so `chips` — has caught up.
+  const latestChips = useRef(chips)
+  useLayoutEffect(() => { latestChips.current = chips }, [chips])
+  const setChips = useCallback(next => {
+    const value = typeof next === 'function' ? next(latestChips.current) : next
+    latestChips.current = value
+    patch(chipsToSelection(value))
+  }, [patch])
   // The bar suggests the essential fields only (ALERT_FIELD_CATALOG); every
   // other filter is still typeable (and on the rail), and its values still come
   // from the rules through fetchFieldValues.
@@ -231,6 +241,7 @@ export default function RulesTable({
         </div>
         <div className="logs-filters-scroll">
           {ALERT_FILTERS.map((f) => {
+            if (f.rail === false) return null
             if (f.control === 'enum') {
               return (
                 <FacetGroup

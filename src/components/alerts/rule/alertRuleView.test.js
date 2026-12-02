@@ -15,7 +15,7 @@ import { renderToStaticMarkup } from 'react-dom/server.browser'
 import { MemoryRouter } from 'react-router-dom'
 import { resolveWindow } from '@/data/timeWindow'
 import { createAlertsStore, alertsFor } from '@/utils/alerts/store'
-import { ruleSentence, displayName } from '@/utils/alerts/describe'
+import { ruleDescription, displayName } from '@/utils/alerts/describe'
 import AlertRuleView from '@/pages/AlertRuleView'
 import RuleInstances from './RuleInstances.jsx'
 import { REVEAL_STEP } from '@/hooks/useRevealRows'
@@ -77,8 +77,9 @@ test('the head names the rule, says it as describe.js\'s sentence, and labels ev
   const v = view(501)
   const html = page(501)
   assert.match(html, new RegExp(`<h1 class="alr-head-name" title="${esc(v.name)}">${esc(v.name)}</h1>`))
-  assert.ok(html.includes(`<p class="alr-head-sentence">${esc(ruleSentence(v))}<span`), 'the sentence')
-  assert.match(html, /State: Critical/)
+  assert.ok(html.includes(`<p class="alr-head-sentence">${esc(ruleDescription(v))}<span`), 'the sentence')
+  assert.match(ruleDescription(v), /^From templates, alert when /, 'made from a template, it says so first')
+  assert.match(html, /State: Firing \(critical\)/)
   const labels = buttons(head(html)).map(b => b.text)
   for (const label of ['Snooze', 'Pause', 'Edit', 'Actions']) assert.ok(labels.includes(label), `${label} in ${labels}`)
   // Every control in the head has words of its own (CLAUDE.md rule 4).

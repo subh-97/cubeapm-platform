@@ -236,6 +236,7 @@ const SEED_RULES = [
     id: 501, name: 'payment-service error rate', group: 'Payments',
     model: quick('error_percentage', [pair('service', 'payment-service')]),
     warning: { op: '>', threshold: 1 }, critical: { op: '>', threshold: 3 },
+    tags: { template: 'services.error-rate-high' },
     contactPoints: [11],
     annotations: { summary: 'payment-service is failing {{ printf "%.2f" .Value }}% of requests', runbook_url: RUNBOOK('payments/error-rate') },
   }),
@@ -243,6 +244,7 @@ const SEED_RULES = [
     id: 502, name: 'payment-service p90 latency', group: 'Payments',
     model: quick('latency_percentile', [pair('service', 'payment-service')]),
     warning: { op: '>', threshold: 150 }, critical: { op: '>', threshold: 300 },
+    tags: { template: 'services.p90-latency-high' },
     contactPoints: [11],
     annotations: { summary: 'payment-service p90 is {{ printf "%.0f" .Value }} ms', runbook_url: RUNBOOK('payments/latency') },
   }),
@@ -268,12 +270,14 @@ const SEED_RULES = [
     id: 505, name: 'order-service p90 latency', group: 'Checkout',
     model: quick('latency_percentile', [pair('service', 'order-service')]),
     warning: { op: '>', threshold: 150 }, critical: { op: '>', threshold: 300 },
+    tags: { template: 'services.p90-latency-high' },
     contactPoints: [12], mutes: [3],
   }),
   rule({
     id: 506, name: 'order-service error rate', group: 'Checkout',
     model: quick('error_percentage', [pair('service', 'order-service')]),
     warning: { op: '>', threshold: 1 }, critical: { op: '>', threshold: 3 },
+    tags: { template: 'services.error-rate-high' },
     contactPoints: [12],
   }),
   // Snoozed six minutes ago by its on-call.
@@ -281,6 +285,7 @@ const SEED_RULES = [
     id: 507, name: 'shipment-service p90 latency', group: 'Fulfilment',
     model: quick('latency_percentile', [pair('service', 'shipment-service')]),
     warning: { op: '>', threshold: 150 }, critical: { op: '>', threshold: 300 },
+    tags: { template: 'services.p90-latency-high' },
     contactPoints: [16],
   }),
   // Set below notify-service's normal p90 (~80 ms), so it fires all the time:
@@ -310,6 +315,7 @@ const SEED_RULES = [
     id: 511, name: 'demo-nodejs-service error rate', group: 'Platform',
     model: quick('error_percentage', [pair('service', 'demo-nodejs-service')]),
     warning: { op: '>', threshold: 1 }, critical: { op: '>', threshold: 3 },
+    tags: { template: 'services.error-rate-high' },
     contactPoints: [13],
   }),
   // A service that no longer reports: the query returns nothing.
@@ -317,6 +323,7 @@ const SEED_RULES = [
     id: 512, name: 'billing-legacy error rate', group: 'Billing',
     model: quick('error_percentage', [pair('service', 'billing-legacy')]),
     warning: { op: '>', threshold: 1 }, critical: { op: '>', threshold: 3 },
+    tags: { template: 'services.error-rate-high' },
     contactPoints: [13],
   }),
   // A query the engine rejects at evaluation: the many-to-many join an

@@ -96,7 +96,7 @@ test('a snoozed rule and a paused one read as such without expanding anything', 
   const html = page()
   const row = id => html.slice(html.indexOf(`data-rule-id="${id}"`), html.indexOf('class="rtab-rule-actions"', html.indexOf(`data-rule-id="${id}"`)))
   assert.match(row('507'), /class="alr-chip suppressed"[^>]*>[\s\S]*?Snoozed · \d+m left/)
-  assert.match(row('507'), /Warning/, 'snoozed, and still Warning (D10)')
+  assert.match(row('507'), /title="State: Firing \(warning\)">Firing</, 'snoozed, and still firing at warning (D10)')
   assert.doesNotMatch(html, /data-rule-id="427"/, 'paused rules are folded away')
   const folds = html.match(/<button type="button" class="rtab-fold" aria-expanded="false">[\s\S]*?<\/button>/g) ?? []
   const paused = seededAlerts(hour).rules.filter(r => r.state === 'paused' || r.status === 'PAUSED').length
@@ -188,6 +188,39 @@ test('rule_id opens its rule in place, with its settings, snoozes and alerts', (
   // The raw query stands under the sentence, as the main platform shows it.
   assert.match(panel, /<dt>Query<\/dt><dd class="rtab-d-query"><code>[^<]/)
   assert.equal((html.match(/aria-expanded="true" aria-controls="rtab-rule-/g) ?? []).length, 1, 'only that one is open')
+})
+
+test('a rule made from a template opens on "From templates, alert when…"; one written from scratch on its settings', () => {
+  const panelOf = (html, id) => {
+    const at = html.indexOf(`id="rtab-rule-${id}-details"`)
+    return html.slice(at, html.indexOf('</dl>', at))
+  }
+  const fromTemplate = panelOf(page('?rule_id=501'), 501)
+  assert.match(fromTemplate, /<p class="rtab-d-sentence">From templates, alert when Error % of payment-service is above 1%/)
+  const scratch = panelOf(page('?rule_id=503'), 503)
+  assert.doesNotMatch(scratch, /rtab-d-sentence/, 'no sentence for a rule written from scratch')
+  assert.match(scratch, /<dt>Source<\/dt>/)
+})
+
+test('Notifies is in the body, not the row: a line per contact point, every channel and email address on its own', () => {
+  assert.doesNotMatch(page(), /rtab-notifies/, 'the row no longer says who it tells')
+  const notifiesOf = id => {
+    const html = page(`?rule_id=${id}`)
+    const panel = html.slice(html.indexOf(`id="rtab-rule-${id}-details"`))
+    return panel.slice(panel.indexOf('<dt>Notifies</dt>'), panel.indexOf('<dt>Mutes</dt>'))
+  }
+  const dests = section => [...section.matchAll(/<li class="rtab-dest" title="([^"]+)"/g)].map(m => m[1])
+  const payments = notifiesOf(501)
+  assert.match(payments, /<span class="rtab-notify-name">Payments on-call<\/span>/)
+  assert.deepEqual(dests(payments), ['Slack: #payments-oncall', 'PagerDuty: Payments'])
+  // One email destination with two addresses: each its own chip.
+  const platform = dests(notifiesOf(513))
+  assert.ok(platform.includes('Email: platform@cubedemo.example') && platform.includes('Email: sre@cubedemo.example'), platform.join(' | '))
+  assert.equal(platform.length, 3, 'the two addresses and the Teams webhook')
+  // A rule's own destination, outside any contact point.
+  const own = notifiesOf(426)
+  assert.match(own, /<span class="rtab-notify-name is-own">One-off<\/span>/)
+  assert.deepEqual(dests(own), ['Email: oncall@cubedemo.example'])
 })
 
 test('an alert counts "Firing" from when it fired, matching its rule, not from when it began pending', () => {
@@ -296,7 +329,7 @@ test('the filter rail is the catalog: checkbox lists, tri-state toggles, text bo
   for (const label of ['Enabled', 'Has receiver', 'Muted now', 'Notification grouping']) {
     assert.match(rail, new RegExp(`class="facet-group facet-toggle"[^>]*aria-label="${label}"`), `toggle: ${label}`)
   }
-  assert.match(rail, /class="facet-group facet-text"[^>]*aria-label="Alert name"/)
+  assert.doesNotMatch(rail, /aria-label="Alert name"/, 'Alert name is searched from the bar, not the rail')
   assert.match(rail, /class="facet-group facet-text"[^>]*aria-label="Query contains"/)
   assert.match(rail, /class="facet-title-btn"[^>]*>kind</, 'one section per tag key')
 })
@@ -309,9 +342,11 @@ test('a filtered link renders the selection as QueryBuilder chips', () => {
   for (const token of ['state', 'firing', 'enabled', 'off', 'payment']) assert.ok(barText.includes(token), token)
 })
 
-test('a link\'s search arrives in the search box and filters the list', () => {
+test('a link\'s search arrives in the bar as a chip and filters the list', () => {
   const html = page('?q=redis')
-  assert.match(html, /<input type="text"[^>]*value="redis"/)
+  const bar = html.slice(html.indexOf('<div class="rtab-toolbar">'), html.indexOf('<div class="rtab-quick">'))
+  assert.equal((bar.match(/class="qb-chip"/g) ?? []).length, 1)
+  assert.ok(text(bar).includes('redis'), 'the name search is the chip')
   assert.deepEqual(rowIds(html), ['514'])
 })
 

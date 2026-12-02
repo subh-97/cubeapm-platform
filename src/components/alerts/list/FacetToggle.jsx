@@ -1,10 +1,10 @@
 /**
- * A yes/no (or on/off) filter as a tri-state segmented control — Any, then its
+ * A yes/no (or on/off) filter as a tri-state segmented control — All, then its
  * two values — the rail counterpart of a boolean chip (Enabled, Has receiver,
  * Muted now, Notification grouping). One value is picked at a time; picking the
- * active one again, or Any, clears it. `values` carry counts, shown on each.
+ * active one again, or All, clears it. `values` carry counts, shown on each.
  *
- * `onSet(value|null)` sets the one value, or clears to Any; the parent writes it
+ * `onSet(value|null)` sets the one value, or clears to All; the parent writes it
  * into the shared selection, so the chip bar reflects it at once.
  */
 export default function FacetToggle({ title, values = [], selected, onSet, renderLabel }) {
@@ -20,7 +20,7 @@ export default function FacetToggle({ title, values = [], selected, onSet, rende
           aria-pressed={current == null}
           onClick={() => onSet(null)}
         >
-          Any
+          All
         </button>
         {values.map(o => (
           <button

@@ -20,7 +20,7 @@ const matching = selection => rules.filter(r => matchSelection(r, selection))
 
 test('the catalog is the spec\'s 15 filters, in the rail\'s order, by control', () => {
   assert.deepEqual(ALERT_FILTERS.map(f => f.key), [
-    'group', 'alert', 'state', 'enabled', 'health', 'source', 'tag', 'receiver_group',
+    'alert', 'state', 'enabled', 'group', 'health', 'source', 'tag', 'receiver_group',
     'has_receiver', 'muted', 'type', 'receiver_type', 'mute_group', 'grouping', 'query',
   ])
   assert.equal(FILTER_BY_KEY.get('alert').control, 'text')
@@ -88,7 +88,8 @@ test('the quick chips are the spec\'s four presets', () => {
 
 test('labels: a value reads for people, a key by its spec name', () => {
   assert.equal(filterLabel('state', 'firing'), 'Firing')
-  assert.equal(filterLabel('enabled', 'off'), 'Off')
+  assert.equal(filterLabel('enabled', 'off'), 'Paused')
+  assert.equal(filterLabel('grouping', 'off'), 'Off', 'only Enabled reads Paused')
   assert.equal(filterLabel('source', 'metrics'), 'Metrics')
   assert.equal(keyLabel('alert'), 'Alert name')
   assert.equal(keyLabel('receiver_group'), 'Receiver group')

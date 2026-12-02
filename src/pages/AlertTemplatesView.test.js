@@ -45,6 +45,9 @@ const esc = str => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const html = str => str.replace(/&/g, '&amp;').replace(/'/g, '&#x27;').replace(/"/g, '&quot;')
 // A card's markup runs to the next card (its tags are list items of their own).
 const cards = markup => markup.split(/(?=<li class="tpl-card)/).slice(1)
+// The templates the seed's own rules were made from (data/alerts.js: 501, 506,
+// 511, 512 and 502, 505, 507), so their cards start In use.
+const SEEDED_TEMPLATES = new Set(['services.error-rate-high', 'services.p90-latency-high'])
 const titles = markup => [...markup.matchAll(/<h3 class="tpl-title">([^<]+)<\/h3>/g)].map(m => text(m[1]))
 const railRows = markup => [...markup.matchAll(/<button type="button" class="svc-sidebar-item tpl-rail-row[^"]*"[^>]*>([\s\S]*?)<\/button>/g)].map(m => m[0])
 const meta = markup => text(/<span class="tpl-scope-meta" role="status">([\s\S]*?)<\/span>/.exec(markup)[1])
@@ -235,7 +238,8 @@ test('a card: where it lives, Subject + state, a line of definition, its tags, a
       assert.match(c, new RegExp(`<div class="tpl-card-foot"><span class="tpl-blocked-why"[^>]*>[^<]+</span><button type="button" class="hbtn tpl-use" aria-disabled="true" aria-label="Not available yet: ${esc(html(fullName(t)))}" aria-describedby="${esc(reason[1])}">`), `${t.id}: the reason, then the button at the right`)
       assert.ok(text(c).includes('Not available yet'), 'the name starts with what the button says')
     } else {
-      assert.match(c, new RegExp(`<button type="button" class="hbtn primary tpl-use" aria-label="Use template: ${esc(html(fullName(t)))}">`), t.id)
+      const described = SEEDED_TEMPLATES.has(t.id) ? ' aria-describedby="[^"]+"' : ''
+      assert.match(c, new RegExp(`<button type="button" class="hbtn primary tpl-use" aria-label="Use template: ${esc(html(fullName(t)))}"${described}>`), t.id)
     }
     if (t.needs) assert.ok(words.includes(`Needs ${t.needs}`), t.id)
   })
@@ -258,15 +262,18 @@ test('a card in use names the rules, to a pointer and to a screen reader', () =>
 })
 
 test('a rule saved from a template marks its card In use, and only its card', () => {
-  const t = RULE_TEMPLATES.find(x => !x.blocked && !x.needs)
+  const t = RULE_TEMPLATES.find(x => !x.blocked && !x.needs && !SEEDED_TEMPLATES.has(x.id))
   const { undo } = alertsStore().actions.saveRule(ruleFromDraft({ ...draftFromPayload(templatePayload(t)), name: 'Checkout errors', receiverGroupIds: [11] }))
   try {
-    const inUse = cards(page()).filter(c => c.includes('tpl-inuse'))
-    assert.equal(inUse.length, 1)
-    assert.match(inUse[0], new RegExp(`<h3 class="tpl-title">${esc(html(t.title))}</h3>`))
+    const used = cards(page()).filter(c => c.includes('tpl-inuse'))
+    const usedTitles = used.map(c => /<h3 class="tpl-title">([^<]+)<\/h3>/.exec(c)[1]).sort()
+    const seeded = RULE_TEMPLATES.filter(x => SEEDED_TEMPLATES.has(x.id)).map(x => html(x.title))
+    assert.deepEqual(usedTitles, [...seeded, html(t.title)].sort(), 'its card joins the seed\'s, and no other')
+    const inUse = used.filter(c => c.includes(`<h3 class="tpl-title">${html(t.title)}</h3>`))
     assert.match(inUse[0], /<span class="tpl-inuse" id="[^"]+" title="Already used by Checkout errors">In use/)
   } finally {
     undo()
   }
-  assert.ok(cards(page()).every(c => !c.includes('tpl-inuse')), 'the seed uses no template')
+  const usedAfter = cards(page()).filter(c => c.includes('tpl-inuse')).map(c => /<h3 class="tpl-title">([^<]+)<\/h3>/.exec(c)[1])
+  assert.deepEqual(usedAfter.sort(), RULE_TEMPLATES.filter(x => SEEDED_TEMPLATES.has(x.id)).map(x => html(x.title)).sort(), 'only the seed\'s own template rules remain')
 })
