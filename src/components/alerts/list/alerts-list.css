@@ -179,16 +179,11 @@
 /* The results card. No overflow of its own: the search's suggestions hang
    below the toolbar, and an overflow would clip them when few rules show. */
 .rtab-main { min-width: 0; background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius-lg); }
-.rtab-toolbar { display: flex; flex-direction: column; gap: 8px; }
+/* The search bar sits where Home's does in its panel: the shared table search
+   (TableQuerySearch, `.svc-search`) at full width, with the panel head's 12px
+   16px, its count under it while anything filters. */
+.rtab-toolbar { padding: 12px 16px; }
 .rtab-kbd { font-family: var(--font-mono); font-size: 10px; padding: 0 4px; border: 1px solid var(--border-panel); border-radius: 3px; color: var(--text-secondary); }
-
-/* ── The filter bar (D3): the shared QueryBuilder with the alerts vocabulary
-      (AlertsQueryBuilder), one state with the rail beside it. It brings its own
-      `.qb-*` styles; the wrapper only anchors the overlay and gives it room. */
-.rtab-bar { position: relative; min-width: 0; }
-
-/* ── The count, under the bar. ───────────────────────────────────────── */
-.rtab-quick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 /* ── Rail controls the catalog adds beside FacetGroup: a tri-state toggle
       and a text box (alertFilters.js). ─────────────────────────────────── */
@@ -218,17 +213,16 @@
 
 /* One list, worst first; a rule's group is a tag on its expanded row (D3). */
 .rtab-rules { border-top: 1px solid var(--border-subtle); }
-/* A list of nothing but paused rules is the fold alone: one hairline, not two. */
-.rtab-rules > .rtab-fold:first-child { border-top: 0; }
 
 /* A rule row. Its columns: the toggle, the state, what the rule is, its
    value, since and who it tells, and its two menus. */
 .rtab-rule {
   display: grid;
-  /* The controls column is a fixed width, not auto: rows without a Snooze
-     (not firing) would otherwise make it narrower and let the since column
-     drift right, so the since/notifies column lines up on every row. */
-  grid-template-columns: 22px 112px minmax(0, 1fr) 150px 186px;
+  /* Toggle, state, the name (with how long it has been in its state under
+     it), then the controls at their own width, right-aligned so View, Edit and
+     Actions line up on every row whether or not it has a Snooze. The since
+     column (150px) went on 2026-12-02, when its text moved under the name. */
+  grid-template-columns: 22px 112px minmax(0, 1fr) auto;
   column-gap: 12px; align-items: start;
   padding: 10px 14px 10px 8px;
   font-size: 12.5px; line-height: 1.45;
@@ -279,8 +273,16 @@
   font-size: 9.5px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase;
   background: var(--accent-muted); color: var(--accent);
 }
-.rtab-rule-sentence { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; margin-top: 2px; color: var(--text-secondary); }
-.rtab-managed { font-size: 11.5px; color: var(--text-muted); }
+.rtab-rule-sentence { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; margin-top: 1px; color: var(--text-secondary); }
+/* Under the name: how long it has been in its state, small and quiet beside
+   the 12.5px name, then any "From monitor…" note. */
+.rtab-rule-sentence .rtab-since { font-size: 11px; line-height: 1.3; color: var(--text-muted); }
+/* A snooze or mute, beside it: the dashed chip, made small enough to sit on
+   the 11px line rather than tower over it. */
+.rtab-rule-sentence .alr-chip.suppressed { gap: 3px; padding: 0 5px; font-size: 10px; line-height: 1.4; }
+.rtab-rule-sentence .alr-chip.suppressed svg { width: 10px; height: 10px; }
+.rtab-managed { font-size: 11px; color: var(--text-muted); }
+.rtab-managed::before { content: '·'; margin-right: 8px; }
 .rtab-scope {
   display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
   padding: 0 6px; border-radius: 3px; background: var(--panel-2);
@@ -299,36 +301,32 @@
 .rtab-val.is-none { color: var(--text-muted); font-weight: 400; }
 .rtab-spark { display: block; width: 72px; height: 18px; flex-shrink: 0; }
 
-.rtab-rule-since { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .rtab-since { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 
 .rtab-rule-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; cursor: default; }
-/* Snooze and Pause are icon-only here; Actions keeps its word. The menu
-   trigger's chevron sits right by its icon with the label gone. */
+/* View, Edit and Snooze are icon-only here; Actions keeps its word. The
+   menu trigger's chevron sits right by its icon with the label gone. */
 .rtab-rule-actions .alr-menu-btn.icon-only { gap: 3px; }
-.rtab-rule-actions .hbtn.icon-only[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
-
-/* "‖ 7 paused rules": the list's paused rules as one line at its end (R47). */
-.rtab-fold {
-  display: flex; align-items: center; gap: 8px; width: 100%;
-  padding: 7px 14px 7px 42px; border: 0; border-top: 1px solid var(--border-subtle); background: none;
-  font: inherit; font-size: 12px; color: var(--text-muted); text-align: left; cursor: pointer;
-}
-.rtab-fold:hover { color: var(--text-primary); background: var(--overlay-hover); }
-.rtab-fold:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
-.rtab-fold svg { width: 13px; height: 13px; flex-shrink: 0; }
+/* The row's buttons are outlined a step firmer than a page button's
+   (--border-panel, not --border-subtle; the user's call, 2026-12-02), so the
+   four read as controls against the row; hover still goes to --border-strong. */
+.rtab-rule-actions .hbtn { border-color: var(--border-panel); }
+.rtab-rule-actions .hbtn:hover { border-color: var(--border-strong); }
+.rtab-rule-actions .hbtn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 
 /* ── A rule, expanded in place (D3) ────────────────────────────────────── */
 
 .rtab-details {
-  /* A touch lighter than --panel, toward --raised, so it reads as slightly
-     lifted from the rows in either theme (the surfaces invert between them, so
-     a step toward --raised raises the luminance in both). */
+  /* Lighter than --panel, toward --raised, so it reads as lifted from the rows
+     in either theme (the surfaces invert between them, so a step toward
+     --raised raises the luminance in both). Half as far from --raised as it
+     was (65% --panel until 2026-12-02, the user's call): the lightest tint
+     that still sets it apart. */
   /* Indent the content to the row's name column, so it reads as nested under
      the rule: the row's left padding (8) + the toggle (22) + gap (12) + the
      state column (112) + gap (12) = 166. The state column narrows at 1280px
      (below), so the indent follows it. */
-  padding: 4px 14px 14px 166px; background: color-mix(in srgb, var(--panel) 65%, var(--raised));
+  padding: 4px 14px 14px 166px; background: color-mix(in srgb, var(--panel) 32.5%, var(--raised));
   font-size: 12.5px; line-height: 1.5; color: var(--text-secondary);
   cursor: default;
 }
@@ -389,7 +387,7 @@
 /* ── Loading and empty ─────────────────────────────────────────────────── */
 
 .rtab-sk-lane { height: 12px; margin: 5px 0; }
-.rtab-sk-row { display: grid; grid-template-columns: 22px 112px minmax(0, 1fr) 150px 186px; column-gap: 12px; align-items: center; padding: 14px 14px 14px 8px; border-top: 1px solid var(--border-subtle); }
+.rtab-sk-row { display: grid; grid-template-columns: 22px 112px minmax(0, 1fr) 260px; column-gap: 12px; align-items: center; padding: 14px 14px 14px 8px; border-top: 1px solid var(--border-subtle); }
 .rtab-sk-lines { display: flex; flex-direction: column; gap: 6px; }
 .rtab-empty-list { margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .rtab-empty-filter {
@@ -408,8 +406,8 @@
 /* ── Narrower ─────────────────────────────────────────────────────────── */
 
 @media (max-width: 1280px) {
-  .rtab-rule { grid-template-columns: 22px 104px minmax(0, 1fr) 150px 186px; }
-  .rtab-sk-row { grid-template-columns: 22px 104px minmax(0, 1fr) 150px 186px; }
+  .rtab-rule { grid-template-columns: 22px 104px minmax(0, 1fr) auto; }
+  .rtab-sk-row { grid-template-columns: 22px 104px minmax(0, 1fr) 260px; }
   /* The state column narrows to 104, so the name sits 8px further left. */
   .rtab-details { padding-left: 158px; }
 }

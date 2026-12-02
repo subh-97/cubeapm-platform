@@ -75,11 +75,7 @@ export function RowsSkeleton({ rows = 6 }) {
           {bone({ width: 68, height: 18 })}
           <span className="rtab-sk-lines">
             {bone({ width: `${62 - (i % 3) * 9}%`, height: 12 })}
-            {bone({ width: `${44 + (i % 2) * 12}%`, height: 10 })}
-          </span>
-          <span className="rtab-sk-lines">
-            {bone({ width: 70, height: 12 })}
-            {bone({ width: 110, height: 10 })}
+            {bone({ width: 64, height: 9 })}
           </span>
           {bone({ width: 150, height: 24 }, 'is-inline')}
         </div>

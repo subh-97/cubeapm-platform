@@ -2,7 +2,7 @@
 // seed (docs/alerts/PLAN.md P2 "Done when": the payment incident is the first
 // thing on the page, a snoozed or paused rule is distinguishable from an OK
 // one without expanding anything, and every control carries a name — icon-only
-// Snooze and Pause through title and aria-label, not left nameless (rule 4)).
+// Snooze and View through title and aria-label, not left nameless (rule 4)).
 //
 // What a click or a key does needs a DOM and is checked in the running page;
 // the contracts behind them are tested beside the pure modules here.
@@ -97,12 +97,14 @@ test('a snoozed rule and a paused one read as such without expanding anything', 
   const row = id => html.slice(html.indexOf(`data-rule-id="${id}"`), html.indexOf('class="rtab-rule-actions"', html.indexOf(`data-rule-id="${id}"`)))
   assert.match(row('507'), /class="alr-chip suppressed"[^>]*>[\s\S]*?Snoozed · \d+m left/)
   assert.match(row('507'), /title="State: Firing \(warning\)">Firing</, 'snoozed, and still firing at warning (D10)')
-  assert.doesNotMatch(html, /data-rule-id="427"/, 'paused rules are folded away')
-  const folds = html.match(/<button type="button" class="rtab-fold" aria-expanded="false">[\s\S]*?<\/button>/g) ?? []
-  const paused = seededAlerts(hour).rules.filter(r => r.state === 'paused' || r.status === 'PAUSED').length
-  assert.equal(folds.length, 1, 'one line for every paused rule, at the list\'s end')
-  assert.match(text(folds[0]), new RegExp(`^${paused} paused rules$`))
-  assert.ok(html.lastIndexOf('data-rule-id=') < html.indexOf('class="rtab-fold"'), 'after every row')
+  // Paused rules are listed, not folded away (the user's call, 2026-12-02),
+  // each with its own chip, after every other rule.
+  assert.match(row('427'), /title="State: Paused">[\s\S]*?Paused</)
+  assert.doesNotMatch(html, /rtab-fold/, 'no fold')
+  const paused = new Set(seededAlerts(hour).rules.filter(r => r.state === 'paused' || r.status === 'PAUSED').map(r => String(r.id)))
+  const ids = rowIds(html).slice(0, 20)
+  const firstPaused = ids.findIndex(id => paused.has(id))
+  assert.ok(firstPaused > 0 && ids.slice(firstPaused).every(id => paused.has(id)), 'after every other rule')
 })
 
 test('every control carries a name, even the icon-only Snooze and Pause (rule 4)', () => {
@@ -133,7 +135,7 @@ test('every row has a pin right after its state, labelled, unset until the viewe
   }
 })
 
-test('a pinned rule leads the list with its pin set, above the incident; a pinned paused rule leaves the fold', () => {
+test('a pinned rule leads the list with its pin set, above the incident, paused or not', () => {
   const store = pinStore()
   const undoWarning = store.toggle(504)
   const undoPaused = store.toggle(427)
@@ -143,8 +145,7 @@ test('a pinned rule leads the list with its pin set, above the incident; a pinne
     const pin = id => html.match(new RegExp(`data-rule-id="${id}"[\\s\\S]*?(<button type="button" class="rtab-pin[^>]*>)`))[1]
     assert.match(pin('504'), /class="rtab-pin is-pinned" aria-pressed="true"[^>]*title="Unpin from the top"/)
     assert.match(pin('501'), /class="rtab-pin" aria-pressed="false"/)
-    const paused = seededAlerts(hour).rules.filter(r => r.state === 'paused' || r.status === 'PAUSED').length
-    assert.match(text(html.match(/<button type="button" class="rtab-fold"[\s\S]*?<\/button>/)[0]), new RegExp(`^${paused - 1} paused rules$`))
+    assert.equal(rowIds(html).filter(id => id === '427').length, 1, 'the pinned paused rule is drawn once')
   } finally {
     undoPaused()
     undoWarning()
@@ -152,24 +153,51 @@ test('a pinned rule leads the list with its pin set, above the incident; a pinne
   assert.equal(pinStore().getSnapshot().size, 0)
 })
 
-test('Pause is its own icon control beside Snooze, out of the Actions menu; only Actions keeps its word', () => {
+test('a row\'s controls: View (an eye), Edit (a pencil), Snooze, then Actions', () => {
   const html = page('?rule_id=501') // firing, active, not SLO
   const start = html.indexOf('data-rule-id="501"')
   const block = html.slice(html.indexOf('class="rtab-rule-actions"', start), html.indexOf('</div></div></div>', start))
   // Snooze is icon-only: its word is there for a screen reader, named for the rule.
   assert.match(block, /aria-label="Snooze payment-service error rate"/)
   assert.match(block, /<span class="sr-only">Snooze<\/span>/)
-  // Pause is a button of its own, icon-only and named, not a menu item.
-  assert.match(block, /<button type="button" class="hbtn small icon-only" aria-label="Pause payment-service error rate"[^>]*title="Stop evaluating[^"]*"/)
-  // Actions still carries its visible word. (That its menu no longer offers
-  // Pause needs the menu open, which is checked in the running page.)
+  // View is the rule's page, an eye alone, named for a screen reader and a pointer.
+  assert.match(block, /<a class="hbtn small icon-only" href="\/alerts\/501" aria-label="View payment-service error rate" title="View rule"><svg[^>]*lucide-eye/)
+  // Edit is a link to the editor, a pencil alone, named; it is no longer in the menu.
+  assert.match(block, /<a class="hbtn small icon-only" href="\/alerts\/501\/edit" aria-label="Edit payment-service error rate" title="Edit rule"><svg[^>]*lucide-pencil[\s\S]*?<\/svg><\/a>/)
+  assert.doesNotMatch(block, /aria-label="Pause /, 'Pause is back in the Actions menu')
+  // In the user's order, and Actions still carries its visible word.
+  const at = re => block.search(re)
+  assert.ok(at(/lucide-eye/) < at(/lucide-pencil/) && at(/lucide-pencil/) < at(/Snooze/) && at(/Snooze/) < at(/>Actions</))
   assert.match(block, /<\/svg>Actions<svg/)
+  // Snooze is on every rule: a quiet one can be snoozed ahead of trouble; a
+  // paused one shows it disabled, saying why.
+  const controls = id => {
+    const from = html.indexOf('class="rtab-rule-actions"', html.indexOf(`data-rule-id="${id}"`))
+    return html.slice(from, html.indexOf('</div></div>', from))
+  }
+  const snoozeOf = id => controls(id).match(/<button[^>]*aria-label="Snooze [^"]*"[^>]*>/)?.[0]
+  assert.ok(snoozeOf('509') && !/disabled/.test(snoozeOf('509')), 'a quiet rule can be snoozed')
+  assert.match(snoozeOf('427') ?? '', /disabled=""[^>]*title="A paused rule sends nothing to snooze"|title="A paused rule sends nothing to snooze"[^>]*disabled=""/)
 })
 
-test('a paused rule\'s control reads Resume, not Pause', () => {
-  const html = page('?state=paused') // a state filter unfolds the paused rules
-  assert.match(html, /<button type="button" class="hbtn small icon-only" aria-label="Resume [^"]+"[^>]*title="Evaluate this rule again"/)
-  assert.doesNotMatch(html, /aria-label="Pause /)
+test('how long a rule has been in its state, and any snooze or mute, sit small under its name', () => {
+  const html = page()
+  const start = html.indexOf('data-rule-id="501"')
+  const row = html.slice(start, html.indexOf('class="rtab-rule-actions"', start))
+  assert.match(row, /<div class="rtab-rule-main">[\s\S]*?class="rtab-rule-name"[\s\S]*?<div class="rtab-rule-sentence"><span class="rtab-since">Firing \d+m<\/span>/)
+  assert.doesNotMatch(html, /rtab-rule-since/)
+  // 507 is snoozed: its chip follows its age on that line, not the state chip.
+  const at = html.indexOf('data-rule-id="507"')
+  const snoozed = html.slice(at, html.indexOf('class="rtab-rule-actions"', at))
+  const state = snoozed.slice(0, snoozed.indexOf('class="rtab-rule-main"'))
+  assert.doesNotMatch(state, /alr-chip suppressed/, 'not under the state chip')
+  assert.match(snoozed, /<div class="rtab-rule-sentence"><span class="rtab-since">Firing \d+m<\/span><span class="alr-chip suppressed"[^>]*>[\s\S]*?Snoozed/)
+})
+
+test('no row carries Pause or Resume: both are in Actions, a paused rule\'s included', () => {
+  const html = page()
+  assert.doesNotMatch(html, /aria-label="(Pause|Resume) /)
+  assert.ok(rowIds(html).includes('427'), 'the paused rule has its row')
 })
 
 test('rule_id opens its rule in place, with its settings, snoozes and alerts', () => {
@@ -200,6 +228,14 @@ test('a rule made from a template opens on "From templates, alert when…"; one 
   const scratch = panelOf(page('?rule_id=503'), 503)
   assert.doesNotMatch(scratch, /rtab-d-sentence/, 'no sentence for a rule written from scratch')
   assert.match(scratch, /<dt>Source<\/dt>/)
+})
+
+test('what a rule watches is in the body under its label, not on the row', () => {
+  const html = page('?rule_id=501')
+  const row = html.slice(html.indexOf('data-rule-id="501"'), html.indexOf('class="rtab-rule-actions"', html.indexOf('data-rule-id="501"')))
+  assert.doesNotMatch(row, /rtab-scope/, 'no scope chip on the row')
+  const panel = html.slice(html.indexOf('id="rtab-rule-501-details"'))
+  assert.match(panel, /<dt>Service<\/dt><dd><span class="rtab-scope" title="Service: payment-service">[\s\S]*?payment-service<\/span><\/dd>/)
 })
 
 test('Notifies is in the body, not the row: a line per contact point, every channel and email address on its own', () => {
@@ -300,10 +336,12 @@ test('a calm day is one line, with the timeline closed until asked for', () => {
   assert.doesNotMatch(html, /class="panel rtab-tl"/)
 })
 
-test('the toolbar is the QueryBuilder bar; a rule starts from the banners above; no Group by', () => {
+test('the toolbar is Home\'s table search; a rule starts from the banners above; no Group by', () => {
   const html = page()
   const bar = html.slice(html.indexOf('<div class="rtab-toolbar">'), html.indexOf('<div class="rtab-rules"'))
-  assert.match(bar, /class="qb-input"/, 'the shared QueryBuilder is the filter bar')
+  assert.match(bar, /<div class="pod-search-wrap"><div class="svc-search pod-search-field">/, 'the shared TableQuerySearch, as on Home')
+  assert.match(bar, /placeholder="Search name, group, service or label \( eg\. name:abc AND label\.tag:value \)"/)
+  assert.doesNotMatch(bar, /qb-input|qb-chip/, 'no chip bar')
   assert.doesNotMatch(bar, /rtab-quick-chip/, 'no quick chips')
   assert.doesNotMatch(bar, /New rule/)
   assert.doesNotMatch(bar, /Group by|filter-select/)
@@ -334,20 +372,25 @@ test('the filter rail is the catalog: checkbox lists, tri-state toggles, text bo
   assert.match(rail, /class="facet-title-btn"[^>]*>kind</, 'one section per tag key')
 })
 
-test('a filtered link renders the selection as QueryBuilder chips', () => {
-  const html = page('?state=firing&enabled=off&alert=payment')
-  const bar = html.slice(html.indexOf('<div class="rtab-toolbar">'), html.indexOf('<div class="rtab-quick">'))
-  assert.equal((bar.match(/class="qb-chip"/g) ?? []).length, 3, 'one chip per filter, the text filter included')
-  const barText = text(bar)
-  for (const token of ['state', 'firing', 'enabled', 'off', 'payment']) assert.ok(barText.includes(token), token)
+test('a filtered link fills the bar with its search and keeps the rail\'s filters beside it', () => {
+  const html = page('?state=firing&q=payment')
+  const bar = html.slice(html.indexOf('<div class="rtab-toolbar">'), html.indexOf('<div class="rtab-rules"'))
+  assert.match(bar, /<input[^>]*value="payment"/)
+  assert.match(text(bar), /\d+ of \d+ rules/, 'the count under the field')
+  assert.ok(rowIds(html).length > 0)
+  assert.ok(rowIds(html).every(id => rowIds(page('?q=payment')).includes(id) && rowIds(page('?state=firing')).includes(id)), 'both narrow the list')
 })
 
-test('a link\'s search arrives in the bar as a chip and filters the list', () => {
+test('a link\'s search arrives in the search field and filters the list; old alert= and svc= links too', () => {
+  const field = html => html.slice(html.indexOf('<div class="rtab-toolbar">'), html.indexOf('<div class="rtab-rules"'))
   const html = page('?q=redis')
-  const bar = html.slice(html.indexOf('<div class="rtab-toolbar">'), html.indexOf('<div class="rtab-quick">'))
-  assert.equal((bar.match(/class="qb-chip"/g) ?? []).length, 1)
-  assert.ok(text(bar).includes('redis'), 'the name search is the chip')
+  assert.match(field(html), /<input[^>]*value="redis"/)
   assert.deepEqual(rowIds(html), ['514'])
+  // The chip bar's name filter and the service page's link, in the bar's words.
+  assert.match(field(page('?alert=redis')), /<input[^>]*value="redis"/)
+  const svc = page('?svc=order-service')
+  assert.match(field(svc), /<input[^>]*value="service:order-service"/)
+  assert.deepEqual(rowIds(svc).sort(), ['505', '506'])
 })
 
 test('nothing sits between the toolbar and the rules, and rows are not selectable', () => {
@@ -357,16 +400,15 @@ test('nothing sits between the toolbar and the rules, and rows are not selectabl
   assert.doesNotMatch(html, /data-row-select|type="checkbox" class="rtab-check"/)
 })
 
-test('a long list draws twenty rows then more on scroll; a linked rule past the cut is drawn, and an open fold keeps its button', () => {
-  // 427 is the twentieth rule (paused). Linked, its fold opens and the first
-  // twenty draw, with the twenty-first (428) left for a scroll (the sentinel).
+test('a long list draws twenty rows then more on scroll; a linked rule past the cut is drawn', () => {
+  // 427 is the twentieth rule (paused). Linked, the first twenty draw, with
+  // the twenty-first (428) left for a scroll (the sentinel).
   const cut = page('?rule_id=427')
   const cutIds = rowIds(cut)
   assert.equal(cutIds.length, 20)
   assert.equal(cutIds.at(-1), '427')
   assert.ok(!cutIds.includes('428'), 'the twenty-first waits for a scroll')
   assert.match(cut, /class="reveal-sentinel"/)
-  assert.match(cut, /<button type="button" class="rtab-fold" aria-expanded="true">/, 'the open fold keeps its button')
   // 428 is the twenty-first; linked, every rule down to it is drawn (keep).
   const html = page('?rule_id=428')
   const ids = rowIds(html)

@@ -1,7 +1,7 @@
 // How the rules list is laid out and how its rows behave, without rendering
-// anything: one list worst first, the viewer's pinned rules at its head, the
-// paused fold at its end, and the contract for what a click or a key on a row
-// does (docs/alerts/DESIGN.md D3).
+// anything: one list worst first, the viewer's pinned rules at its head, and
+// the contract for what a click or a key on a row does (docs/alerts/DESIGN.md
+// D3).
 
 export const isPaused = view => view?.state === 'paused' || view?.status === 'PAUSED'
 
@@ -27,47 +27,22 @@ export function byUrgency(a, b) {
  *
  * The rules the viewer pinned (`pinned`, a Set of ids as text) come first, and
  * worst first among themselves, so a pin never reorders the incident below it
- * within the pins; then everything else, worst first. A pin is an ask to keep
- * that rule in sight, so a pinned rule is never folded away, paused or not.
+ * within the pins; then everything else, worst first. Paused rules are listed
+ * like the rest, last by their rank: the fold that kept them to one line at
+ * the list's end ("‖ 7 paused rules", R47) went at the user's request on
+ * 2026-12-02.
  *
- * Paused rules that are not pinned are split off. Seven of production's nine
- * demo rules are paused, each at full height with seven controls, which is the
- * noise that hides the one that fires (R47). So they are one line at the
- * list's end, unless the reader opened that line (`foldOpen`) or asked for
- * paused rules outright (`unfoldPaused`: a State or Status filter naming them,
- * or a search, which is an explicit ask for whatever matches).
- *
- * `{ rules, paused, pausedCount, pinnedCount, foldOpen }`, where `rules` are
- * the rows drawn above the fold (its first `pinnedCount` the pinned ones) and
- * `paused` the folded ones.
+ * `{ rules, pinnedCount }`, `rules` in drawing order, its first `pinnedCount`
+ * the pinned ones.
  */
-export function listRules(rules, { foldOpen: opened = false, unfoldPaused = false, pinned = NO_PINS } = {}) {
+export function listRules(rules, { pinned = NO_PINS } = {}) {
   const isPinned = r => pinned.has(ruleKey(r.id))
   const sorted = [...rules].sort(byUrgency)
   const pins = sorted.filter(isPinned)
-  const rest = sorted.filter(r => !isPinned(r))
-  const paused = rest.filter(isPaused)
-  const foldOpen = unfoldPaused || opened || paused.length === 0
-  return {
-    rules: [...pins, ...(foldOpen ? rest : rest.filter(r => !isPaused(r)))],
-    paused: foldOpen ? [] : paused,
-    pausedCount: paused.length,
-    pinnedCount: pins.length,
-    foldOpen,
-  }
+  return { rules: [...pins, ...sorted.filter(r => !isPinned(r))], pinnedCount: pins.length }
 }
 
 const NO_PINS = new Set()
-
-/** Whether a filter or a search asks for paused rules, so none are folded away. */
-export function asksForPaused(selection) {
-  return !!(selection?.enabled?.has('off') || selection?.alert?.size || selection?.query?.size)
-}
-
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-
-/** "‖ 7 paused rules". */
-export const foldText = n => `${plural(n, 'paused rule')}`
 
 // ---------- Expansion ----------
 
@@ -90,8 +65,6 @@ export function withUrlRule(expanded, ruleId) {
   return new Set(expanded).add(ruleKey(ruleId))
 }
 
-/** Whether a rule is folded away among the paused ones, so a link to it can open the fold. */
-export const isFolded = (list, ruleId) => list.paused.some(r => ruleKey(r.id) === ruleKey(ruleId))
 
 // What a click on a row may not toggle it from: anything with its own job. The
 // name is a link to the rule page, the menus are menus, and a dialog a menu

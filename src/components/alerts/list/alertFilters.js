@@ -1,19 +1,21 @@
-// The one vocabulary the Rules tab filters by (docs/alerts/DESIGN.md D3, as
-// revised 2026-11-26): one catalog of filters, each read the same way by the
-// chip bar, the rail control beside it, the counts and the URL, so the three
-// cannot drift. This supersedes the old split of a facet rail and a separate
-// `field:value` search; a rail tick and a typed chip now produce one state.
+// What the Rules tab filters by (docs/alerts/DESIGN.md D3): the rail's catalog
+// of filters, each read the same way by its rail control, the counts and the
+// URL, and the search bar's fields beside it.
 //
 // A filter is one of four `control`s:
 //   enum   a set of values with counts — a checkbox / searchable list
-//   toggle one of two values (On/Off, Yes/No) — a tri-state toggle
-//   text   a substring — a text box (Query; Alert name is the bar's alone)
+//   toggle one of two values (On/Paused, Yes/No) — a tri-state toggle
+//   text   a substring — a text box (Query contains)
 //   tag    the rule's own labels, one section per tag key (`tag.<key>`)
-// `rail: false` keeps a filter off the rail: it is typed in the bar only.
 // The selection is `{ [key]: Set(values) }`; a text key holds one substring, a
 // tag key is written `tag.<key>`. Matching is OR within a key, AND across keys.
+//
+// The search bar is apart from the selection: its text is a query in the
+// table-search language (`RULE_SEARCH_FIELDS`, below), and the list is the
+// rules the rail keeps that the search also matches.
 
 import { RECEIVER_TYPES, DEFAULT_GROUP } from '@/utils/alerts/catalog'
+import { parsePodQuery, matchesPod } from '@/utils/tableQuery'
 import { displayName } from './adapters'
 
 export const SOURCE_LABELS = {
@@ -53,7 +55,7 @@ export function ruleLabels(view) {
   return labels
 }
 
-/** The rule's name together with its alerts' rendered names, for Alert name. */
+/** The rule's name together with its alerts' rendered names, for the search's `name:`. */
 export function ruleNameText(view) {
   const names = [displayName(view), ...(view?.instances ?? []).map(i => i?.name).filter(n => n && n !== view?.name)]
   return [...new Set(names)].join(' ')
@@ -69,9 +71,6 @@ const tagValuesOf = (view, key) => String(ruleLabels(view)[key] ?? '').split(' '
  * a closed set's order (open sets sort by count).
  */
 export const ALERT_FILTERS = [
-  // Not on the rail (the user's call, 2 Dec 2026): the bar already searches
-  // names — typed words land here (`_msg` → alert), as does `alert:`.
-  { key: 'alert', label: 'Alert name', control: 'text', placeholder: 'name contains…', textOf: ruleNameText, rail: false },
   { key: 'state', label: 'State', control: 'enum', order: ['firing', 'pending', 'normal'], valueLabel: mapLabel({ firing: 'Firing', pending: 'Pending', normal: 'Normal' }), valuesOf: v => (STATE_VALUE[v.state] ? [STATE_VALUE[v.state]] : []) },
   // A switched-off rule reads Paused, as the list's fold of them does ("7 paused
   // rules") — the user's call, 2 Dec 2026.
@@ -194,107 +193,45 @@ export const QUICK_CHIPS = [
   { id: 'muted', label: 'Muted now', sel: { muted: ['yes'] } },
 ]
 
-// ---------- The shared query builder's vocabulary ----------
+// ---------- The search bar ----------
 //
-// The chip bar is the Logs/Traces/Errors `QueryBuilder` (components/QueryBuilder.jsx)
-// with the alerts catalog bound in, so the bar, its overlay (fields, recent
-// searches, saved queries, value suggestions) and its keyboard model are the
-// same product. The builder speaks chips; the rail and the URL speak the
-// `{ key: Set }` selection. `selectionToChips`/`chipsToSelection` bridge the two
-// so a chip and a rail tick are one state.
-
-/** How `field:value` reads: a case-insensitive contains, as the rest of the alerts UI does. */
-export const ALERT_COLON_MATCH = 'contains'
-
-const CATALOG_TYPE = { alert: 'string', query: 'string' } // text fields; the rest are keywords
-
-// The essential filters the bar's overlay suggests by default — the spec's
-// purpose, "what is firing, what is switched off, and who gets notified". Every
-// other filter (receiver type, mute group, grouping, query, tags…) is still
-// typeable in the bar and still on the rail; it just does not crowd the
-// empty-input overlay the way all fifteen did.
-export const ESSENTIAL_FIELDS = ['group', 'alert', 'state', 'enabled', 'health', 'source', 'receiver_group']
-
-/** The field catalog the builder suggests: the essential filters only. */
-export const ALERT_FIELD_CATALOG = ESSENTIAL_FIELDS
-  .map(k => FILTER_BY_KEY.get(k))
-  .map(f => ({ field: f.key, type: CATALOG_TYPE[f.key] ?? 'keyword', desc: fieldDesc(f.key) }))
-
-function fieldDesc(key) {
-  return {
-    group: 'The folder the rule sits in', alert: "The rule's name", state: 'Firing / Pending / Normal',
-    enabled: 'Switched on or off', health: 'Whether the last check ran (ok / error)',
-    source: 'The data the rule watches (metrics, logs, traces…)', receiver_group: 'The receiver group it notifies',
-    has_receiver: 'Whether it notifies anyone (yes / no)', muted: 'A mute is active right now (yes / no)',
-    type: 'How the threshold works (static / anomaly)', receiver_type: 'The kind of receiver (Webhook, Email…)',
-    mute_group: 'A mute schedule linked to the rule', grouping: 'Notification grouping (on / off)',
-    query: "Words in the rule's query",
-  }[key] ?? key
-}
-
-/** A rule's value for a field, for the builder (space-joined for a multi-value field). */
-export function getAlertFieldValue(view, field) {
-  if (field === '_msg') return ruleNameText(view)
-  if (field?.startsWith('tag.')) return ruleLabels(view)[field.slice(4)] ?? ''
-  const f = FILTER_BY_KEY.get(field)
-  if (!f) return ''
-  if (f.control === 'text') return f.textOf(view)
-  return f.valuesOf(view).map(String).join(' ')
-}
-
-const chipFor = (field, values) => (values.length === 1
-  ? { field, op: 'eq', value: String(values[0]) }
-  : { field, op: 'in', value: values.map(String) })
-
-/** The selection as the builder's chip array (enum/tag → eq or in, text → contains). */
-export function selectionToChips(selection) {
-  const chips = []
-  for (const f of ALERT_FILTERS) {
-    if (f.control === 'tag' || !selection[f.key]?.size) continue
-    chips.push(f.control === 'text'
-      ? { field: f.key, op: 'contains', value: String([...selection[f.key]][0]) }
-      : chipFor(f.key, [...selection[f.key]]))
-  }
-  for (const key of Object.keys(selection).filter(k => k.startsWith('tag.')).sort()) {
-    if (selection[key]?.size) chips.push(chipFor(key, [...selection[key]]))
-  }
-  return chips
-}
-
-const eqChip = (field, value) => ({ field, op: 'eq', value })
-
-/** Saved searches shown in the builder's overlay (the "example queries" section). */
-export const ALERT_EXAMPLE_QUERIES = [
-  { name: 'Firing, no receiver', description: 'Firing rules that notify nobody', chips: [eqChip('state', 'firing'), eqChip('has_receiver', 'no')] },
-  { name: 'Switched off', description: 'Paused rules', chips: [eqChip('enabled', 'off')] },
-  { name: 'Muted now', description: 'Rules a mute is silencing right now', chips: [eqChip('muted', 'yes')] },
-  { name: "Can't evaluate", description: 'Rules whose last check errored', chips: [eqChip('health', 'error')] },
-]
-
-/** What the recent-searches overlay starts with before the viewer runs any. */
-export const ALERT_RECENT_SEEDS = [
-  [eqChip('state', 'firing')],
-  [eqChip('enabled', 'off')],
-]
+// The bar is the shared TableQuerySearch, the field Home's services table and
+// Infrastructure's tables use (revised 2026-12-02, at the user's request; the
+// chip bar of 2026-11-26 is gone): its own small language, applied as it is
+// typed, its text in the URL's `q`.
 
 /**
- * A chip array as the selection, for the rail, the counts and the filter. Walks
- * groups; a negation (`!=`, `not_in`) or an `is empty` has no rail equivalent
- * and is dropped, as are the operators the alerts fields never need.
+ * `name:`, `group:`, `service:` and `label:`, plus free text: the fields the
+ * Rules search had before the chip bar, so old `?q=` links read as they did.
+ * One label is `label.team:alpha`, any label `label:alpha`; free text reads
+ * names, groups, services and label values alike.
  */
-export function chipsToSelection(chips) {
-  const sel = {}
-  const add = (key, v) => { if (v != null && v !== '') (sel[key] ??= new Set()).add(String(v)) }
-  const walk = (nodes) => {
-    for (const n of nodes ?? []) {
-      if (n?.kind === 'group') { walk(n.children); continue }
-      const { field, op, value } = n
-      if (op === 'neq' || op === 'not_in' || op === 'empty' || op === 'nregex') continue
-      const key = field === '_msg' ? 'alert' : field
-      if (op === 'in') for (const v of value ?? []) add(key, v)
-      else add(key, Array.isArray(value) ? value.join(' ') : value)
-    }
+export const RULE_SEARCH_FIELDS = [
+  { name: 'name', key: 'name' },
+  { name: 'group', key: 'group' },
+  { name: 'service', key: 'service' },
+  { name: 'label', key: 'labelText', tags: 'labels' },
+]
+
+/** A rule as the search reads it. Its alerts' rendered names are searched with its own. */
+export function searchRow(view) {
+  const labels = ruleLabels(view)
+  return {
+    name: ruleNameText(view),
+    group: view?.group || DEFAULT_GROUP,
+    service: view?.scope?.service ?? '',
+    labelText: Object.entries(labels).flatMap(([k, v]) => v.split(' ').map(one => `${k}=${one}`)).join(' '),
+    labels,
   }
-  walk(chips)
-  return sel
 }
+
+/**
+ * The search text as a query, or null when there is nothing to apply. Text
+ * that does not parse filters nothing: the field says what is wrong with it.
+ */
+export function parseRuleSearch(q) {
+  const parsed = parsePodQuery(q ?? '', RULE_SEARCH_FIELDS)
+  return parsed.ok ? parsed.node : null
+}
+
+export const matchesRuleSearch = (node, view) => !node || matchesPod(node, searchRow(view), RULE_SEARCH_FIELDS)

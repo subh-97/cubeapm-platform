@@ -1,17 +1,16 @@
-import { ChevronRight, HardDrive, Pause, Pin, Play, Server, Waypoints } from 'lucide-react'
+import { ChevronRight, Eye, Pencil, Pin } from 'lucide-react'
 import { AlertStateChip, SuppressionChip, SnoozeMenu, RuleActionsMenu, snoozeBlockedReason, ruleActionItems } from '@/components/alerts/shared'
-import { rulePath, sinceText, displayName } from './adapters'
+import { rulePath, ruleEditPath, sinceText, displayName } from './adapters'
 import { ruleSource, SOURCE_LABELS } from './rulesQuery'
 import { clickTogglesRow, isPlainClick } from './rulesList'
-import { scopeChips, managedText } from './ruleDisplay'
-
-const SCOPE_ICONS = { service: Server, endpoint: Waypoints, host: HardDrive }
+import { managedText } from './ruleDisplay'
 
 /**
  * One rule, as D3's row anatomy lays it out: its state (and any snooze or mute
  * beside it), the pin that keeps it at the top of the list, its name as a real
- * link, its scope (the service, endpoint or host it watches) and any "managed
- * by" note, how long it has been in its state, who it tells, and its controls.
+ * link with how long it has been in its state and any "managed by" note small
+ * under it, and its controls. Who it tells and its scope (the service, endpoint or host it
+ * watches) moved to the expanded panel on 2026-12-02, at the user's request.
  * The condition sentence ("Error % > 3% critical…"), the current value, its
  * threshold multiple and a trend sparkline shared the row until 2026-11-26;
  * they now live on the expanded panel (the sentence at its head, the value on
@@ -24,12 +23,16 @@ const SCOPE_ICONS = { service: Server, endpoint: Waypoints, host: HardDrive }
  * keyboard the row's toggle is a real button with `aria-expanded`, so Enter
  * and Space toggle it natively, and ↑ / ↓ move between rows.
  *
- * Snooze and Pause/Resume are icon-only, their names carried in title and
- * `aria-label` (rule 4); Actions keeps its word. Pause is its own control
- * beside Snooze, not buried in the Actions menu, so the row's commonest change
- * is one click (production gave it a switch; the menu made it two steps).
+ * The controls, in the user's order (2 Dec 2026): View (the rule's page, an
+ * eye), Edit (a pencil), Snooze, then Actions — which holds Pause or Resume
+ * again, and no longer Edit. View, Edit and Snooze are icons alone, their
+ * names in title and `aria-label` (rule 4); Actions keeps its word. Snooze is
+ * on every rule (it was on firing and pending ones only until then): a quiet
+ * rule can be snoozed ahead of trouble, and a paused or read-only one shows it
+ * disabled, saying why. Pause sat beside Snooze as its own button from
+ * 2026-11-26 until then.
  */
-const PAUSE_IDS = ['pause', 'resume']
+const EDIT_IDS = ['edit']
 
 export default function RuleRow({
   view, domId, panelId, open, pinned = false, onToggle, onRowKey, nowSec, handlers,
@@ -38,12 +41,11 @@ export default function RuleRow({
   const source = ruleSource(view)
   const managed = managedText(view)
   const showSource = source === 'synthetic' || source === 'slo'
-  const live = view.state === 'firing' || view.state === 'pending'
   const blocked = snoozeBlockedReason(view)
-  // Pause or Resume, pulled out of the Actions menu into its own control. The
-  // menu's own descriptor carries whether the rule allows it (an SLO rule has
-  // no such item, and a read-only one is disabled with its reason).
-  const pauseItem = ruleActionItems(view).find(it => PAUSE_IDS.includes(it.id))
+  // Edit, pulled out of the Actions menu into its own button. The menu's own
+  // descriptor carries whether the rule allows it (an SLO rule has no such
+  // item, and a read-only one is disabled with its reason).
+  const editItem = ruleActionItems(view).find(it => it.id === 'edit')
 
   const onClick = (e) => {
     if (clickTogglesRow(e.target, e.currentTarget)) onToggle(view.id)
@@ -52,6 +54,11 @@ export default function RuleRow({
     if (!isPlainClick(e)) return
     e.preventDefault()
     handlers.onOpenRule(view.id)
+  }
+  const editRule = (e) => {
+    if (!isPlainClick(e)) return
+    e.preventDefault()
+    handlers.onAction(view, 'edit')
   }
 
   return (
@@ -90,7 +97,6 @@ export default function RuleRow({
             <Pin aria-hidden="true" />
           </button>
         </div>
-        {view.suppression && <SuppressionChip suppression={view.suppression} nowSec={nowSec} />}
       </div>
 
       <div className="rtab-rule-main">
@@ -98,50 +104,41 @@ export default function RuleRow({
           <a className="rtab-rule-name" href={rulePath(view.id)} onClick={openRule} title={name}>{name}</a>
           {showSource && <span className="rtab-source" title={managed ?? undefined}>{SOURCE_LABELS[source]}</span>}
         </div>
+        {/* Under the name, small (the user's calls, 2 Dec 2026): how long it
+            has been in its state (it had a column of its own), any snooze or
+            mute holding it (they sat under the state chip), then any "From
+            monitor…" note. */}
         <div className="rtab-rule-sentence">
+          <span className="rtab-since">{sinceText(view, nowSec)}</span>
+          {view.suppression && <SuppressionChip suppression={view.suppression} nowSec={nowSec} />}
           {managed && <span className="rtab-managed">{managed}</span>}
-          {scopeChips(view).map(c => {
-            const Icon = SCOPE_ICONS[c.key]
-            return (
-              <span key={c.key} className="rtab-scope" title={`${c.label}: ${c.value}`}>
-                <Icon aria-hidden="true" />
-                {c.value}
-              </span>
-            )
-          })}
         </div>
-      </div>
-
-      <div className="rtab-rule-since">
-        <span className="rtab-since">{sinceText(view, nowSec)}</span>
       </div>
 
       {/* Nothing in here toggles the row, a dialog a menu opens included. */}
       <div className="rtab-rule-actions" data-no-row-toggle="">
-        {live && (
-          <SnoozeMenu
-            onSnooze={spec => handlers.onSnooze(view, spec)}
-            disabled={!!blocked}
-            disabledReason={blocked ?? undefined}
-            nowSec={nowSec}
-            ruleName={name}
-            hideLabel
-            className="icon-only"
-          />
-        )}
-        {pauseItem && (
-          <button
-            type="button"
-            className="hbtn small icon-only"
-            aria-label={`${pauseItem.id === 'resume' ? 'Resume' : 'Pause'} ${name}`}
-            aria-disabled={pauseItem.disabled || undefined}
-            title={pauseItem.title ?? (pauseItem.id === 'resume' ? 'Evaluate this rule again' : 'Stop evaluating this rule until it is resumed')}
-            onClick={pauseItem.disabled ? undefined : () => handlers.onAction(view, pauseItem.id)}
-          >
-            {pauseItem.id === 'resume' ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+        <a className="hbtn small icon-only" href={rulePath(view.id)} onClick={openRule} aria-label={`View ${name}`} title="View rule">
+          <Eye aria-hidden="true" />
+        </a>
+        {editItem && (editItem.disabled ? (
+          <button type="button" className="hbtn small icon-only" aria-disabled="true" title={editItem.title ?? undefined} aria-label={`Edit ${name}`}>
+            <Pencil aria-hidden="true" />
           </button>
-        )}
-        <RuleActionsMenu rule={view} onAction={id => handlers.onAction(view, id)} omit={PAUSE_IDS} />
+        ) : (
+          <a className="hbtn small icon-only" href={ruleEditPath(view.id)} onClick={editRule} aria-label={`Edit ${name}`} title="Edit rule">
+            <Pencil aria-hidden="true" />
+          </a>
+        ))}
+        <SnoozeMenu
+          onSnooze={spec => handlers.onSnooze(view, spec)}
+          disabled={!!blocked}
+          disabledReason={blocked ?? undefined}
+          nowSec={nowSec}
+          ruleName={name}
+          hideLabel
+          className="icon-only"
+        />
+        <RuleActionsMenu rule={view} onAction={id => handlers.onAction(view, id)} omit={EDIT_IDS} />
       </div>
     </div>
   )
