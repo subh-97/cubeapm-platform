@@ -13,10 +13,11 @@
 //
 // The field itself is TableQuerySearch — one implementation, so the colouring,
 // the error timing and the parser cannot drift apart between the two variants.
+// Anything else it is given — a `status` under the field, say — passes through.
 
 import TableQuerySearch from '@/components/TableQuerySearch'
 import { SERVICE_FIELDS } from '@/utils/tableQuery'
 
-export default function TableSearch({ onApply, fields = SERVICE_FIELDS }) {
-  return <TableQuerySearch onApply={onApply} fields={fields} />
+export default function TableSearch({ onApply, fields = SERVICE_FIELDS, ...rest }) {
+  return <TableQuerySearch onApply={onApply} fields={fields} {...rest} />
 }

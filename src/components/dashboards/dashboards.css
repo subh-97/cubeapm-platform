@@ -55,9 +55,11 @@ a.hbtn { text-decoration: none; }
 
 /* ---------- list ---------- */
 
-.dbd-list > * { max-width: 1100px; width: 100%; }
+/* The bar and the list span the page's full width, as every other page's
+   list does (the user's call, 2026-12-02; they stopped at 1100px before). */
+.dbd-list > * { width: 100%; }
 .dbd-list-bar { display: flex; align-items: flex-start; gap: 10px; }
-.dbd-list-search { flex: 1; max-width: 520px; }
+.dbd-list-search { flex: 1; min-width: 0; }
 .dbd-list-none { padding: 28px; color: var(--text-muted); font-size: 12.5px; text-align: center; }
 .dbd-rows-card { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); overflow: hidden; background: var(--card); }
 .dbd-rows { list-style: none; margin: 0; padding: 0; }
@@ -242,28 +244,24 @@ a.hbtn { text-decoration: none; }
 .dbp-line.legend-bottom .dbp-line-legend { min-height: 0; display: flex; }
 .dbp-line-legend .ex-legend { width: 100%; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
 
-/* scorecard: the figures size to the card in BOTH directions — the smaller
-   of a width share and a height share. The secondary keeps production's cqw
-   figures; the value is 1.8× production's (11.22cqw, 20px floor — the
-   user's call), never taller than the body, and times --fit, which
-   ScorecardPanel lowers when the figure is too long for its row. Its unit
-   stays in production's proportion to it (4.36 : 11.22). */
+/* scorecard: a variant of the Service page Overview's KPI card, its figure
+   every scorecard's (ScoreFigure, index.css .score-fig): the app's sans,
+   weight 600, in primary text, with a grey unit, shrunk to fit (--fit) when
+   too long for its card. Unlike the fixed-size KPI card, its size follows
+   the card in BOTH directions, as it did before 2026-12-02 and again since
+   (the user's call): the smaller of a width share and a height share
+   (`container-type: size`), 1.8x production's — 20.2cqw / 93.6cqh, never
+   under 36px — and never taller than the card's body (100cqh - 14px), so
+   resizing a scorecard in the builder grows or shrinks its number. The unit
+   keeps the KPI card's proportion to it (13 : 30). The Expand modal follows
+   the same rule. One figure only: the secondary went on 2026-12-02. */
 .dbp-body.score, .dbp-modal-body.score { padding: 0; container-type: size; }
 .dbp-score { height: 100%; display: flex; flex-direction: column; padding: 0 12px 10px; min-width: 0; }
 .dbp-score-row { margin-top: auto; display: flex; align-items: flex-end; gap: 10px; min-width: 0; }
-.dbp-score-value {
-  font-family: var(--font-mono); font-weight: 600; line-height: 1; color: var(--text-primary);
+.dbp-body.score .score-fig, .dbp-modal-body.score .score-fig {
   font-size: calc(var(--fit, 1) * min(max(36px, min(20.2cqw, 93.6cqh)), 100cqh - 14px));
-  white-space: nowrap; letter-spacing: -.02em;
 }
-.dbp-score-unit { margin-left: .12em; font-size: max(10px, .39em); font-weight: 400; opacity: .6; letter-spacing: 0; }
-.dbp-score-second {
-  margin-left: auto; font-family: var(--font-mono); line-height: 1.1; color: var(--text-secondary); white-space: nowrap;
-  font-size: max(12px, min(4.98cqw, 22cqh)); text-align: right;
-}
-.dbp-score-second-title, .dbp-score-second-unit { font-family: var(--font-sans); font-size: max(10px, min(3.74cqw, 15cqh)); color: var(--text-muted); }
-.dbp-score-second-title { margin-right: .35em; }
-.dbp-score-second-unit { margin-left: .1em; }
+.dbp-body.score .score-fig .score-unit, .dbp-modal-body.score .score-fig .score-unit { font-size: max(10px, .4333em); }
 
 /* table */
 .dbp-table-wrap { height: 100%; display: flex; flex-direction: column; gap: 6px; min-height: 0; }

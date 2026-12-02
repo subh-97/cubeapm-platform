@@ -125,8 +125,8 @@ export function sortTableRows(rows, col, desc) {
 }
 
 /**
- * A scorecard's two readings: the primary and the secondary. The first series
- * is the one read; a scorecard over a grouped query reads its largest.
+ * Each query's reading, for a scorecard (which shows the first). The first
+ * series is the one read; a scorecard over a grouped query reads its largest.
  */
 export function scorecardValues(results, formula = 'avg') {
   return results.map(r => {

@@ -74,6 +74,10 @@ test('the list is every dashboard A–Z, and a search matches titles', () => {
   assert.deepEqual(searchDashboards(sorted, '  OPS ').map(d => d.title), ['Ops 2', 'Ops 10'])
   assert.deepEqual(searchDashboards(sorted, 'nothing'), [])
   assert.equal(searchDashboards(sorted, ''), sorted)
+  // Home's language: the field names the title, and a union reads several.
+  assert.deepEqual(searchDashboards(sorted, 'dashboard:alpha').map(d => d.id), [2])
+  assert.deepEqual(searchDashboards(sorted, 'dashboard:(alpha OR 10)').map(d => d.title), ['alpha', 'Ops 10'])
+  assert.equal(searchDashboards(sorted, 'dashboard:'), sorted, 'a query still being written keeps every one')
 })
 
 test('a new panel opens on a query that draws; a scorecard is ungrouped, a logs table has no stats', () => {

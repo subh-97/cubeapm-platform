@@ -55,6 +55,7 @@ import SeriesBudgetFooter from '@/components/charts/SeriesBudgetFooter'
 import { fixesAxis, TOOLTIP_ROWS } from '@/components/charts/seriesBudget'
 import { epColor, RESOURCE_COLORS } from '@/utils/chartPalette'
 import { KpiCardsSkeleton, LatencyDrilldownSkeleton, TrendChartsSkeleton } from '@/pages/ServiceOverviewSkeleton'
+import ScoreFigure from '@/components/shared/ScoreFigure'
 
 // Which tabs there are, and their order, is SERVICE_TABS in utils/route — the
 // list a ?tab= in the URL is checked against — so the strip cannot offer a tab
@@ -173,7 +174,7 @@ function KpiCards({ svc }) {
             <span className="lbl">{c.lbl}</span>
             <CardMenu kind="metric" title={c.lbl} />
           </div>
-          <div className="val">{c.val}<span className="unit">{c.unit}</span></div>
+          <ScoreFigure className="val" value={c.val} unit={c.unit} />
         </div>
       ))}
     </div>
@@ -241,7 +242,7 @@ function EndpointTab({ data, serviceId, endpoint, onOpenUpstream, onOpenTrace, o
               <span className="lbl">{c.lbl}</span>
               <CardMenu kind="metric" title={c.lbl} />
             </div>
-            <div className="val">{c.val}<span className="unit">{c.unit}</span></div>
+            <ScoreFigure className="val" value={c.val} unit={c.unit} />
           </div>
         ))}
       </div>

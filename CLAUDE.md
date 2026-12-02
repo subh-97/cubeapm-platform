@@ -93,7 +93,8 @@ Note: canvas is MID-TONE, card is DARKER — intentionally inverted for floating
 
 ## Typography
 - **UI text:** Inter, 13px/1.45 body default
-- **Numerals/code:** JetBrains Mono — KPI values, trace IDs, table numerics
+- **Numerals/code:** JetBrains Mono — trace IDs, table numerics
+- **Scorecard figures:** the app's sans (Rubik), weight 600, through `ScoreFigure` — never mono; 30px, or sized to the card on a dashboard scorecard
 - `font-variant-numeric: tabular-nums` set globally
 
 ## Component patterns
@@ -105,7 +106,8 @@ Note: canvas is MID-TONE, card is DARKER — intentionally inverted for floating
 - **FilterChips** — capsules that narrow one list to one kind (All, then each with its mark and count); a radio group, not tabs. No current consumer
 - **SearchCount** — a table search's "12 of 64 hosts", under its field, only while something is searched
 - **useRevealRows** (`src/hooks/`) — every table outside Logs and Traces draws its first 20 rows, then 20 more as its end scrolls near; give it the rows after search, filter and sort, and the selected row's index so that row is always drawn
-- **KpiCard** — label + status chip + mono value + sparkline + threshold
+- **ScoreFigure** — every scorecard's number (Service KPI cards, the alert rule page, Browser summaries, the Logs/Traces single stat, Kubernetes stat cards, Alerts Insights, the dashboard scorecard): Rubik 30px / 600 on one line, a 13px grey unit, shrinking to fit a narrow card. The dashboard scorecard's figure instead follows its card's width and height (it is resizable) Always in primary text: a card says severity with its chip, label or hover text, never the number's colour
+- **KpiCard** — label + status chip + value (`ScoreFigure`) + sparkline + threshold
 - **StatusDot** / **StatusBadge** — always resolve through status utils
 - **IncidentBanner** — left-border severity accent, surfaces root cause prominently
 - **EmptyState** — icon + title + description + action

@@ -9,6 +9,7 @@ import { formatElapsed, displayName } from '@/utils/alerts/describe'
 import { insightRows, insightsSummary, insightsCsv, FLAG_TEXT } from '@/utils/alerts/insights'
 import { downloadCsv } from '@/utils/explore/csv'
 import { alertRuleUrl, alertEditorUrl } from '@/utils/route'
+import ScoreFigure from '@/components/shared/ScoreFigure'
 import './insights.css'
 
 const isPlain = e => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)
@@ -144,7 +145,7 @@ function Cell({ label, value, delta, prev, tone, note }) {
   return (
     <div className="ins-cell" role="listitem">
       <span className="ins-cell-label">{label}</span>
-      <span className={`ins-cell-value${tone ? ` ${tone}` : ''}`}>{value}</span>
+      <ScoreFigure as="span" className={`ins-cell-value${tone ? ` ${tone}` : ''}`} value={value} />
       {delta && <span className="ins-cell-delta">{delta}{prev ? ` vs ${prev}` : ''}</span>}
       {note && <span className="ins-cell-delta">{note}</span>}
     </div>

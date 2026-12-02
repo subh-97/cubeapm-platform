@@ -3,12 +3,13 @@ import { useNavigate } from 'react-router-dom'
 import { Copy, Eye, LayoutGrid, Pencil, Plus, Trash2 } from 'lucide-react'
 import PageBar from '@/components/layout/PageBar'
 import SearchCount from '@/components/shared/SearchCount'
+import TableSearch from '@/components/TableSearch'
 import EmptyState from '@/components/shared/EmptyState'
 import UndoMessage from '@/components/alerts/shared/UndoMessage'
 import ConfirmDialog from '@/components/dashboards/ConfirmDialog'
 import { useDashboards } from '@/hooks/useDashboards'
 import { useRevealRows } from '@/hooks/useRevealRows'
-import { sortDashboards, searchDashboards, panelTypeLabel } from '@/utils/dashboards/model'
+import { sortDashboards, searchDashboards, panelTypeLabel, DASHBOARD_SEARCH_FIELDS } from '@/utils/dashboards/model'
 import { dashboardUrl, dashboardEditUrl, DASHBOARD_NEW_URL } from '@/utils/route'
 import { timeAgo } from '@/utils/format'
 import '@/components/dashboards/dashboards.css'
@@ -59,19 +60,16 @@ export default function DashboardsView({ goHome, timeRange, setTimeRange, setToa
         <span className="current">Dashboards</span>
       </PageBar>
       <div className="dbd-list">
+        {/* Home's services search, the shared field, filling the bar up to
+            New dashboard; its count under it while a search narrows the list. */}
         <div className="dbd-list-bar">
-          <span className="dbd-list-search">
-            <input
-              type="search"
-              className="dbp-input"
-              placeholder="Search dashboards"
-              aria-label="Search dashboards"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              disabled={!dashboards.length}
+          <div className="dbd-list-search">
+            <TableSearch
+              onApply={text => setSearch(text)}
+              fields={DASHBOARD_SEARCH_FIELDS}
+              status={<SearchCount active={searching} shown={shown.length} total={dashboards.length} noun="dashboards" />}
             />
-            <SearchCount active={searching} shown={shown.length} total={dashboards.length} noun="dashboards" />
-          </span>
+          </div>
           <a href={DASHBOARD_NEW_URL} className="hbtn primary" onClick={go(DASHBOARD_NEW_URL)}><Plus aria-hidden="true" />New dashboard</a>
         </div>
 

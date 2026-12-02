@@ -4,6 +4,7 @@ import { formatDelta } from '@/utils/explore/format'
 import { previousPeriodText } from '@/utils/errorsPage'
 import RuleChart from './RuleChart'
 import { clockText, crossedTier, tierNumber, incidentsStarted, sendCounts, recentEvents, seriesName } from './rulePage'
+import ScoreFigure from '@/components/shared/ScoreFigure'
 
 // The headline figure's unit, beside it in small type (the kpi-card's .unit).
 const UNIT_TEXT = { '%': '%', ms: 'ms', rpm: 'rpm', MB: 'MB', s: 's', x: '×', deviations: 'σ' }
@@ -23,7 +24,7 @@ function Kpi({ label, tone, value, unit, sub, delta, title }) {
         <span className="lbl">{label}</span>
         {delta && <span className={`alr-delta is-${delta.dir}`} title={delta.title}>{delta.text}</span>}
       </div>
-      <div className="val mono">{value}{unit && <span className="unit">{unit}</span>}</div>
+      <ScoreFigure className="val" value={value} unit={unit} />
       {sub && <div className="alr-kpi-sub">{sub}</div>}
     </div>
   )

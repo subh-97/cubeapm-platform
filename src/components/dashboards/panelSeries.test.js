@@ -53,6 +53,22 @@ test('a scorecard draws its figures and no change line', () => {
   assert.ok(!/vs the|dbp-score-change|↑|↓/.test(html), 'nothing compares it with the window before')
 })
 
+test('like the Service page\'s KPI card, a scorecard shows one uncoloured figure; its severity is in its hover text', () => {
+  const panel = { type: 'scorecard', config: { legend: { formula: 'avg' } } }
+  const hot = { ...q('Errors', 'error_percentage'), thresholds: { steps: [{ value: 1, status: 'warning' }, { value: 3, status: 'critical' }] } }
+  const data = { resolved: { span: 3600 }, results: [
+    { index: 0, query: hot, series: [s({}, [4, 6])] },
+    { index: 1, query: q('RPM'), series: [s({}, [450, 460])] },
+  ] }
+  const html = renderToStaticMarkup(createElement(ScorecardPanel, { panel, data }))
+  const value = html.match(/<div class="score-fig dbp-score-value"[^>]*>/)[0]
+  assert.doesNotMatch(value, /color/, 'no threshold colour on the figure')
+  assert.match(value, /title="Critical, by this panel&#x27;s thresholds or mappings"/)
+  // One value only: a second query (saved before scorecards were one value) draws nothing.
+  assert.equal((html.match(/class="score-fig dbp-score-value"/g) ?? []).length, 1, 'the shared scorecard figure, once')
+  assert.doesNotMatch(html, /dbp-score-second|RPM|45\d/, 'no second figure')
+})
+
 test('Markdown renders styled blocks and never runs markup or a script link', () => {
   const html = renderToStaticMarkup(createElement('div', null, renderMarkdown('## Hi\n- **a** `b`\n- [x](javascript:alert(1))\n\n<img src=x onerror=1>')))
   assert.match(html, /<h3>Hi<\/h3>/)

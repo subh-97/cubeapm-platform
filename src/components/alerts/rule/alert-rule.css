@@ -106,7 +106,6 @@
 .alr-strip-swatch.is-tick { width: 1px; height: 8px; background: var(--text-secondary); }
 
 .alr-kpis { margin-bottom: 16px; }
-.alr-kpi .val { font-size: 26px; }
 .alr-kpi-sub { margin-top: 6px; font-size: 11.5px; line-height: 1.4; color: var(--text-secondary); }
 .alr-delta {
   font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 99px;

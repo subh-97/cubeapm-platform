@@ -136,7 +136,12 @@ export default function PanelEditor({ initialPanel, variables = [], varValues = 
     const { queries: _queries, ...rest } = initialPanel.config ?? {}
     return rest
   })
-  const [edits, setEdits] = useState(() => (initialPanel.config?.queries ?? []).map(toEdit))
+  // A one-query type edits its first query only, so a scorecard saved with a
+  // second (from before scorecards were one value) saves with one.
+  const [edits, setEdits] = useState(() => {
+    const queries = initialPanel.config?.queries ?? []
+    return (meta?.queries === 'one' ? queries.slice(0, 1) : queries).map(toEdit)
+  })
   const [active, setActive] = useState(0)
   const [drawer, setDrawer] = useState(null)
   // What the preview draws: the queries as of the last Generate. Opening the
@@ -172,8 +177,8 @@ export default function PanelEditor({ initialPanel, variables = [], varValues = 
     setActive(a => Math.max(0, Math.min(a, edits.length - 2)))
   }
 
-  const maxQueries = meta?.queries === 'many' ? 8 : meta?.queries === 'two' ? 2 : 1
-  const tabLabel = (e, i) => (meta?.queries === 'two' ? (i === 0 ? 'Primary' : 'Secondary') : e.title || `Column ${i + 1}`)
+  const maxQueries = meta?.queries === 'many' ? 8 : 1
+  const tabLabel = (e, i) => e.title || `Column ${i + 1}`
   const datasourceTabs = type === 'logs' ? DATASOURCE_TABS.filter(d => d.value !== 'prometheus') : DATASOURCE_TABS
   const filterable = variables.filter(v => v.name && v.label && (
     cur && (isMetricsSource(cur.page.datasource) ? v.source === 'metric_label' : v.source !== 'metric_label' && v.source !== 'static')))
@@ -293,7 +298,7 @@ export default function PanelEditor({ initialPanel, variables = [], varValues = 
                 ))}
               </div>
               {edits.length < maxQueries && (
-                <button type="button" className="hbtn small" onClick={addQuery}><Plus aria-hidden="true" />{meta?.queries === 'two' ? 'Add secondary' : 'Add column'}</button>
+                <button type="button" className="hbtn small" onClick={addQuery}><Plus aria-hidden="true" />Add column</button>
               )}
               {edits.length > 1 && (
                 <span className="dbe-qtabs-right">
