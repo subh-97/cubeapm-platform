@@ -921,13 +921,26 @@ tbody tr:hover { background: var(--panel-2); }
 .kpi-chip.critical { background: rgba(239,68,68,.15); color: var(--critical-fg); }
 .kpi-chip.warning { background: rgba(245,158,11,.15); color: var(--warning-fg); }
 .kpi-chip.healthy { background: rgba(34,197,94,.13); color: var(--healthy-fg); }
-.kpi-card .val { font-size: 30px; font-weight: 600; line-height: 1; }
-.kpi-card .val .unit { font-size: 13px; font-weight: 400; color: var(--text-secondary); margin-left: 3px; font-family: 'Rubik', sans-serif; }
+/* ── Scorecard figure (ScoreFigure) ─────────────────────────────────────
+   Every scorecard's number, as the dashboard scorecard draws it (the user's
+   call, 2026-12-02): the app's sans, 30px, weight 600, on one line,
+   tabular; its unit 13px, weight 400, secondary text, 3px off it. --fit,
+   which ScoreFigure measures, shrinks both when the figure is too long for
+   its card. A block that takes the room it is given — in a flex row, the
+   rest of the row. Always in primary text, on every card (the user's call,
+   the same day): a severity is said by a card's chip, label or hover text,
+   never by its number's colour. */
+.score-fig {
+  display: block; flex: 1 1 auto; min-width: 0; color: var(--text-primary);
+  font-family: var(--font-sans); font-size: calc(var(--fit, 1) * 30px); font-weight: 600;
+  line-height: 1; letter-spacing: normal; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.score-fig .score-unit {
+  margin-left: 3px; font-family: var(--font-sans); font-size: max(10px, calc(var(--fit, 1) * 13px));
+  font-weight: 400; letter-spacing: normal; color: var(--text-secondary);
+}
 /* All KPI card numerics render in primary text; the border accent (.kpi-card.critical / .warning) and the kpi-chip
  * carry the severity signal instead. The mock data would otherwise paint most cards red. */
-.kpi-card.critical .val,
-.kpi-card.warning .val,
-.kpi-card.healthy .val { color: var(--text-primary); }
 
 /* incident banner */
 .incident-banner {
@@ -3366,7 +3379,6 @@ button.pipe-pill-chip-body:hover { color: var(--brand); }
 /* KPI card variant — one big number for a single-fn, single-group query */
 .agg-kpi { grid-column: 1 / -1; grid-row: 1 / -1; display: grid; grid-template-rows: auto auto auto minmax(80px, 1fr); gap: 10px; padding: 24px 28px; }
 .agg-kpi-lbl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .7px; color: var(--text-muted); font-family: 'JetBrains Mono', ui-monospace, monospace; }
-.agg-kpi-val { font-size: 44px; line-height: 1; font-weight: 700; color: var(--text-primary); font-family: 'JetBrains Mono', ui-monospace, monospace; letter-spacing: -.5px; }
 .agg-kpi-meta { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--text-muted); }
 .agg-kpi-trend { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; font-size: 11.5px; font-family: 'JetBrains Mono', ui-monospace, monospace; }
 .agg-kpi-trend.is-up   { color: var(--info); }
@@ -3726,9 +3738,7 @@ button.pipe-pill-chip-body:hover { color: var(--brand); }
 .k8s-stat-card { background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius-lg); padding: 13px 15px; }
 .k8s-stat-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; margin: -3px -6px 5px 0; }
 .k8s-stat-lbl { font-size: 10.5px; color: var(--text-secondary); font-weight: 500; padding-top: 3px; }
-.k8s-stat-val { font-size: 24px; font-weight: 600; font-family: 'JetBrains Mono', monospace; color: var(--healthy); line-height: 1; }
-.k8s-stat-val.zero { color: var(--text-primary); }
-.k8s-stat-val.unhealthy { color: var(--critical); }
+/* .k8s-stat-val: ScoreFigure's figure in primary text (2026-12-02; mono 24px, green or red, before). */
 
 .k8s-events { background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius-lg); overflow: hidden; margin-bottom: 20px; }
 .k8s-events-head { padding: 12px 16px; font-size: 13px; font-weight: 600; border-bottom: 1px solid var(--border-subtle); }

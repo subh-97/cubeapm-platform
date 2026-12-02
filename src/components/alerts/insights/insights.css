@@ -10,8 +10,7 @@
   background: var(--card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
 }
 .ins-cell-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; color: var(--text-muted); }
-.ins-cell-value { font-family: var(--font-mono); font-size: 20px; color: var(--text-primary); }
-.ins-cell-value.critical { color: var(--critical-fg); }
+/* .ins-cell-value: ScoreFigure's figure in primary text (2026-12-02; mono 20px, red when sends failed, before). */
 .ins-cell-delta { font-size: 11.5px; color: var(--text-muted); }
 
 .ins-table td { vertical-align: top; }

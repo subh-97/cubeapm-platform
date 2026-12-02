@@ -15,6 +15,7 @@ import {
 } from '@/utils/explore/builders'
 import { cleanModel } from '@/utils/explore/editorState'
 import { statusColor } from '@/utils/status'
+import { parsePodQuery, matchesPod } from '@/utils/tableQuery'
 
 // ---------- The grid ----------
 
@@ -38,11 +39,12 @@ export const rowsToPx = h => GRID.rowHeight * h + GRID.margin[1] * (h - 1)
  * Every panel type, in the palette's order. `size` is where a new one starts
  * (production starts every panel full width and six rows tall, study D14;
  * these are sized for what each type draws). `queries` is how many queries the
- * editor offers: many (columns), two (primary and secondary) or one.
+ * editor offers: many (columns) or one. A scorecard is one: its secondary
+ * figure went at the user's request (2026-12-02).
  */
 export const PANEL_TYPES = Object.freeze([
   { type: 'linechart', label: 'Line Chart', size: { w: 6, h: 8 }, queries: 'many', min: { w: 3, h: 4 } },
-  { type: 'scorecard', label: 'Scorecard', size: { w: 3, h: 4 }, queries: 'two', min: { w: 2, h: 3 } },
+  { type: 'scorecard', label: 'Scorecard', size: { w: 3, h: 4 }, queries: 'one', min: { w: 2, h: 3 } },
   { type: 'table', label: 'Table', size: { w: 6, h: 8 }, queries: 'many', min: { w: 3, h: 4 } },
   { type: 'logs', label: 'Logs Table', size: { w: 12, h: 9 }, queries: 'one', min: { w: 4, h: 4 } },
   { type: 'markdown', label: 'Markdown', size: { w: 4, h: 4 }, queries: 'none', min: { w: 2, h: 2 } },
@@ -205,10 +207,21 @@ export function sortDashboards(dashboards) {
   return [...dashboards].sort((a, b) => String(a.title).localeCompare(String(b.title), undefined, { numeric: true, sensitivity: 'base' }))
 }
 
-/** The dashboards whose title contains the search, ignoring case. */
+/**
+ * The list's search field: Home's services search (TableSearch) with one
+ * field, the title — `dashboard:pay`, or a plain word, which reads the title
+ * too (the user's call, 2026-12-02; a plain text box until then).
+ */
+export const DASHBOARD_SEARCH_FIELDS = [{ name: 'dashboard', key: 'title' }]
+
+/**
+ * The dashboards a search keeps: its query over their titles, ignoring case.
+ * Text that does not parse keeps every one; the field says what is wrong.
+ */
 export function searchDashboards(dashboards, text) {
-  const q = String(text ?? '').trim().toLowerCase()
-  return q ? dashboards.filter(d => String(d.title).toLowerCase().includes(q)) : dashboards
+  const parsed = parsePodQuery(String(text ?? ''), DASHBOARD_SEARCH_FIELDS)
+  if (!parsed.ok || !parsed.node) return dashboards
+  return dashboards.filter(d => matchesPod(parsed.node, { title: String(d.title ?? '') }, DASHBOARD_SEARCH_FIELDS))
 }
 
 // ---------- Panels ----------

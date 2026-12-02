@@ -46,31 +46,47 @@ Each is a defect in the study (Dn) or a CLAUDE.md rule.
   dashboard under a group: a Group field when saving, and a list of folds,
   one per group with its count (study §2, §17). Here a dashboard has no group
   and the list is every dashboard in one list, A–Z (`sortDashboards`), searched
-  by title (`searchDashboards`), drawn twenty rows at a time. A group saved
+  by title (`searchDashboards`), drawn twenty rows at a time. The search is
+  Home's services search, the shared `TableSearch`, with one field,
+  `dashboard:` (the title; a plain word reads it too), filling the bar up to
+  New dashboard — the user's call (2 Dec 2026; a plain text box until then). A group saved
   before this is dropped the next time that dashboard is saved
   (`store.js`).
 - **Saving opens the dashboard** (D2), not the list.
-- **Add Column / Add Secondary select what they add** (D3).
+- **Add Column selects what it adds** (D3). (Add Secondary did too, until a
+  scorecard became one value.)
 - **One panel header** (D7): left title, Expand on every type but Markdown,
   then ⋮. In edit mode a grip marks the header as the drag handle, and its
   buttons sit in `.dbp-nodrag` so pressing one never starts a drag.
 - **Severities, not hex** (rule 1): a threshold or mapping names
-  critical / warning / healthy / info, resolved through `statusColor`.
+  critical / warning / healthy / info, resolved through `statusColor`. On a
+  scorecard it colours nothing since 2 Dec (below); its words are the
+  figure's hover text.
 - **Chart palette only** (rule 2, D11): pie slices, tiles and lines use
   Explore's palette (no red / amber / green); only a bar can take a severity,
   from its thresholds.
-- **Scorecard sizing** (D15): each figure is the smaller of a width share and
-  a height share (`container-type: size`), so a tall card grows the number
-  and a short one does not clip it. The secondary keeps production's cqw
-  figures (4.98, its title and unit 3.74; 12 / 10px floors). The value is
-  1.8× production's — 20.2cqw with a 36px floor, against 11.22cqw and 20px —
-  the user's call (1 Dec 2026), with its unit in production's proportion to
-  it (.39em). So large a figure needs two guards production's does without:
-  it is never taller than the card's body (`100cqh − 14px`), and when it is
-  too long for its row — a latency beside a secondary on a three-column
-  card — `ScorecardPanel` measures it and shrinks it to fit (`--fit`), down
-  to 12px. Past that (a two-column card with a secondary in a narrow window)
-  there is no room for both, and the card cuts the row's end off.
+- **A scorecard is a variant of the Service page's KPI card** — the user's
+  call (2 Dec 2026). Its figure is every scorecard's (`ScoreFigure`, the KPI
+  card's): the app's sans, weight 600, always in primary text, with a grey
+  unit in the KPI card's proportion (13 : 30). Where the KPI card is a fixed
+  30px, a dashboard scorecard's figure follows its card in both directions
+  (D15), as it did before and again since that day at the user's request:
+  the smaller of 20.2cqw and 93.6cqh (1.8× production's share), never under
+  36px, never taller than the body (`100cqh − 14px`), so resizing a
+  scorecard in the builder grows or shrinks its number — 49px on a default
+  3×4 card, 100px on a 6×8, 36px on a 2×3. So a threshold or mapping no
+  longer colours the figure, as the KPI card's severity never colours its
+  number; the severity is in the figure's hover text ("Critical, by this
+  panel's thresholds or mappings"), and a mapping's text still replaces the
+  number. **One value only** — the user's call, the same day: production's
+  Secondary (a smaller second figure, from a second query) is gone; a
+  scorecard is a one-query type, its editor has no Add Secondary, and one
+  saved with two queries shows and keeps its first. When a figure is too long
+  for its card — a long latency on a two-column card — `ScorecardPanel`
+  measures it and shrinks it to fit (`--fit`), down to 12px. The Expand
+  modal follows the same rule. *Before:* the figure was JetBrains Mono,
+  coloured by its thresholds; for a few hours on 2 Dec it was a fixed 30px,
+  like the KPI card's, until the user had the card-relative size back.
 - **No change line on a scorecard** — the user's call (1 Dec 2026), and a
   deliberate exception to CLAUDE.md rule 6. Production has an optional
   Change toggle (study §8, D13); this build first had the chip on by default

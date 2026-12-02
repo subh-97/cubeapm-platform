@@ -29,7 +29,6 @@
    baseline, and a web vital's rating chip at the far end of the same line —
    centred on it, since the chip is a pill rather than text. */
 .brw-sum-figure { display: flex; align-items: baseline; gap: 8px; min-width: 0; margin-bottom: 6px; }
-.chart-card .brw-sum-figure .cval { margin-bottom: 0; line-height: 1.2; white-space: nowrap; }
 .brw-sum-figure .kpi-chip { margin-left: auto; align-self: center; }
 
 /* Shorter than the service page's trend cards (241px): these carry a headline

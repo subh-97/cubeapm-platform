@@ -34,6 +34,7 @@ import { tryParseConditions, splitQuery } from '@/utils/rawQuery'
 // The process column borrows a legend's scrolling rule (.drill2-legend.is-scroll)
 // from LegendLineChart's stylesheet, so it is named here rather than left to
 // arrive with that component.
+import ScoreFigure from '@/components/shared/ScoreFigure'
 import '@/components/charts/legend-line-chart.css'
 
 // The window every chart on this page draws, the setter a drag commits to, and
@@ -737,7 +738,7 @@ function K8sClusterView({ namespace, setNamespace, onOpenLink }) {
                 <div className="k8s-stat-lbl">{lbl}</div>
                 <CardMenu kind="metric" title={lbl} />
               </div>
-              <div className={`k8s-stat-val${isUnhealthy ? ' unhealthy' : isZeroNeutral ? ' zero' : ''}`}>{val}</div>
+              <ScoreFigure className={`k8s-stat-val${isUnhealthy ? ' unhealthy' : isZeroNeutral ? ' zero' : ''}`} value={val} />
             </div>
           )
         })}

@@ -1,6 +1,7 @@
 import { clsx } from 'clsx'
 import { statusColor, STATUS_LABELS } from '@/utils/status'
 import Sparkline from '@/components/charts/Sparkline'
+import ScoreFigure from '@/components/shared/ScoreFigure'
 
 /**
  * KPI card - label + status chip + headline value (mono) + sparkline + threshold caption.
@@ -43,18 +44,9 @@ export default function KpiCard({
         )}
       </div>
 
-      {/* Value */}
-      <div className="flex items-baseline gap-1.5">
-        <span
-          className="text-kpi-value font-mono"
-          style={{ color }}
-        >
-          {value}
-        </span>
-        {unit && (
-          <span className="text-[12px] text-text-muted">{unit}</span>
-        )}
-      </div>
+      {/* Value: every scorecard's figure (ScoreFigure), in primary text; the
+          chip, border and sparkline carry the status */}
+      <ScoreFigure value={value} unit={unit} />
 
       {/* Sparkline */}
       {sparklineData && (

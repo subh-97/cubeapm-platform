@@ -2,6 +2,7 @@ import MiniChart from '@/components/charts/MiniChart'
 import ChartActions from '@/components/charts/ChartActions'
 import InfoTip from '@/components/shared/InfoTip'
 import { splitFigure, figureDelta } from './metricLabels'
+import ScoreFigure from '@/components/shared/ScoreFigure'
 import '@/components/errors/errors.css'
 import './browser-metrics.css'
 
@@ -97,10 +98,7 @@ export default function SummaryCard({
           'Needs improvement' left 'Largest Contentful Paint (LCP)' too little
           room to show its own abbreviation on a 1280px screen. */}
       <div className="brw-sum-figure">
-        <div className="cval">
-          {figure.value || '—'}
-          {figure.unit && <span className="u">{figure.unit}</span>}
-        </div>
+        <ScoreFigure className="brw-sum-val" value={figure.value || '—'} unit={figure.unit} />
         {delta && <span className="errp-delta" data-dir={delta.dir} title={delta.title}>{delta.label}</span>}
         {rating && <span className={`kpi-chip ${rating.status}`} title={rating.title}>{rating.label}</span>}
       </div>

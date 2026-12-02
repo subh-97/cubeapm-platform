@@ -4,6 +4,7 @@ import { TrendingDown, TrendingUp } from 'lucide-react'
 import { paletteColor as palette } from '@/utils/chartPalette'
 import { GRID_PROPS, LINE_PROPS, valueAxisProps } from '@/components/charts/chartDefaults'
 import { ChartFrameContext } from '@/components/charts/chartView'
+import ScoreFigure from '@/components/shared/ScoreFigure'
 
 function formatValue(n) {
   if (n == null || !Number.isFinite(n)) return '—'
@@ -125,7 +126,7 @@ export default function AggregateResults({ result, graphVisible = true, chartOnl
       <div className="agg-panel">
         <div className="agg-kpi">
           <div className="agg-kpi-lbl">{s.fnLabel}</div>
-          <div className="agg-kpi-val mono">{formatValue(s.total || s.last || 0)}</div>
+          <ScoreFigure className="agg-kpi-val" value={formatValue(s.total || s.last || 0)} />
           <div className="agg-kpi-meta">
             <span className="agg-kpi-scope">across {filteredCount.toLocaleString()} log{filteredCount === 1 ? '' : 's'}</span>
             {trend !== 0 && Number.isFinite(trend) && (

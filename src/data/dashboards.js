@@ -67,7 +67,6 @@ function paymentsDashboard() {
     panels: [
       { id: 1001, type: 'scorecard', title: 'Error rate', layout: at(0, 0, 3, 4), config: cfg([
         quick('error_percentage', { labelPairs: [SVC], thresholds: ERR_STEPS }),
-        quick('rpm', { title: 'RPM', labelPairs: [SVC] }),
       ]) },
       { id: 1002, type: 'scorecard', title: 'p90 latency', layout: at(3, 0, 3, 4), config: cfg([
         quick('latency_percentile', { labelPairs: [SVC], thresholds: P90_STEPS }),
