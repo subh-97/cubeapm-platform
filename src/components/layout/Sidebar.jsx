@@ -47,7 +47,7 @@ const NAV_GROUPS = [
     { id: 'profiles', label: 'Profiles', icon: 'flame' },
     { id: 'errors', label: 'Errors', icon: 'bug', enabled: true },
     { id: 'mobile', label: 'Mobile', icon: 'phone' },
-    { id: 'dash', label: 'Dashboard', icon: 'dashboard' },
+    { id: 'dash', label: 'Dashboard', title: 'Dashboards', icon: 'dashboard', enabled: true },
   ]},
   { label: 'Analyze', items: [
     { id: 'explore', label: 'Explore', icon: 'compass', enabled: true },
@@ -72,6 +72,7 @@ const NAV_VIEWS = {
   errors: 'errors',
   explore: 'explore',
   alerts: 'alerts',
+  dash: 'dashboards',
 }
 
 // `trace` and `mtrace` are the one trace view seen from its two datasets: App
@@ -84,6 +85,8 @@ const ACTIVE_ITEM = {
   errors: 'errors', explore: 'explore', browser: 'rum',
   // A rule's page, the rule editor and the template catalogue belong to Alerts.
   alerts: 'alerts', alertRule: 'alerts', alertEditor: 'alerts', alertTemplates: 'alerts',
+  // A dashboard and its builder belong to Dashboards.
+  dashboards: 'dash', dashboard: 'dash', dashboardEditor: 'dash',
 }
 
 export default function Sidebar({ navCollapsed, setNavCollapsed, view, goHome, setView, onOpenHelp, onLogout, theme, setTheme }) {

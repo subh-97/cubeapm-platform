@@ -41,6 +41,11 @@ const AlertsView = lazy(() => import('@/pages/AlertsView'))
 const AlertRuleView = lazy(() => import('@/pages/AlertRuleView'))
 const AlertEditorView = lazy(() => import('@/pages/AlertEditorView'))
 const AlertTemplatesView = lazy(() => import('@/pages/AlertTemplatesView'))
+// Dashboards load on their own too (docs/decisions/dashboards.md): the grid
+// library and the eight panel types are needed nowhere else.
+const DashboardsView = lazy(() => import('@/pages/DashboardsView'))
+const DashboardView = lazy(() => import('@/pages/DashboardView'))
+const DashboardEditorView = lazy(() => import('@/pages/DashboardEditorView'))
 
 function getInfraNavItems() {
   const items = []
@@ -397,6 +402,9 @@ export default function App() {
   const isAlertRule = view === 'alertRule'
   const isAlertEditor = view === 'alertEditor'
   const isAlertTemplates = view === 'alertTemplates'
+  const isDashboards = view === 'dashboards'
+  const isDashboard = view === 'dashboard'
+  const isDashboardEditor = view === 'dashboardEditor'
 
   return (
     <div className={`app${navCollapsed ? ' nav-collapsed' : ''}`}>
@@ -615,6 +623,26 @@ export default function App() {
                     onOpenLink={openLink}
                     incoming={alertIncoming}
                     onIncomingApplied={() => setAlertIncoming(null)}
+                  />
+                )}
+              </Suspense>
+            ) : isDashboards || isDashboard || isDashboardEditor ? (
+              <Suspense fallback={<div className="dbd-loading" role="status">Loading dashboards…</div>}>
+                {isDashboards ? (
+                  <DashboardsView goHome={goHome} timeRange={timeRange} setTimeRange={setTimeRange} setToast={setToast} />
+                ) : isDashboard ? (
+                  <DashboardView
+                    key={route.dashboardId}
+                    dashboardId={route.dashboardId}
+                    goHome={goHome} timeRange={timeRange} setTimeRange={setTimeRange} setToast={setToast}
+                    onOpenLink={openLink}
+                  />
+                ) : (
+                  <DashboardEditorView
+                    key={route.dashboardId ?? 'new'}
+                    dashboardId={route.dashboardId}
+                    goHome={goHome} timeRange={timeRange} setTimeRange={setTimeRange} setToast={setToast}
+                    onOpenLink={openLink}
                   />
                 )}
               </Suspense>

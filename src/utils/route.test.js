@@ -196,3 +196,14 @@ test('the Alerts pages own their query strings, so App carries them across untou
   assert.equal(canonicalUrl('/alerts/437', '?alert_id=9&notifyTime=1792056582'), '/alerts/437?alert_id=9&notifyTime=1792056582')
   assert.equal(canonicalUrl('/alerts/', '?tab=alert-logs&rule_id=437'), '/alerts?tab=alert-logs&rule_id=437')
 })
+
+test('dashboard paths: the list, a dashboard, the builder new and edit', () => {
+  assert.deepEqual(parseRoute('/dashboards'), { view: 'dashboards' })
+  assert.deepEqual(parseRoute('/dashboards/'), { view: 'dashboards' })
+  assert.deepEqual(parseRoute('/dashboards/new'), { view: 'dashboardEditor', dashboardId: null })
+  assert.deepEqual(parseRoute('/dashboards/101'), { view: 'dashboard', dashboardId: '101' })
+  assert.deepEqual(parseRoute('/dashboards/101/edit'), { view: 'dashboardEditor', dashboardId: '101' })
+  assert.equal(routeUrl({ view: 'dashboardEditor', dashboardId: null }), '/dashboards/new')
+  assert.equal(routeUrl({ view: 'dashboardEditor', dashboardId: '7' }), '/dashboards/7/edit')
+  assert.equal(canonicalUrl('/dashboards/101', '?var-service=a'), '/dashboards/101?var-service=a', 'the variables stay in the URL')
+})

@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dashboards — Production Study</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm 16mm 14mm; }
+  :root { --ink:#141821; --sub:#4b5568; --mute:#7b8496; --line:#dfe3ea; --soft:#f4f6f9; --brand:#2563eb; --warn:#b45309; --bad:#b91c1c; }
+  * { box-sizing: border-box; }
+  html, body { background:#fff; color:var(--ink); font: 10.5pt/1.5 "Inter", -apple-system, "Helvetica Neue", Arial, sans-serif; margin:0; }
+  h1 { font-size: 24pt; line-height:1.15; margin: 0 0 6pt; letter-spacing:-.01em; }
+  h2 { font-size: 15pt; margin: 22pt 0 6pt; padding-top: 6pt; border-top: 2px solid var(--ink); break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 14pt 0 4pt; break-after: avoid; }
+  h4 { font-size: 10pt; margin: 10pt 0 3pt; text-transform: uppercase; letter-spacing:.05em; color: var(--sub); break-after: avoid; }
+  p { margin: 0 0 6pt; }
+  ul, ol { margin: 0 0 6pt; padding-left: 16pt; }
+  li { margin: 1.5pt 0; }
+  code, .mono { font-family: "JetBrains Mono", "SF Mono", Menlo, monospace; font-size: 8.8pt; background: var(--soft); padding: 0 3px; border-radius: 3px; }
+  pre { font-family: "JetBrains Mono", "SF Mono", Menlo, monospace; font-size: 7.8pt; line-height:1.4; background: var(--soft); border:1px solid var(--line); padding: 8pt; border-radius: 4px; white-space: pre-wrap; word-break: break-word; break-inside: avoid; }
+  table { width:100%; border-collapse: collapse; margin: 4pt 0 10pt; font-size: 9pt; break-inside: auto; }
+  th, td { text-align:left; vertical-align: top; padding: 4pt 6pt; border-bottom: 1px solid var(--line); }
+  th { background: var(--soft); font-weight: 600; font-size: 8.5pt; text-transform: uppercase; letter-spacing:.04em; color: var(--sub); }
+  tr { break-inside: avoid; }
+  figure { margin: 6pt 0 10pt; break-inside: avoid; }
+  figure img { width: 100%; border: 1px solid var(--line); border-radius: 4px; display:block; }
+  figcaption { font-size: 8.5pt; color: var(--mute); margin-top: 3pt; }
+  .two { display:grid; grid-template-columns: 1fr 1fr; gap: 8pt; }
+  .two figure { margin: 0 0 8pt; }
+  .meta { color: var(--sub); font-size: 9.5pt; margin-bottom: 12pt; }
+  .callout { border-left: 3px solid var(--brand); background: #eef4ff; padding: 6pt 10pt; margin: 6pt 0 10pt; break-inside: avoid; }
+  .callout.warn { border-color: var(--warn); background: #fff7ed; }
+  .callout.bad { border-color: var(--bad); background: #fef2f2; }
+  .tag { display:inline-block; font-size: 7.5pt; font-weight:600; padding: 0 5px; border-radius: 3px; background: var(--soft); border:1px solid var(--line); color: var(--sub); vertical-align: 1px; }
+  .toc { columns: 2; column-gap: 18pt; font-size: 9.5pt; }
+  .toc li { break-inside: avoid; }
+  .flow { display:flex; flex-wrap: wrap; gap: 4pt; align-items:center; font-size: 9pt; margin: 6pt 0 10pt; }
+  .flow span.n { border:1px solid var(--ink); border-radius: 4px; padding: 2pt 6pt; background:#fff; }
+  .flow span.a { color: var(--mute); }
+  .pb { break-before: page; }
+  .small { font-size: 8.5pt; color: var(--sub); }
+</style>
+</head>
+<body>
+
+<h1>Dashboards — production study &amp; component spec</h1>
+<div class="meta">
+  Source: playground.cubeapm.com <span class="mono">/dashboards</span> (account 1), walked end to end on 29 Nov 2026 at a 1440×900 viewport.<br>
+  Purpose: the reference for rebuilding the Dashboards module (list → builder → panel editor → detail) in this repo's demo.<br>
+  Evidence: screenshots in <span class="mono">docs/dashboards/reference/img/</span>; DOM, computed styles, grid props and the save payload were read from the live page; the list page's markup was read from the shipped bundle because the playground's list API fails (see D1).
+</div>
+
+<h3>Contents</h3>
+<ol class="toc">
+  <li>Flow and routes</li>
+  <li>Dashboards list page</li>
+  <li>New / Edit dashboard builder (canvas)</li>
+  <li>Layout grid engine — sizes, drag, resize</li>
+  <li>Panel editor — shared anatomy and query builder</li>
+  <li>Panel chrome — headers, ⋮ menus, Expand</li>
+  <li>Line Chart</li>
+  <li>Scorecard (incl. variable text sizing)</li>
+  <li>Table</li>
+  <li>Logs Table</li>
+  <li>Markdown</li>
+  <li>Horizontal Bar Chart</li>
+  <li>Pie Chart</li>
+  <li>TreeMap</li>
+  <li>Shared drawers — Thresholds, Value Mappings, Legend Links, colour picker</li>
+  <li>Variables</li>
+  <li>Permissions, title, group, save</li>
+  <li>Dashboard detail page (view mode)</li>
+  <li>Saved schema</li>
+  <li>Defects and quirks observed</li>
+  <li>What to carry into our build</li>
+</ol>
+
+<!-- ================================================================ -->
+<h2>1. Flow and routes</h2>
+<div class="flow">
+  <span class="n">List /dashboards</span><span class="a">→ New +</span>
+  <span class="n">Builder /dashboards/new</span><span class="a">→ Add &lt;type&gt; +</span>
+  <span class="n">Panel editor (same URL)</span><span class="a">→ Save Panel</span>
+  <span class="n">Builder canvas</span><span class="a">→ Save Dashboard</span>
+  <span class="n">List (redirect)</span><span class="a">→ click title / View</span>
+  <span class="n">Detail /dashboards/:id</span><span class="a">→ Edit</span>
+  <span class="n">Builder /dashboards/:id/edit</span>
+</div>
+<table>
+  <tr><th style="width:30%">Route</th><th>Screen</th><th style="width:34%">Notes</th></tr>
+  <tr><td class="mono">/dashboards</td><td>List: search, New, groups accordion</td><td>Fetches <span class="mono">GET /api/frontend/api/v1/dashboards</span></td></tr>
+  <tr><td class="mono">/dashboards/new</td><td>Builder, title "New Dashboard" with back arrow</td><td>Clone also lands here with the source dashboard in router state</td></tr>
+  <tr><td class="mono">/dashboards/new</td><td>Panel editor, title "Add Panel"</td><td>No URL change — the editor replaces the canvas in place; browser Back leaves the builder</td></tr>
+  <tr><td class="mono">/dashboards/:id</td><td>Detail (view mode)</td><td>Layout locked; Edit / Delete only if the viewer has edit permission</td></tr>
+  <tr><td class="mono">/dashboards/:id/edit</td><td>Builder, title "Edit - &lt;name&gt;"</td><td>Same builder as New, pre-filled</td></tr>
+  <tr><td class="mono">POST …/v1/dashboards</td><td>Save</td><td>Whole dashboard incl. panels in one body (§19)</td></tr>
+  <tr><td class="mono">DELETE …/v1/dashboards?id=:id</td><td>Delete</td><td>From list row or detail header, after a confirm modal</td></tr>
+</table>
+<p>Every route carries <span class="mono">?account=1</span>. The time range (Last 1 hour) and auto-refresh (Off) controls sit top-right on every screen in the flow, including the panel editor.</p>
+
+<!-- ================================================================ -->
+<h2>2. Dashboards list page</h2>
+<figure><img src="img/01-list-empty.jpg"><figcaption>The list as the playground shows it today: empty, with a "Failed to fetch dashboards … 500" toast. The API fails on one stored record (D1), so no saved dashboard — including the one made in this study — can be reached from here.</figcaption></figure>
+<h4>Anatomy (from the shipped component)</h4>
+<ul>
+  <li><b>Header</b> "Dashboards". No time picker on this page.</li>
+  <li><b>Search</b> input "Search dashboards" — autofocused, clearable, disabled while there are no dashboards. Matches the <i>group name</i> or the <i>dashboard title</i> (case-insensitive substring). Typing expands every group that still has a match.</li>
+  <li><b>New +</b> primary button, right of search → <span class="mono">/dashboards/new</span>. Disabled for viewers without create permission.</li>
+  <li><b>Groups card</b>: header row "Group" · "# Dashboards"; then one collapsible row per group (sorted A–Z), showing the group name and its count. Several groups can be open at once. If there is exactly one group, it opens by default.</li>
+  <li><b>Dashboard row</b> (inside a group, sorted A–Z by title): the title as a link, then four small icon buttons with tooltips — <b>View</b> (eye), <b>Edit</b> (pencil), <b>Clone</b> (copy → New builder pre-filled), <b>Delete</b> (trash). Edit and Delete are disabled without permission; Clone is disabled without create permission.</li>
+  <li>Groups with more than 50 dashboards switch to a virtualised list, 384px tall.</li>
+  <li><b>Delete confirm</b> modal: title "Delete Dashboard", body "Are you sure you want to delete <b>&lt;title&gt;</b>?", buttons Cancel / Yes.</li>
+  <li><b>States</b>: a large spinner while loading; Ant "No data" empty illustration when nothing matches or nothing exists; toast on fetch or delete failure.</li>
+</ul>
+
+<!-- ================================================================ -->
+<h2 class="pb">3. New / Edit dashboard builder (canvas)</h2>
+<figure><img src="img/02-new-palette.jpg"><figcaption>Empty builder: Manage Variables, the eight-tile panel palette, Permissions, then the title / group / Save Dashboard row.</figcaption></figure>
+<h4>Top to bottom</h4>
+<ol>
+  <li><b>Header</b>: back arrow + "New Dashboard" (or "Edit - &lt;title&gt;"). Time range and refresh at right.</li>
+  <li><b>Variable bar</b>: once a variable exists, "<i>name</i> [select]" appears left of the blue <b>Manage Variables</b> button (§16).</li>
+  <li><b>Panel grid</b>: saved panels, draggable and resizable (§4).</li>
+  <li><b>Palette</b>: 4×2 tiles, each a large illustration plus "Add &lt;Type&gt; +": Line Chart, Scorecard (a red "22"), Table, Logs Table, Markdown ("Md"), Horizontal Bar Chart, Pie Chart, TreeMap. A tile click opens the panel editor for that type. The palette always stays below the grid, so with a full grid you scroll to reach it.</li>
+  <li><b>Permissions</b>: segmented Role Based | Custom (§17).</li>
+  <li><b>Footer row</b>: Dashboard title input, Group autocomplete (default "Default Group"), <b>Save Dashboard</b>.</li>
+</ol>
+<div class="two">
+  <figure><img src="img/13-resized-half.jpg"><figcaption>A saved line chart resized to half width (w=6, h=4).</figcaption></figure>
+  <figure><img src="img/20-scorecard-moved.jpg"><figcaption>A scorecard dragged into the free half beside it.</figcaption></figure>
+</div>
+
+<!-- ================================================================ -->
+<h2>4. Layout grid engine — sizes, drag, resize</h2>
+<p>The canvas is <b>react-grid-layout</b>. These props were read from the running component:</p>
+<table>
+  <tr><th>Prop</th><th>Builder (new / edit)</th><th>Detail (view)</th></tr>
+  <tr><td>cols</td><td>12</td><td>12</td></tr>
+  <tr><td>rowHeight</td><td>32px</td><td>32px</td></tr>
+  <tr><td>margin</td><td>[8, 8]</td><td>[8, 8]</td></tr>
+  <tr><td>containerPadding</td><td>[0, 0]</td><td>[0, 0]</td></tr>
+  <tr><td>compactType</td><td>vertical</td><td>vertical</td></tr>
+  <tr><td>isDraggable / isResizable</td><td>true / true</td><td><b>false / false</b></td></tr>
+  <tr><td>draggableHandle</td><td><span class="mono">.draggable-header</span> (the panel's header row)</td><td>—</td></tr>
+  <tr><td>resizeHandles</td><td>["se"] — bottom-right corner only</td><td>—</td></tr>
+  <tr><td>Per item min / max</td><td>minW 1, minH 1, no max</td><td></td></tr>
+</table>
+<h4>Size formulas</h4>
+<ul>
+  <li>Height in px = <span class="mono">32·h + 8·(h−1)</span>. Default panel h=6 → <b>232px</b>; h=4 → 152px.</li>
+  <li>Width in px = <span class="mono">(W − 11·8)/12 · w + 8·(w−1)</span>, where W is the grid width. At W=1376: w=12 → 1376px, w=6 → 684px, w=3 → 338px, w=1 ≈ 107px.</li>
+  <li>A new panel is saved at <b>w=12, h=6</b> (full width).</li>
+  <li>Placement observed: each newly saved panel landed full-width directly below the first row and pushed everything else down. The scorecard placed at x=6, y=0 ended up at y=34. Arranging a dashboard therefore means adding every panel first, then dragging them into place.</li>
+  <li>Vertical compaction: removing or shrinking a panel pulls the panels below it up; nothing can float with empty space above it.</li>
+  <li>The view mode reuses the saved <span class="mono">layout</span> {x, y, w, h} exactly; the grid is not responsive (no breakpoints).</li>
+</ul>
+
+<!-- ================================================================ -->
+<h2 class="pb">5. Panel editor — shared anatomy and query builder</h2>
+<figure><img src="img/03-add-panel-empty.jpg"><figcaption>Add Panel (Line Chart) before anything is chosen. Generate and Save are disabled.</figcaption></figure>
+<h4>Rows, top to bottom</h4>
+<ol>
+  <li><b>Query tabs</b> — depends on type:
+    <ul>
+      <li>Line Chart, Table: <span class="mono">Column 1</span> … + <b>Add Column</b>. With 2+ columns, <b>Hide Column</b> (outlined red) and <b>Remove Column</b> (filled red) appear at right. A column's tab label becomes its Title once set.</li>
+      <li>Scorecard: <b>Primary</b> + <b>Add Secondary</b> (max 2; the button disappears). With Secondary: Hide / Remove.</li>
+      <li>Logs Table, Markdown, Bar, Pie, TreeMap: single query, no tabs.</li>
+    </ul></li>
+  <li><b>Data source</b> tabs: Metrics | Logs | Traces | Mobile. Logs Table opens on Logs; the rest open on Metrics.</li>
+  <li><b>Mode</b> tabs: Metrics → Quick | Advanced | Code. Logs / Traces → Builder | Code.</li>
+  <li><b>Form</b> for that mode (below).</li>
+  <li><b>Generated Query</b>: read-only, syntax-highlighted text that updates live.</li>
+  <li><b>Generate &lt;Type&gt;</b> button (disabled until a query exists) + type-specific display options at right.</li>
+  <li><b>Preview</b> — the real panel at full width, with its header once a panel title exists.</li>
+  <li><b>Panel title</b> input · <b>Save Panel</b> (disabled until the title is non-empty) · <b>Cancel</b> (red, returns to canvas, discards).</li>
+</ol>
+<h4>Metrics · Quick</h4>
+<table>
+  <tr><th style="width:22%">Field</th><th>Behaviour</th></tr>
+  <tr><td>CALCULATE</td><td>RPM · Error % · %ile Latency · Avg Latency. Choosing %ile Latency adds a number box with suffix "%ile" (default 90).</td></tr>
+  <tr><td>WHERE</td><td>Rows of [field ▾] [operator ▾] [value ▾] + <b>Add more</b>. Fields: env, service, root_name, service.version, host.name, http_code (each with a one-line description in the list). Operators: equals, not equals, in, not in. Values load from the backend and are searchable.</td></tr>
+  <tr><td>GROUP BY</td><td>Multi-select chips: env, service, root_name, service.version, host.name, http_code, exception.</td></tr>
+</table>
+<div class="two">
+  <figure><img src="img/04-quick-percentile.jpg"><figcaption>%ile Latency adds the percentile box; the PromQL is generated live.</figcaption></figure>
+  <figure><img src="img/07-advanced-mode.jpg"><figcaption>Advanced: FROM metric (+ Show all), WHERE, SELECT.</figcaption></figure>
+</div>
+<p>Generated query examples:</p>
+<pre>RPM          sum(rate(cube_apm_calls_total{service="payment-service", span_kind=~"server|consumer"} default 0)) * 60
+Error %      sum(increase(cube_apm_calls_total{…, status_code="ERROR"} default 0)) * 100 / sum(increase(cube_apm_calls_total{…} default 0))
+%ile Latency histogram_quantile(0.9, sum(increase(cube_apm_latency_bucket{…} default 0)) by (vmrange))
+Avg Latency  sum(increase(cube_apm_latency_total{…} default 0)) / sum(increase(cube_apm_calls_total{…} default 0))
+Group by     … by (service) * 60</pre>
+<h4>Metrics · Advanced and Code</h4>
+<ul>
+  <li><b>Advanced</b>: FROM — a metric picker (cube_apm_calls_total, …_errors_total, …_cpu_utilization, recording rules like <span class="mono">:increase15m</span>, each with a description) + a "Show all" checkbox; WHERE as above; SELECT — * or avg / count / max / min / sum / topk ("Also supports group_by").</li>
+  <li><b>Code</b>: a free "Query Editor" text box; Generate runs it as written.</li>
+</ul>
+<h4>Logs / Traces · Builder</h4>
+<figure><img src="img/08-logs-source.jpg"><figcaption>Logs builder: STREAM rows, FIELDS rows, PIPES (docs ↗).</figcaption></figure>
+<ul>
+  <li><b>STREAM</b> rows: stream label (env, event.domain, eventType, k8s.deployment.name, k8s.namespace.name, log.level, receiver, service) · operator · value · Add more.</li>
+  <li><b>FIELDS</b> rows: same shape, over log fields.</li>
+  <li><b>PIPES (docs ↗)</b>: stats | math. Output is LogsQL, e.g. <span class="mono">{"service"="payment"}</span>. Log stream values differ from metric values ("payment", not "payment-service").</li>
+  <li>Traces uses the same Builder | Code shape.</li>
+</ul>
+
+<!-- ================================================================ -->
+<h2 class="pb">6. Panel chrome — headers, ⋮ menus, Expand</h2>
+<p>There are three header treatments. The header row is also the drag handle.</p>
+<table>
+  <tr><th style="width:18%">Variant</th><th>Used by</th><th>Markup</th></tr>
+  <tr><td>A · left bar</td><td>Line Chart</td><td>Bold 14px title on the left; bottom border; <span class="mono">py-3 px-4</span>; <b>Expand</b> (aria-label "Expand") + ⋮ at right.</td></tr>
+  <tr><td>B · centred</td><td>Table, Logs Table, Markdown, Bar, Pie, TreeMap</td><td>Centred title, <span class="mono">pt-2 px-2</span>, no border; ⋮ only, no Expand.</td></tr>
+  <tr><td>C · in-card</td><td>Scorecard</td><td>12px medium title on the left, inside the card padding; change chip (if on) then ⋮.</td></tr>
+</table>
+<div class="two">
+  <figure><img src="img/11-panel-menu.jpg"><figcaption>Line chart ⋮: Edit, Clone, Delete | Compare | Create Alert, Explore, then Create Alert / Explore per titled series.</figcaption></figure>
+  <figure><img src="img/12-expanded.jpg"><figcaption>Expand: a near-full-screen modal with "title · Last 1 hour", ⋮ and ✕.</figcaption></figure>
+</div>
+<table>
+  <tr><th style="width:22%">Panel</th><th>⋮ items seen in the builder</th></tr>
+  <tr><td>Line Chart</td><td>Edit · Clone · Delete · Compare · Create Alert · Explore · Create Alert - &lt;series&gt; · Explore - &lt;series&gt;</td></tr>
+  <tr><td>Bar / Pie / TreeMap</td><td>Edit · Clone · Delete · Create Alert · Explore</td></tr>
+  <tr><td>Table (preview)</td><td>Create Alert - &lt;column&gt; · Explore - &lt;column&gt; · Download CSV</td></tr>
+  <tr><td>Scorecard (preview)</td><td>Create Alert · Explore</td></tr>
+  <tr><td>Markdown (view mode)</td><td>no ⋮ shown</td></tr>
+</table>
+
+<!-- ================================================================ -->
+<h2>7. Line Chart</h2>
+<div class="two">
+  <figure><img src="img/05-line-preview.jpg"><figcaption>Preview with its display options row.</figcaption></figure>
+  <figure><img src="img/10-stacked-tooltip.jpg"><figcaption>Stack on: filled, stacked areas; crosshair tooltip.</figcaption></figure>
+</div>
+<table>
+  <tr><th style="width:24%">Option</th><th style="width:28%">Values (default)</th><th>Effect</th></tr>
+  <tr><td>Title (per column)</td><td>text</td><td>Names the series and its column tab. An untitled series shows "-" in the legend; a titled one shows the raw label <span class="mono">__name__=avg</span>.</td></tr>
+  <tr><td>Legend position</td><td>bottom · <b>right</b> · none</td><td>Right is a fixed-width column (search + rows); the plot takes the rest.</td></tr>
+  <tr><td>Legend value</td><td>latest · <b>average</b> · sum</td><td>The number shown at the right of each legend row.</td></tr>
+  <tr><td>Type</td><td><b>number</b> · time</td><td>Unit formatting for the axis, legend and tooltip (1.6K; time = durations).</td></tr>
+  <tr><td>Labels</td><td>all · &lt;group-by keys&gt;</td><td>Which labels make up the series name.</td></tr>
+  <tr><td>Legend links ⚙</td><td>drawer</td><td>Makes legend rows links into Services / Infrastructure (§15).</td></tr>
+  <tr><td>Stack</td><td>toggle (<b>off</b>)</td><td>Off: lines. On: stacked filled areas.</td></tr>
+</table>
+<h4>Rendering behaviour</h4>
+<ul>
+  <li><b>Legend</b>: search box; rows of colour dot · name · value. Clicking a row isolates that series and the y-axis rescales to it. Isolation is not saved — it resets when the panel is saved.</li>
+  <li><b>Tooltip</b>: absolute timestamp ("2026-11-29 20:29:00"), relative time ("32 minutes ago"), then a row per series.</li>
+  <li><b>Footer</b>: "Common:" plus the labels every series shares.</li>
+  <li>Series colours come from a fixed palette in order (green, orange, blue, …). They <i>change</i> when Stack is toggled.</li>
+  <li>When resized narrow, the right legend keeps its width and only the plot shrinks; at w=6, h=4 the plot is ~40px tall.</li>
+</ul>
+<figure><img src="img/09-two-columns.jpg"><figcaption>Two columns: the second column titled "avg" renames its tab, and adds a second series and legend row.</figcaption></figure>
+
+<!-- ================================================================ -->
+<h2 class="pb">8. Scorecard</h2>
+<div class="two">
+  <figure><img src="img/17-scorecard-change.jpg"><figcaption>Primary value coloured by threshold; Change on shows "↓ 5.65%" top-right plus a "Rise is bad" toggle.</figcaption></figure>
+  <figure><img src="img/18-scorecard-secondary.jpg"><figcaption>Secondary value "RPM 29.06K" anchored bottom-right in blue.</figcaption></figure>
+</div>
+<h4>Options</h4>
+<table>
+  <tr><th style="width:22%">Option</th><th style="width:26%">Values (default)</th><th>Effect</th></tr>
+  <tr><td>Value</td><td>latest · <b>average</b> · sum</td><td>How the series collapses to one number.</td></tr>
+  <tr><td>Type</td><td><b>number</b> · time</td><td>Unit formatting; a suffix such as "K" is drawn smaller (below).</td></tr>
+  <tr><td>Colors ⚙</td><td>Thresholds drawer</td><td>The value takes the colour of the highest threshold it reaches. The gear turns blue when thresholds are set.</td></tr>
+  <tr><td>Mappings ⚙</td><td>Value Mappings drawer</td><td>Replace a value or range with text and/or a colour; overrides thresholds.</td></tr>
+  <tr><td>Change</td><td>toggle (off)</td><td>Adds a chip: arrow + % vs the previous equal window, 12px, green-500 / red-500.</td></tr>
+  <tr><td>Rise is bad</td><td>toggle (off; shown only when Change is on)</td><td>Off: a fall is red. On: a rise is red, a fall green. Saved as <span class="mono">scorecard.invertChange</span>.</td></tr>
+  <tr><td>Secondary · Title</td><td>text</td><td>Small prefix before the secondary number (e.g. "RPM").</td></tr>
+</table>
+<h4>Text sizing — the number scales with the card's width, not its height</h4>
+<p>The value block is a CSS size container (<span class="mono">container-type: inline-size</span>). Every font size is a <span class="mono">cqw</span> unit (1% of the card's inner width) with a floor:</p>
+<table>
+  <tr><th style="width:30%">Element</th><th style="width:28%">font-size</th><th>Other</th></tr>
+  <tr><td>Primary value</td><td class="mono">max(20px, 11.22cqw)</td><td>semibold, line-height 1, theme text colour or threshold colour (inline <span class="mono">style.color</span>)</td></tr>
+  <tr><td>Primary unit suffix</td><td class="mono">max(10px, 4.36cqw)</td><td>normal weight, 60% opacity, 4px left gap</td></tr>
+  <tr><td>Secondary value</td><td class="mono">max(12px, 4.98cqw)</td><td>pushed right (<span class="mono">margin-left:auto</span>), default colour <span class="mono">#0F62E6</span></td></tr>
+  <tr><td>Secondary title + unit</td><td class="mono">max(10px, 3.74cqw)</td><td>title then a space then number then unit</td></tr>
+  <tr><td>Header title</td><td>12px</td><td>medium, wide tracking</td></tr>
+  <tr><td>Change chip</td><td>12px</td><td>semibold %, 12px arrow icon</td></tr>
+</table>
+<ul>
+  <li>Card padding: top 10 · right 10 · bottom 14 · left 12 px. Column flex; the value row is pushed to the <b>bottom</b> (<span class="mono">margin-top:auto</span>, items aligned to the baseline end).</li>
+  <li>Worked sizes: at w=12 (1334px inner) the primary is ~150px; at w=3 (~310px inner) it is ~35px; below ~178px inner the 20px floor holds.</li>
+  <li>Height never changes the font. A taller card only adds empty space above the number (see the narrow tile below). A very short card clips nothing, because the header and value row stack naturally.</li>
+  <li>No data → the value renders as "NA" in the same scaled style.</li>
+</ul>
+<div class="two">
+  <figure><img src="img/19-scorecard-narrow.jpg"><figcaption>Resized to w=3, h=6: the number shrank with the width; the extra height is empty space.</figcaption></figure>
+  <figure><img src="img/14-scorecard-na.jpg"><figcaption>"NA" when the query returns nothing (here caused by D4).</figcaption></figure>
+</div>
+
+<!-- ================================================================ -->
+<h2 class="pb">9. Table</h2>
+<figure><img src="img/21-table.jpg"><figcaption>RPM grouped by service, with Search on: search bar + ⋮ (Create Alert / Explore per column, Download CSV).</figcaption></figure>
+<ul>
+  <li>Rows are the group-by combinations (label text like <span class="mono">service=payment-service</span>); each Column adds one value column. Per column: Title, Value (latest/average/sum), Type, Colors, Mappings — the same controls as the scorecard, so cells can be threshold-coloured.</li>
+  <li>Table options: <b>Default Sort On</b> — "Label: (auto-generated)" or "Value: &lt;column&gt;"; <b>Labels</b> — all or one key (splits the label into its own column); <b>Search</b> toggle.</li>
+  <li>Markup: sticky header with a bottom border; header cells 10.4px (0.65rem) bold uppercase, wide tracking; label column auto width, left aligned, breaks long values; value columns 12.5% wide each, right aligned, no wrap. Body cells 13px, padding 12×16px, row height 41px, row hover tint. Each header has a circled-arrow sort icon (the active one is highlighted and rotated). Value cells carry a tooltip.</li>
+</ul>
+
+<h2>10. Logs Table</h2>
+<div class="two">
+  <figure><img src="img/22-logs-table.jpg"><figcaption>Defaults: Time, Text (pretty-printed JSON, search term highlighted), then field columns.</figcaption></figure>
+  <figure><img src="img/23-logs-table-toggles.jpg"><figcaption>Search, Stream and Fields Selector on, Text off.</figcaption></figure>
+</div>
+<table>
+  <tr><th style="width:24%">Toggle</th><th style="width:12%">Default</th><th>Effect</th></tr>
+  <tr><td>Search</td><td>off</td><td>Adds the Logs query bar inside the panel (builder/code switch, query, history, Search button).</td></tr>
+  <tr><td>Fields</td><td>select</td><td>Which field columns to show.</td></tr>
+  <tr><td>Fields Selector</td><td>off</td><td>Adds a "Fields ⦀" column chooser at top right of the table.</td></tr>
+  <tr><td>All Fields</td><td>on</td><td>Shows every field as a column.</td></tr>
+  <tr><td>Menu</td><td>on</td><td>Per-row icons (expand, context).</td></tr>
+  <tr><td>Text</td><td>on</td><td>The message column.</td></tr>
+  <tr><td>Stream</td><td>off</td><td>A Stream column of coloured key/value pairs (env, log.level, service).</td></tr>
+  <tr><td>Load on Scroll</td><td>on</td><td>Fetches more rows at the end of the scroll.</td></tr>
+</table>
+<p>Row anatomy: a 2px sticky left bar in the level colour (warn <span class="mono">#F59E0B</span>, info <span class="mono">#10B981</span>), menu icons, time as an orange date over <span class="mono">hh:mm:ss</span> + small milliseconds. Rows are 45px for one-line messages and grow with pretty-printed JSON (~163px).</p>
+
+<!-- ================================================================ -->
+<h2 class="pb">11. Markdown</h2>
+<figure><img src="img/24-markdown.jpg"><figcaption>Markdown Text (resizable textarea) → live Rendered Markdown; Font Size in px.</figcaption></figure>
+<ul>
+  <li>The textarea renders live below as you type. <b>Font Size</b> (px) is set once on the container. It is fixed and does not scale with the panel; the panel scrolls vertically (<span class="mono">overflow-y:auto</span>) when content overflows.</li>
+  <li>Rendering is unstyled HTML on top of a CSS reset: <span class="mono">##</span> headings render as plain body text, list bullets vanish, and links take the text colour with no underline. Only <b>bold</b> and <span class="mono">code</span> look different (D8).</li>
+  <li>No query, no data source, no Generate step.</li>
+</ul>
+
+<h2>12. Horizontal Bar Chart</h2>
+<figure><img src="img/25-bar.jpg"><figcaption>RPM by service: bars sorted descending, value labels at the bar end, category labels on the left.</figcaption></figure>
+<ul>
+  <li>Single query. Options: Labels, Value (latest/average/sum), Type, Colors (the Thresholds drawer — bars take the threshold colour).</li>
+  <li>One bar colour (blue) for all bars by default. Bars are sorted by value, high to low. Labels are right-aligned against the axis; the value sits just past the bar end in muted text; x-axis ticks run along the bottom; there is a "Common:" footer.</li>
+  <li>Bar thickness is fixed (~8px) and does not grow with panel height; extra height becomes padding.</li>
+</ul>
+
+<h2>13. Pie Chart</h2>
+<figure><img src="img/26-pie.jpg"><figcaption>RPM by http_code: in-slice "28.17K / 97.87%", searchable legend sorted descending.</figcaption></figure>
+<ul>
+  <li>Single query. Options: Legend position (right default), Labels, Value, Type. No Colors drawer.</li>
+  <li>Slice labels show value and share inside the largest slice. The legend is searchable, sorted by value, and shows a colour dash, name and value.</li>
+  <li>Colours come from the same categorical palette as the line chart — so green and red can land on arbitrary series (here 200 is green and 504 is red only by palette order; D11).</li>
+</ul>
+
+<h2>14. TreeMap</h2>
+<div class="two">
+  <figure><img src="img/27-treemap.jpg"><figcaption>Tiles sized by value; name and value centred.</figcaption></figure>
+  <figure><img src="img/28-treemap-tooltip.jpg"><figcaption>Tooltip: label, "almost 57 years ago" (D9), value.</figcaption></figure>
+</div>
+<ul>
+  <li>Single query. Options: Labels, Value, Type. Palette colours per tile.</li>
+  <li>Labels are centred in each tile and are not truncated or hidden on small tiles — they overflow and overlap (D9).</li>
+</ul>
+
+<!-- ================================================================ -->
+<h2 class="pb">15. Shared drawers</h2>
+<p>All open from the right as an Ant drawer with Clear (outlined red) and Done (blue) at top right. The Thresholds and Mappings drawers have no ✕; the Variables drawer has ✕ and Done.</p>
+<div class="two">
+  <figure><img src="img/15-thresholds-picker.jpg"><figcaption>Thresholds with the colour picker open.</figcaption></figure>
+  <figure><img src="img/16-value-mappings.jpg"><figcaption>Value Mappings: one row.</figcaption></figure>
+</div>
+<h4>Thresholds (scorecard, table column, bar)</h4>
+<ul>
+  <li>Help text: "The value is shown in the color of the highest threshold it reaches."</li>
+  <li><b>Add threshold</b> inserts a row: colour swatch · number · delete. The first row defaults to 80 in red; each new row defaults to the previous top value +10. Rows re-sort high → low as values change.</li>
+  <li>A fixed bottom row, <b>Base (auto)</b> (struck-through swatch), means "below every threshold → theme text colour".</li>
+  <li>The value recolours live as thresholds change.</li>
+  <li>Colour picker: saturation square, hue slider, HEX field, and presets labelled "Colors": <span class="mono">#73BF69 #FADE2A #FF9830 #F2495C #5794F2 #B877D9 #8E8E8E</span> (green, yellow, orange, red, blue, purple, grey).</li>
+  <li>Saved as <span class="mono">thresholds.steps[{value, color}]</span>.</li>
+</ul>
+<h4>Value Mappings (scorecard, table column)</h4>
+<ul>
+  <li>Help: show matching values as text and/or a colour; the first match wins and its colour overrides thresholds; ranges include both ends; an empty end is unbounded (both empty = always); text can use result labels, e.g. <span class="mono">{[version]}</span>.</li>
+  <li>Row: [Value | Range ▾] · value (or from–to) · text "Text, e.g. {[label]}" · colour swatch · delete.</li>
+</ul>
+<h4>Legend Links (line chart)</h4>
+<figure><img src="img/06-legend-links.jpg"><figcaption>Legend Links: Module, Destination, then a parameter field per destination.</figcaption></figure>
+<ul>
+  <li>Help: use <span class="mono">{{variable}}</span> for a dashboard variable, <span class="mono">[[label]]</span> for a series label, or a constant.</li>
+  <li>Module: Services | Infrastructure. Destination (Services): Overview, Endpoints, Detail, External, Database, Errors, Runtime. Parameter: Service, e.g. <span class="mono">[[service]]</span>.</li>
+</ul>
+
+<h2>16. Variables</h2>
+<figure><img src="img/29-variables.jpg"><figcaption>A "service" variable built from metric label values; Check Values previews the options as chips.</figcaption></figure>
+<ul>
+  <li>Drawer "Variables" (✕, Done). Help: use <span class="mono">{{variable}}</span> in queries; users pick a value from the options.</li>
+  <li>Each variable is a card: <b>Name</b>, <b>Source of options</b> (Static list · Values of metric label · Values of logs field · Values of trace spans field), <b>Remove</b>.
+    <ul>
+      <li>Static list → "List of options" textarea (comma-separated).</li>
+      <li>Metric label → Select label (searchable, every label in the TSDB) + an optional filter query + <b>Check Values</b> (renders the resolved options as chips).</li>
+    </ul></li>
+  <li><b>Selection</b>: Single Value | Multiple Values. <b>Initial selection</b>: a free-text default ("This value will be initially selected when someone views the dashboard").</li>
+  <li><b>Add more</b> appends another variable card.</li>
+  <li>On the canvas and the detail page each variable renders as "name [select ▾]" before Manage Variables (detail: alone). A variable named <span class="mono">cube:env</span> switches on the header env picker instead.</li>
+  <li>A variable only affects panels whose query contains <span class="mono">{{name}}</span>; nothing in the UI hints at this (D12).</li>
+</ul>
+
+<h2>17. Permissions, title, group, save</h2>
+<figure><img src="img/30-permissions-custom.jpg"><figcaption>Custom permissions: one row per team or user, each Viewer or Editor.</figcaption></figure>
+<ul>
+  <li><b>Role Based</b> (default): "Users with Viewer role can view. Users with Editor role can edit."</li>
+  <li><b>Custom</b>: <b>Add Permission</b> rows of [Select team or user ▾ (grouped Teams / Users)] · [Viewer | Editor] · Remove.</li>
+  <li><b>Dashboard title</b>: required. <b>Group</b>: autocomplete over existing groups that also accepts a new name (it creates the group the list page uses).</li>
+  <li><b>Save Dashboard</b> → POST the whole dashboard, then redirect to <span class="mono">/dashboards</span> (not to the new dashboard).</li>
+</ul>
+
+<!-- ================================================================ -->
+<h2 class="pb">18. Dashboard detail page (view mode)</h2>
+<figure><img src="img/31-detail-top.jpg"><figcaption>/dashboards/31: title, Edit and Delete icon buttons, time range, refresh; variable row; locked grid.</figcaption></figure>
+<ul>
+  <li><b>Header</b>: dashboard title (no back arrow); <b>Edit</b> (pencil) and <b>Delete</b> (trash) icon buttons with hover tooltips only — shown only if the viewer can edit; time range; refresh interval.</li>
+  <li>Time range presets: Last 5 / 15 / 30 min, 1 / 2 / 3 / 6 / 12 / 24 h, 2 / 3 / 7 days, Today, Today so far, plus a From / To absolute range with Apply. Refresh: Off, 5s, 10s, 30s, 1m, 5m, 15m.</li>
+  <li><b>Variable row</b> under the header, initialised from Initial selection (payment-service here). Options resolve live (11 services).</li>
+  <li><b>Grid</b>: the saved layout exactly; not draggable or resizable. Each panel shows a centred spinner while its query runs (~4s on the playground), then renders.</li>
+  <li>Delete → the same confirm modal as the list → DELETE → back to the list.</li>
+  <li>Edit → <span class="mono">/dashboards/:id/edit</span>: the builder titled "Edit - &lt;title&gt;" with every panel, variable and setting loaded.</li>
+</ul>
+<div class="two">
+  <figure><img src="img/32-detail-bottom.jpg"><figcaption>Lower half: bar, markdown (20px text), logs table, scorecard.</figcaption></figure>
+  <figure><img src="img/33-edit-mode.jpg"><figcaption>Edit mode at /dashboards/31/edit (it also fires the failing list fetch, so the toast appears).</figcaption></figure>
+</div>
+
+<!-- ================================================================ -->
+<h2 class="pb">19. Saved schema</h2>
+<p>The study dashboard as returned by <span class="mono">POST /api/frontend/api/v1/dashboards</span> (trimmed; one panel of each shape):</p>
+<pre>{
+  "id": 0, "title": "Payments pipeline monitor (demo study)",
+  "config": { "group": "Default Group" }, "permissions": [],
+  "variables": [{ "name": "service", "label": "service", "datasource": "prometheus", "options": [],
+                  "initialValue": { "items": ["payment-service"], "exclude": false } }],
+  "panels": [
+    { "id": 71, "type": "linechart", "title": "Payment latency", "dashboardId": 31,
+      "layout": { "x": 0, "y": 0, "w": 6, "h": 4, "i": "0", "moved": false, "static": false },
+      "config": {
+        "queries": [{ "title": "avg", "unit": "number", "datasource": "prometheus",
+                      "query": "sum(increase(cube_apm_latency_total{…})) / sum(increase(cube_apm_calls_total{…}))",
+                      "model": { "type": "quick", "calculate": "latency_average", "value": "90",
+                                 "labelPairs": [{ "label": "service", "operator": "=", "values": ["payment-service"] }],
+                                 "groupBy": [] } }],
+        "legend": { "pos": "right", "label": [], "formula": "avg" },
+        "stack": true, "showSearch": false, "defaultSortCol": 0 } },
+    { "type": "scorecard", "layout": { "x": 6, "y": 34, "w": 3, "h": 4 },
+      "config": { "queries": [ {primary, "thresholds": { "steps": [{ "value": 0.1, "color": "#F2495C" }, …] }},
+                               { "title": "RPM", … secondary } ],
+                  "scorecard": { "showChange": true, "invertChange": true } } },
+    { "type": "logs", "config": { "queries": [{ "datasource": "vlogs", "query": "{\"service\"=\"payment\"}",
+                  "model": { "type": "builder", "streamPairs": […], "labelPairs": […], "pipes": [] } }],
+                  "logs": { "showFieldsSelector": false, "showAllFields": true, "showMenu": true,
+                            "showText": true, "showStream": false, "loadOnScroll": true } } },
+    { "type": "markdown", "config": { "markdown": { "text": "## Payment on-call\n…", "fontSize": 20 } } },
+    { "type": "bar_horizontal" }, { "type": "pie" }, { "type": "treemap" }   // query + groupBy only
+  ]
+}</pre>
+<p class="small">Panel type keys: <span class="mono">linechart, scorecard, table, logs, markdown, bar_horizontal, pie, treemap</span>. Every panel carries the same <span class="mono">config</span> envelope (queries, legend, stack, showSearch, defaultSortCol) plus one type-specific block. Calculate keys seen: <span class="mono">rpm, error_percentage, latency_average</span> (the %ile key was not captured; the percentile itself is stored in <span class="mono">model.value</span>, default "90").</p>
+
+<!-- ================================================================ -->
+<h2>20. Defects and quirks observed</h2>
+<table>
+  <tr><th style="width:6%">#</th><th style="width:36%">What</th><th>Detail / impact</th></tr>
+  <tr><td>D1</td><td>List API returns 500</td><td><span class="mono">sqlite … Scan error on column "config": storing driver.Value type &lt;nil&gt; into *json.RawMessage</span>. One stored dashboard has a NULL config, and the whole list fails. Every dashboard is unreachable from the UI; the page shows "No data".</td></tr>
+  <tr><td>D2</td><td>Save redirects to the list</td><td>After Save Dashboard you land on the list (broken here), not the new dashboard. The response body also reports <span class="mono">"id": 0</span> while its panels carry <span class="mono">dashboardId: 31</span>.</td></tr>
+  <tr><td>D3</td><td>Add Column / Add Secondary keep the old tab selected</td><td>The new tab appears, but the form still edits the previous column. Easy to overwrite Column 1 by accident (happened twice in this study).</td></tr>
+  <tr><td>D4</td><td>A half-filled WHERE row still filters</td><td>A field with no value emits <span class="mono">service=""</span>, which matches nothing → empty chart / "NA".</td></tr>
+  <tr><td>D5</td><td>Drawer dismissal</td><td>Thresholds / Mappings / Legend Links have no ✕; Clear does not close; only Done does. Escape and outside clicks are inconsistent (the Variables drawer closed on Escape mid-edit).</td></tr>
+  <tr><td>D6</td><td>Legend naming</td><td>An untitled series is "-"; a titled one is <span class="mono">__name__=avg</span>, not "avg".</td></tr>
+  <tr><td>D7</td><td>Three header styles</td><td>Line chart: left title, Expand. Others: centred, no Expand. Scorecard: in-card. Expand exists only for line charts.</td></tr>
+  <tr><td>D8</td><td>Markdown unstyled</td><td>Headings, lists and links lose their styling; font size is a fixed px value.</td></tr>
+  <tr><td>D9</td><td>TreeMap labels and tooltip</td><td>Labels overflow small tiles; the tooltip reads "almost 57 years ago" (timestamp 0).</td></tr>
+  <tr><td>D10</td><td>Icon-only header buttons</td><td>Detail Edit / Delete and the refresh button have no visible label or aria-label (tooltips only).</td></tr>
+  <tr><td>D11</td><td>Status hues as series colours</td><td>The categorical palette starts green, orange, …, red — so pie slices and treemap tiles read as health states that they don't mean.</td></tr>
+  <tr><td>D12</td><td>Variables are silent</td><td>Defining a variable changes nothing unless a query uses <span class="mono">{{name}}</span>; the Quick builder offers no way to insert one.</td></tr>
+  <tr><td>D13</td><td>Change chip default polarity</td><td>Out of the box a fall is red, which is wrong for error %, latency and other "lower is better" metrics until "Rise is bad" is set.</td></tr>
+  <tr><td>D14</td><td>Placement of new panels</td><td>A new panel inserts full-width near the top and pushes the existing arrangement down.</td></tr>
+  <tr><td>D15</td><td>Scorecard height is wasted</td><td>Text scales only with width; height above the number is empty.</td></tr>
+  <tr><td>D16</td><td>Panel editor has no URL</td><td>Add Panel shares <span class="mono">/dashboards/new</span>; reload or Back loses the unsaved dashboard.</td></tr>
+</table>
+
+<!-- ================================================================ -->
+<h2 class="pb">21. What to carry into our build</h2>
+<p>Keep production's model — the same eight panel types, the 12-column / 32px grid, the query builder shape and the saved schema — so a backend swap later is mechanical. Change only where a project rule or a defect above says so:</p>
+<table>
+  <tr><th style="width:30%">Area</th><th>Recommendation</th></tr>
+  <tr><td>Routes</td><td><span class="mono">/dashboards</span>, <span class="mono">/dashboards/new</span>, <span class="mono">/dashboards/:id</span>, <span class="mono">/dashboards/:id/edit</span>, plus a URL for the panel editor (e.g. <span class="mono">?panel=new&amp;type=scorecard</span>) to fix D16. Lazy-load like Alerts.</td></tr>
+  <tr><td>List</td><td>Same groups accordion, search across group and title, and View / Edit / Clone / Delete — with visible labels or aria-labels (rule 4). Seed it with a few dashboards so it is never empty (rule 5). After save, open the new dashboard (D2).</td></tr>
+  <tr><td>Grid</td><td>react-grid-layout with cols 12, rowHeight 32, margin 8, vertical compaction, drag by header, SE resize; locked in view mode. Place new panels at the first free slot rather than the top (D14). Default sizes: scorecard 3×4, line / bar / pie / treemap 6×6, table and logs 12×8, markdown 4×4.</td></tr>
+  <tr><td>Scorecard</td><td>Keep the cqw sizing exactly (11.22 / 4.36 / 4.98 / 3.74 cqw with 20 / 10 / 12 / 10px floors). Also scale with height by sizing to <span class="mono">min(Xcqw, Ycqh)</span> with a <span class="mono">size</span> container (D15). Threshold colours resolve through <span class="mono">status.js</span>, not raw hex (rule 1). Change chip on by default with polarity set from the metric (error %, latency: rise is bad) (rule 6, D13).</td></tr>
+  <tr><td>Line / bar / pie / treemap</td><td>Series colours from the chart palette only — blues, purples, teals — never red, amber or green (rule 2, D11). Legend shows the series title, not <span class="mono">__name__=</span> (D6). Expand on every chart card, reusing <span class="mono">ChartActions</span> / <span class="mono">ChartExpandButton</span>; one header style (D7). Truncate treemap labels with an ellipsis and hide them below a minimum tile size; fix the tooltip time (D9).</td></tr>
+  <tr><td>Table</td><td>Reuse <span class="mono">DataTable</span> (sortable, right-aligned numerics, status-coloured cells) and <span class="mono">useRevealRows</span>; sticky header; Download CSV in ⋮.</td></tr>
+  <tr><td>Logs Table</td><td>Reuse the Logs page row renderer (level bar, time cell, JSON pretty-print, highlight); the same eight toggles.</td></tr>
+  <tr><td>Markdown</td><td>Style headings, lists, links and code (a scoped prose class) (D8); keep the px Font Size option.</td></tr>
+  <tr><td>Panel editor</td><td>Select the new column on Add Column (D3). Drop WHERE rows that have no value (D4). Close every drawer with ✕, Escape and Done, and never on an outside click mid-edit (D5). Offer <span class="mono">{{var}}</span> values in WHERE value pickers (D12).</td></tr>
+  <tr><td>Data</td><td>Mock data from <span class="mono">src/data/</span> through <span class="mono">timeWindow.js</span>, so every panel follows the app time range and payment-service's incident shows up across the seeded dashboard.</td></tr>
+</table>
+<div class="callout">
+  <b>Playground state.</b> The study left one dashboard on the playground: <b>"Payments pipeline monitor (demo study)"</b>, id 31, in Default Group, reachable only at <span class="mono">/dashboards/31?account=1</span> until D1 is fixed. Not exercised: Delete (left the dashboard in place), Clone, Compare, Create Alert and Explore hand-offs, the Mobile data source, and Range value mappings.
+</div>
+
+</body>
+</html>
