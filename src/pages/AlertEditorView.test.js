@@ -73,7 +73,9 @@ test('editing a rule opens it as stored, under its own crumb', () => {
   assert.match(html, /<a href="\/alerts\/502">payment-service p90 latency<\/a>/)
   assert.match(html, /<span class="current">Edit<\/span>/)
   assert.match(text(html), /%ile Latency \(millis\)/, 'an alert reads latency in milliseconds, and says so')
-  assert.match(text(html), /above 150 ms \(critical above 300 ms\) for 5 minutes/)
+  // Made from the p90 template and narrowed to one service, it opens on the
+  // block that says how it differs, in place of the sentence.
+  assert.match(html, /<section class="ae-tpl" aria-label="Changed from the template">[\s\S]*?Query/)
   assert.ok(inputValues(html).includes('payment-service p90 latency'))
   assert.match(html, /<input class="ae-head-name"[^>]*value="payment-service p90 latency"\/>/, 'the banner\'s name is the rule\'s')
   assert.ok(['150', '300'].every(v => inputValues(html).includes(v)))
@@ -124,7 +126,7 @@ test('a template\'s rule says where it came from beside its sentence, and shows 
   // While it matches, no block: only the live region that will announce moving off.
   assert.doesNotMatch(html, /<section class="ae-tpl"|ae-tpl-restore/, 'nothing to show or restore while it matches')
   assert.match(html, /<div class="sr-only" role="status"><\/div>/)
-  const plain = page({ path: '/alerts/502/edit', ruleId: '502' })
+  const plain = page({ path: '/alerts/503/edit', ruleId: '503' })
   assert.doesNotMatch(plain, /ae-tpl|ae-head-from/, 'a rule from no template says nothing of one')
   // Moved off (here, a warning the template does not set): the block says so, and the head's line steps aside.
   const payload = templatePayload(t)

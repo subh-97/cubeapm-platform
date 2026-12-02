@@ -11,7 +11,7 @@ export {
 
 export {
   formatValue, formatThreshold, formatDuration, formatElapsed, durationWords,
-  conditionText, ruleSentence, multipleText, sinceText, displayName,
+  conditionText, ruleSentence, multipleText, sinceText, displayName, templateOf, ruleDescription,
 } from '@/utils/alerts/describe'
 
 /** A rule's page, as production spells it: /alerts/:id. */

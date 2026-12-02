@@ -62,7 +62,8 @@ not re-deriving.
 
 - `statusForAlertState()` and `statusForDelivery()` in `status.js` are the only way an alert state
   or a send becomes a colour (rule 1). A firing alert with no severity label is a warning
-  (sign-off Q2).
+  (sign-off Q2). *Revised 2026-12-02 (the user's call):* the chip's word is Firing, Pending or
+  Normal; the severity stays in its colour and title (`AlertStateChip`, DESIGN.md D1).
 - **States someone may have to act on are solid** (critical, warning, pending, rule error); OK, no
   data and paused recede to a tint. On a solid fill the ink holds 4.5:1: the darkest ink on the
   dark theme's bright red and blue and on amber in either theme; white on the light theme's deeper
@@ -97,7 +98,8 @@ not re-deriving.
   New rule button, removed on review (2026-10-23): the toolbar is the filter bar. *Revised
   2026-11-26:* the search bar is the shared `QueryBuilder` (`AlertsQueryBuilder`, reused as Errors
   does), and the rail and the bar are one selection (15 filters + four quick chips,
-  `alertFilters.js`); facets and search unified; old links still filter (keys folded, `svc`/
+  `alertFilters.js`); facets and search unified. *Revised 2026-12-02:* Alert name left the rail
+  (the user's call): the bar's typed words and `alert:` already searched names; old links still filter (keys folded, `svc`/
   `severity` read past). With no rules at all, the empty state still offers New rule, and `n` still
   starts one.
 - **Templates live on their own page**, Browse Templates (below). The drawer that held them

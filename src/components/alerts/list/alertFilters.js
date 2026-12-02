@@ -7,8 +7,9 @@
 // A filter is one of four `control`s:
 //   enum   a set of values with counts — a checkbox / searchable list
 //   toggle one of two values (On/Off, Yes/No) — a tri-state toggle
-//   text   a substring — a text box (Alert name, Query)
+//   text   a substring — a text box (Query; Alert name is the bar's alone)
 //   tag    the rule's own labels, one section per tag key (`tag.<key>`)
+// `rail: false` keeps a filter off the rail: it is typed in the bar only.
 // The selection is `{ [key]: Set(values) }`; a text key holds one substring, a
 // tag key is written `tag.<key>`. Matching is OR within a key, AND across keys.
 
@@ -61,16 +62,22 @@ export function ruleNameText(view) {
 const tagValuesOf = (view, key) => String(ruleLabels(view)[key] ?? '').split(' ').filter(Boolean)
 
 /**
- * The filter catalog, in the rail's top-to-bottom order (the spec's, P0 above).
+ * The filter catalog, in the rail's top-to-bottom order (the spec's, P0 above,
+ * except that Group sits below Enabled).
  * `valuesOf(view)` is a rule's values for an enum/toggle key; `textOf(view)`
  * the haystack for a text key; `valueLabel(v)` how a value reads; `order` fixes
  * a closed set's order (open sets sort by count).
  */
 export const ALERT_FILTERS = [
-  { key: 'group', label: 'Group', control: 'enum', valuesOf: v => [v.group || DEFAULT_GROUP] },
-  { key: 'alert', label: 'Alert name', control: 'text', placeholder: 'name contains…', textOf: ruleNameText },
+  // Not on the rail (the user's call, 2 Dec 2026): the bar already searches
+  // names — typed words land here (`_msg` → alert), as does `alert:`.
+  { key: 'alert', label: 'Alert name', control: 'text', placeholder: 'name contains…', textOf: ruleNameText, rail: false },
   { key: 'state', label: 'State', control: 'enum', order: ['firing', 'pending', 'normal'], valueLabel: mapLabel({ firing: 'Firing', pending: 'Pending', normal: 'Normal' }), valuesOf: v => (STATE_VALUE[v.state] ? [STATE_VALUE[v.state]] : []) },
-  { key: 'enabled', label: 'Enabled', control: 'toggle', order: ['on', 'off'], valueLabel: mapLabel(ON_OFF), valuesOf: v => [v.status === 'PAUSED' ? 'off' : 'on'] },
+  // A switched-off rule reads Paused, as the list's fold of them does ("7 paused
+  // rules") — the user's call, 2 Dec 2026.
+  { key: 'enabled', label: 'Enabled', control: 'toggle', order: ['on', 'off'], valueLabel: mapLabel({ on: 'On', off: 'Paused' }), valuesOf: v => [v.status === 'PAUSED' ? 'off' : 'on'] },
+  // Below State and Enabled, not first (the user's call, 2 Dec 2026).
+  { key: 'group', label: 'Group', control: 'enum', valuesOf: v => [v.group || DEFAULT_GROUP] },
   { key: 'health', label: 'Health', control: 'enum', order: ['ok', 'error'], valueLabel: mapLabel({ ok: 'OK', error: 'Error' }), valuesOf: v => [v.health === 'error' ? 'error' : 'ok'] },
   { key: 'source', label: 'Source', control: 'enum', order: Object.keys(SOURCE_LABELS), valueLabel: mapLabel(SOURCE_LABELS), valuesOf: v => [sourceOf(v)] },
   { key: 'tag', label: 'Tags', control: 'tag' },

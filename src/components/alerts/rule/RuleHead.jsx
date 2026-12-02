@@ -1,6 +1,6 @@
 import { Pause, Pencil, Play, ExternalLink, TriangleAlert } from 'lucide-react'
 import { AlertStateChip, SuppressionChip, SnoozeMenu, RuleActionsMenu, snoozeBlockedReason } from '@/components/alerts/shared'
-import { displayName, ruleSentence } from '@/utils/alerts/describe'
+import { displayName, ruleDescription } from '@/utils/alerts/describe'
 import { managedNote, SLO_EDIT_REASON } from './rulePage'
 
 /**
@@ -71,7 +71,7 @@ export default function RuleHead({ view, nowSec, onSnooze, onPause, onResume, on
         </div>
       </div>
       <p className="alr-head-sentence">
-        {ruleSentence(view)}
+        {ruleDescription(view)}
         <span className="alr-head-group" title="The rule's group">{view.group}</span>
       </p>
       {note && <p className="alr-head-note">{note}</p>}

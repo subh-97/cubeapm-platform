@@ -130,14 +130,21 @@ We read two dimensions, because suppression changes who gets told, not what is t
 
 | State | From | Status (via `status.js`) | Label |
 |---|---|---|---|
-| Firing, `severity=critical` | `alerts[].state = firing` | critical | Critical |
-| Firing, any other severity | `alerts[].state = firing` | warning | Warning |
+| Firing, `severity=critical` | `alerts[].state = firing` | critical | Firing (was Critical) |
+| Firing, any other severity | `alerts[].state = firing` | warning | Firing (was Warning) |
 | Pending | `state = pending` | info | Pending |
-| OK | `state = inactive` | healthy | OK |
+| OK | `state = inactive` | healthy | Normal (was OK) |
 | No data | query returns no series | neutral | No data |
 | Rule error | `health = err` | neutral, with an icon and the error text | Rule error |
 | Paused | `status = PAUSED` | neutral | Paused |
 | + Snoozed / Muted | silence or mute window | neutral secondary chip | Snoozed · 23m left / Muted until 07:00 |
+
+**Revised 2026-12-02 (the user's call):** the chip's word is the state, never the severity: Firing,
+Pending or Normal, as the State filter reads, with Critical and Warning both under Firing. The
+severity stays in the chip's colour (red or amber, through `statusForAlertState`) and its title
+("State: Firing (critical)"), so the signal Q2 protects is kept. Paused, Rule error and No data keep
+their words: those rules are not evaluating, and Normal would misstate them
+(`AlertStateChip`). `ALERT_STATE_LABELS` is unchanged for its other readers.
 
 - **Additive to `status.js`.** `statusForAlertState()` and `ALERT_STATE_LABELS` are added and
   tested like `statusForWebVital` and `WEB_VITAL_RATINGS`. The relabelling follows the same
@@ -241,13 +248,18 @@ The rail and the bar are **one selection** (`alertFilters.js`, `{ key: Set }` in
 chips are `selectionToChips(selection)` and a commit is `chipsToSelection` back to the selection, so
 ticking a facet in the rail and typing a chip are the same state. The alerts fields are all
 strings/keywords, so a value-click commits an exact chip and a typed `field:value` is a contains; a
-builder-only operator with no rail home (`!=`, `not_in`) simply doesn't narrow the rail. The rail is
-15 filters, each a `control`:
+builder-only operator with no rail home (`!=`, `not_in`) simply doesn't narrow the rail. There are
+15 filters, each a `control`; the rail shows 14 of them. Alert name is searched from the bar only (typed
+words, or `alert:`): its rail text box was removed at the user's request (2026-12-02), since the bar
+already did the same job (`rail: false` in `ALERT_FILTERS`; `?alert=` links still filter). The rail
+opens on State and Enabled; Group comes third, moved down from the top on the same day at the user's
+request:
 - **checkbox lists** (`FacetGroup`): Group, State (Firing / Pending / Normal), Health (ok / error),
   Source, Type, Receiver group, Receiver type, Mute group;
-- **tri-state toggles** (`FacetToggle`): Enabled (On / Off), Has receiver, Muted now, Notification
+- **tri-state toggles** (`FacetToggle`, All then the two values): Enabled (On / Paused, renamed from
+  Any / On / Off at the user's request, 2026-12-02), Has receiver, Muted now, Notification
   grouping;
-- **text boxes** (`FacetText`): Alert name, Query contains (substring);
+- **a text box** (`FacetText`): Query contains (substring);
 - **a section per tag key** (`tag.<key>`): the rule's own labels.
 Four **quick chips** sit above the list: Firing, Switched off, No receiver, Muted now. There is **no
 separate Severity filter** — State is that dimension. Counts still sit over every rule and keep a
@@ -304,7 +316,6 @@ incident still leads everything unpinned.
 | Scope | Service · endpoint · host chips | (none) |
 | Value | `14.2%` coloured by state, `4.7×` threshold, a sparkline over the range, and a delta vs the previous period | `0.29535866` |
 | Since | "Firing 13m" / "OK for 3d" / "Last fired 2h ago" | (none) |
-| Notifies | Contact points as icon + name | (in the expanded row) |
 | Snooze | A menu: 5m / 15m / 30m / 1h / Custom… (firing and pending rows); icon-only since 2026-11-26, its name in `title`/`aria-label` | icon-only "Snooze" |
 | Pause / Resume | Its own icon-only control beside Snooze (SLO rules excepted), lifted out of Actions since 2026-11-26 so the commonest change is one click | part of the row's switch |
 | Actions | A labelled menu: Edit, Clone, Notification history, Copy link, Delete… (Pause/Resume left it 2026-11-26) | the switch and five icons |
@@ -325,13 +336,26 @@ incident still leads everything unpinned.
   - **The expanded panel is production's details panel, restyled**. It carries everything the main
     platform's panel shows and leads with D3's sentence above the raw query, so a glance needs no
     PromQL and a check still has it (the sentence replaced PromQL outright until 2026-11-26, when the
-    query came back under it to match production):
+    query came back under it to match production). *Revised 2026-12-02 (the user's call):* the
+    sentence shows only for a rule made from a template, as "From templates, alert when…"
+    (`ruleDescription`, keyed on the `template` label Browse Templates puts on a rule); a rule
+    written from scratch opens on its source and query. The rule page's head leads the same way;
+    the editor keeps the bare sentence, since it has its own "From template ·" line. Seven seeded
+    rules are a template's rule — 501, 506, 511 and 512 (Error rate is high) and 502, 505 and 507
+    (p90 latency is high), same thresholds and hold — and carry its label, so those two cards read
+    In use, and the editor opens them on its "moved off the template's settings" block: each is the
+    template narrowed to one service:
     - source and type;
     - the raw query (mono, as production shows it);
     - Check every / Fire after / Re-notify every;
     - notification grouping, On or Off;
-    - Notifies, with contact points as icon + name;
-    - mutes and snoozes, with the time left on each;
+    - Notifies: a line per contact point, its name then each destination as a chip with its own
+      integration's mark — every Slack channel, and every email address apart, though production
+      keeps them comma-separated in one `to` — then the rule's own (one-off) destinations. It sat
+      in the row, under Since, until 2026-12-02, when the user moved it here: the row had room for
+      one name, and a contact point can hold several channels and addresses;
+    - Mutes (the label was "Snoozes & mutes" until 2026-12-02), with the time left on each; a
+      snooze still lists here, its chip saying Snoozed;
     - tags, the rule's group first;
     - "last evaluated" (R8).
   - **Instances follow**, one row per label set: state chip, distinguishing labels, value against

@@ -10,23 +10,30 @@ const LOUD = new Set(['critical', 'warning', 'pending', 'error'])
 // them apart at a glance; the word still says it, for anyone who cannot see it.
 const ICONS = { error: AlertTriangle, paused: Pause, nodata: CircleDashed }
 
+// The chip's word is the alert's state, never its severity: a critical or
+// warning alert reads Firing, and OK reads Normal, as the State filter does
+// (the user's call, 2 Dec 2026, replacing Q2's "a firing alert names its
+// severity"). The severity still shows, in the colour and the hover text.
+const CHIP_WORD = { critical: 'Firing', warning: 'Firing', ok: 'Normal' }
+
 /**
- * An alert rule's evaluation state as a chip: the word is the label
- * (`ALERT_STATE_LABELS`), the colour comes only from `statusForAlertState`
- * (CLAUDE.md rule 1), and a firing alert names its severity rather than saying
- * "firing" (signed off as Q2). `detail` carries a rule error's message into the
- * hover text, which production never shows (R8).
+ * An alert rule's evaluation state as a chip: Firing, Pending or Normal — or
+ * Paused, Rule error or No data for a rule that is not evaluating. The colour
+ * comes only from `statusForAlertState` (CLAUDE.md rule 1), so a firing chip
+ * is red when critical and amber when warning. `detail` carries a rule error's
+ * message into the hover text, which production never shows (R8).
  */
 export default function AlertStateChip({ state, severity, detail, className = '' }) {
   const key = alertStateKey(state, severity)
   if (!key) return null
   const tone = statusForAlertState(state, severity)
-  const label = ALERT_STATE_LABELS[key]
+  const label = CHIP_WORD[key] ?? ALERT_STATE_LABELS[key]
+  const severityWord = key === 'critical' || key === 'warning' ? ` (${key})` : ''
   const Icon = ICONS[key]
   return (
     <span
       className={`alr-chip ${LOUD.has(key) ? 'loud' : 'quiet'} ${tone}${className ? ` ${className}` : ''}`}
-      title={detail ? `State: ${label}: ${detail}` : `State: ${label}`}
+      title={`State: ${label}${severityWord}${detail ? `: ${detail}` : ''}`}
     >
       {Icon && <Icon aria-hidden="true" />}
       {label}

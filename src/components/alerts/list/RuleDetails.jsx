@@ -2,13 +2,33 @@ import { CalendarClock, FileText, HardDrive, Waypoints } from 'lucide-react'
 import { AlertStateChip, SuppressionChip } from '@/components/alerts/shared'
 import Sparkline from '@/components/charts/Sparkline'
 import { ALERT_STATE_LABELS, alertStateKey } from '@/utils/status'
-import { ruleSentence, formatValue, formatDuration, formatElapsed, displayName } from './adapters'
+import { ruleDescription, formatValue, formatDuration, formatElapsed, displayName, templateOf } from './adapters'
 import { ruleSource, SOURCE_LABELS } from './rulesQuery'
 import { tracesLink, logsLink, hostLink } from './handoffs'
 import {
-  integrationIcon, receiverText, receiversOf, oneOffReceivers, valueTone, tierFor, tierCondition, managedText,
+  integrationIcon, destinationItems, receiversOf, oneOffReceivers, valueTone, tierFor, tierCondition, managedText,
   instanceLabels, lastEvaluatedText, snoozesOf, seriesTrend,
 } from './ruleDisplay'
+
+/** A contact point's destinations, one chip per channel, address or target. */
+function Destinations({ list }) {
+  const items = list.flatMap(r => destinationItems(r).map(d => ({ ...d, type: r.type })))
+  if (!items.length) return <span className="rtab-d-muted">no destinations</span>
+  return (
+    <ul className="rtab-dests">
+      {items.map((d, i) => {
+        const Icon = integrationIcon(d.type)
+        return (
+          <li key={i} className="rtab-dest" title={`${d.label}: ${d.text}`}>
+            <Icon aria-hidden="true" />
+            <span className="sr-only">{d.label}: </span>
+            <span className="rtab-dest-text">{d.text}</span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
 
 /**
  * A rule, expanded in place (D3; signed off as Q5, production's behaviour):
@@ -39,7 +59,9 @@ export default function RuleDetails({ view, panelId, nowSec, seriesFor, handlers
 
   return (
     <div className="rtab-details" id={panelId} role="region" aria-label={`${name}: details`}>
-      <p className="rtab-d-sentence">{ruleSentence(view)}</p>
+      {/* The rule in words, for a rule made from a template only (the user's
+          call, 2 Dec 2026): a rule written from scratch opens on its query. */}
+      {templateOf(view) && <p className="rtab-d-sentence">{ruleDescription(view)}</p>}
       <dl className="rtab-d-grid">
         <dt>Source</dt>
         <dd>
@@ -67,34 +89,29 @@ export default function RuleDetails({ view, panelId, nowSec, seriesFor, handlers
         <dt>Notification grouping</dt>
         <dd>{view.groupingDisable ? 'Off' : 'On'}</dd>
 
+        {/* Who it tells, moved here from the row (the user's call, 2 Dec
+            2026): a line per contact point, then every destination on its
+            own — several Slack channels, each email address. */}
         <dt>Notifies</dt>
-        <dd className="rtab-d-list">
+        <dd className="rtab-d-notify">
           {cps.length === 0 && oneOff.length === 0 && <span className="rtab-d-muted">Nobody</span>}
-          {cps.map(cp => {
-            const dests = receiversOf(view, cp)
-            const Icon = integrationIcon(dests[0]?.type)
-            const targets = dests.map(receiverText).join(', ')
-            return (
-              <span key={cp.id ?? cp.name} className="rtab-cp" title={targets || undefined}>
-                <Icon aria-hidden="true" />
-                {cp.name}
-                {targets && <span className="rtab-cp-targets">{targets}</span>}
-              </span>
-            )
-          })}
-          {oneOff.map((r, i) => {
-            const Icon = integrationIcon(r.type)
-            return (
-              <span key={`one-off-${i}`} className="rtab-cp" title={r.full ?? undefined}>
-                <Icon aria-hidden="true" />
-                {receiverText(r)}
-                <span className="rtab-cp-targets">one-off</span>
-              </span>
-            )
-          })}
+          {cps.map(cp => (
+            <div key={cp.id ?? cp.name} className="rtab-notify">
+              <span className="rtab-notify-name">{cp.name}</span>
+              <Destinations list={receiversOf(view, cp)} />
+            </div>
+          ))}
+          {oneOff.length > 0 && (
+            <div className="rtab-notify">
+              <span className="rtab-notify-name is-own">One-off</span>
+              <Destinations list={oneOff} />
+            </div>
+          )}
         </dd>
 
-        <dt>Snoozes &amp; mutes</dt>
+        {/* "Mutes" alone (the user's call, 2 Dec 2026); a snooze still lists
+            here, its chip saying Snoozed. */}
+        <dt>Mutes</dt>
         <dd className="rtab-d-list">
           {snoozes.length === 0 && !muted && schedules.length === 0 && <span className="rtab-d-muted">None</span>}
           {snoozes.map(s => (

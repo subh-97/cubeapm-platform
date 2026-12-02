@@ -37,22 +37,24 @@ function html(el) {
 }
 const noop = () => {}
 
-test('a firing alert chip names its severity, not "firing"', () => {
+test('a firing alert chip says Firing; its colour and title carry the severity', () => {
+  // The user's call (2 Dec 2026), replacing Q2: the word is the state.
   const crit = html(<AlertStateChip state="firing" severity="critical" />)
-  assert.match(crit, />Critical</)
+  assert.match(crit, />Firing</)
   assert.match(crit, /class="alr-chip loud critical"/)
-  assert.match(crit, /title="State: Critical"/)
-  assert.doesNotMatch(crit, /firing/i)
-  // No severity label reads Warning (signed off as Q2).
+  assert.match(crit, /title="State: Firing \(critical\)"/)
+  assert.doesNotMatch(crit, />Critical</)
+  // No severity label is a warning.
   const warn = html(<AlertStateChip state="firing" severity={null} />)
-  assert.match(warn, />Warning</)
+  assert.match(warn, />Firing</)
   assert.match(warn, /loud warning/)
+  assert.match(warn, /title="State: Firing \(warning\)"/)
 })
 
 test('each non-firing state has its own word, and the quiet ones recede', () => {
   const cases = [
     ['pending', 'Pending', 'loud info'],
-    ['ok', 'OK', 'quiet healthy'],
+    ['ok', 'Normal', 'quiet healthy'],
     ['error', 'Rule error', 'loud neutral'],
     ['nodata', 'No data', 'quiet neutral'],
     ['paused', 'Paused', 'quiet neutral'],

@@ -33,22 +33,17 @@ export const receiversOf = (view, cp) => (view?.receivers ?? []).filter(r => r.g
 export const oneOffReceivers = view => (view?.receivers ?? []).filter(r => r.oneOff)
 
 /**
- * Who a rule tells, for the row: the first destination's icon and the contact
- * points by name, or a one-off destination by its integration. `title` spells
- * out every destination, which the row has no room for.
+ * A destination's addresses, one item each: every recipient of an email
+ * (production keeps them comma-separated in one `to`), else its one target —
+ * "#payments-oncall", "Payments", "OPS · Incident". `label` names the
+ * integration ("Slack", "Email"), for a title and a screen reader.
  */
-export function notifiesSummary(view) {
-  const cps = (view?.contactPoints ?? []).filter(c => c?.name)
-  const oneOff = oneOffReceivers(view)
-  const names = [...cps.map(c => c.name), ...oneOff.map(receiverText)]
-  if (!names.length) return { type: null, text: 'Nobody', title: 'This rule notifies nobody', none: true }
-  const first = (cps[0] && receiversOf(view, cps[0])[0]) ?? oneOff[0] ?? view?.receivers?.[0]
-  const detail = [
-    ...cps.map(c => `${c.name} (${receiversOf(view, c).map(receiverText).join(', ') || 'no destinations'})`),
-    ...oneOff.map(r => `${receiverText(r)} (one-off)`),
-  ]
-  const text = names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0]
-  return { type: first?.type ?? null, text, title: `Notifies ${detail.join('; ')}`, none: false }
+export function destinationItems(r) {
+  const label = receiverLabel(r)
+  const items = r?.type === 'email'
+    ? String(r.full || r.target || '').split(',').map(a => a.trim()).filter(Boolean)
+    : [r?.target].filter(Boolean)
+  return (items.length ? items : [label]).map(text => ({ label, text }))
 }
 
 /** The tier a severity names: the critical tier for critical, the warning tier otherwise. */
