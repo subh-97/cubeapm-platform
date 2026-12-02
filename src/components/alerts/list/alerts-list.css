@@ -179,16 +179,11 @@
 /* The results card. No overflow of its own: the search's suggestions hang
    below the toolbar, and an overflow would clip them when few rules show. */
 .rtab-main { min-width: 0; background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius-lg); }
-.rtab-toolbar { display: flex; flex-direction: column; gap: 8px; }
+/* The search bar sits where Home's does in its panel: the shared table search
+   (TableQuerySearch, `.svc-search`) at full width, with the panel head's 12px
+   16px, its count under it while anything filters. */
+.rtab-toolbar { padding: 12px 16px; }
 .rtab-kbd { font-family: var(--font-mono); font-size: 10px; padding: 0 4px; border: 1px solid var(--border-panel); border-radius: 3px; color: var(--text-secondary); }
-
-/* ── The filter bar (D3): the shared QueryBuilder with the alerts vocabulary
-      (AlertsQueryBuilder), one state with the rail beside it. It brings its own
-      `.qb-*` styles; the wrapper only anchors the overlay and gives it room. */
-.rtab-bar { position: relative; min-width: 0; }
-
-/* ── The count, under the bar. ───────────────────────────────────────── */
-.rtab-quick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 /* ── Rail controls the catalog adds beside FacetGroup: a tri-state toggle
       and a text box (alertFilters.js). ─────────────────────────────────── */
@@ -218,8 +213,6 @@
 
 /* One list, worst first; a rule's group is a tag on its expanded row (D3). */
 .rtab-rules { border-top: 1px solid var(--border-subtle); }
-/* A list of nothing but paused rules is the fold alone: one hairline, not two. */
-.rtab-rules > .rtab-fold:first-child { border-top: 0; }
 
 /* A rule row. Its columns: the toggle, the state, what the rule is, its
    value, since and who it tells, and its two menus. */
@@ -303,32 +296,24 @@
 .rtab-since { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 
 .rtab-rule-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; cursor: default; }
-/* Snooze and Pause are icon-only here; Actions keeps its word. The menu
-   trigger's chevron sits right by its icon with the label gone. */
+/* Snooze and View are icon-only here; Edit and Actions keep their words. The
+   menu trigger's chevron sits right by its icon with the label gone. */
 .rtab-rule-actions .alr-menu-btn.icon-only { gap: 3px; }
-.rtab-rule-actions .hbtn.icon-only[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
-
-/* "‖ 7 paused rules": the list's paused rules as one line at its end (R47). */
-.rtab-fold {
-  display: flex; align-items: center; gap: 8px; width: 100%;
-  padding: 7px 14px 7px 42px; border: 0; border-top: 1px solid var(--border-subtle); background: none;
-  font: inherit; font-size: 12px; color: var(--text-muted); text-align: left; cursor: pointer;
-}
-.rtab-fold:hover { color: var(--text-primary); background: var(--overlay-hover); }
-.rtab-fold:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
-.rtab-fold svg { width: 13px; height: 13px; flex-shrink: 0; }
+.rtab-rule-actions .hbtn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 
 /* ── A rule, expanded in place (D3) ────────────────────────────────────── */
 
 .rtab-details {
-  /* A touch lighter than --panel, toward --raised, so it reads as slightly
-     lifted from the rows in either theme (the surfaces invert between them, so
-     a step toward --raised raises the luminance in both). */
+  /* Lighter than --panel, toward --raised, so it reads as lifted from the rows
+     in either theme (the surfaces invert between them, so a step toward
+     --raised raises the luminance in both). Half as far from --raised as it
+     was (65% --panel until 2026-12-02, the user's call): the lightest tint
+     that still sets it apart. */
   /* Indent the content to the row's name column, so it reads as nested under
      the rule: the row's left padding (8) + the toggle (22) + gap (12) + the
      state column (112) + gap (12) = 166. The state column narrows at 1280px
      (below), so the indent follows it. */
-  padding: 4px 14px 14px 166px; background: color-mix(in srgb, var(--panel) 65%, var(--raised));
+  padding: 4px 14px 14px 166px; background: color-mix(in srgb, var(--panel) 32.5%, var(--raised));
   font-size: 12.5px; line-height: 1.5; color: var(--text-secondary);
   cursor: default;
 }

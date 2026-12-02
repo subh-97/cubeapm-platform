@@ -266,7 +266,7 @@ the repo has no DOM tests (Known gaps).
   suppression overlays and notification ticks. Drag zooms through `useTimeFocus`; the series
   budget footer applies. Space is reserved so nothing shifts (R44).
 - [x] **2c — Rules table** (D3):
-  - the filter rail (`FacetGroup`/`FacetToggle`/`FacetText`) and the shared `QueryBuilder` as the bar (`AlertsQueryBuilder`), one selection; was `TableQuerySearch` + a facet rail until 2026-11-26;
+  - the filter rail (`FacetGroup`/`FacetToggle`/`FacetText`) and the shared `TableQuerySearch` as the bar, as on Home (2026-12-02); between 2026-11-26 and then the bar was the shared `QueryBuilder` (`AlertsQueryBuilder`) with the rail as one selection;
   - Group by (Group / Service / Contact point / None) — *removed 2026-10-21* (D3): the list
     always groups by each rule's own group, and New rule is the shared `.run-btn` primary button
     — *moved 2026-10-23* to the "Create a rule from scratch" banner, beside one for templates;

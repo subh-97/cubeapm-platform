@@ -232,28 +232,24 @@ Suppressed. Facets carry counts and keep values at 0 when a link seeds them, as 
 **Search.** `TableQuerySearch` with `name:`, `group:`, `service:`, `label:` and free text, the same
 `field:value` language as Home and Infra.
 
-*Revised 2026-11-26: one chip state, the shared QueryBuilder reused, facets and search unified
-(supersedes the two blocks above and "deliberately not the logs builder").* The search bar is now the
-**actual Logs/Traces/Errors `QueryBuilder`** (`AlertsQueryBuilder`, as `ErrorsQueryBuilder` reuses it),
-so the chip input and its overlay — the field list, recent searches, saved queries, grouping, value
-suggestions — and the keyboard model are the same product, the user's explicit ask. The alerts
-vocabulary is bound in through a field catalog (`ALERT_FIELD_CATALOG`), a value accessor
-(`getAlertFieldValue`), `fetchFieldValues` (each field's values with counts, so a multi-value field
-suggests correctly), recents (`useRecentSearches`), example queries, and `colonMatch: 'contains'`.
-The overlay suggests only the **essential** fields (`ESSENTIAL_FIELDS`: group, alert, state, enabled,
-health, source, receiver_group — the spec's "what is firing, switched off, who gets notified"), so
-the empty-input list stays short; every other filter is still typeable in the bar (values still come
-through `fetchFieldValues`) and still on the rail.
-The rail and the bar are **one selection** (`alertFilters.js`, `{ key: Set }` in the URL): the bar's
-chips are `selectionToChips(selection)` and a commit is `chipsToSelection` back to the selection, so
-ticking a facet in the rail and typing a chip are the same state. The alerts fields are all
-strings/keywords, so a value-click commits an exact chip and a typed `field:value` is a contains; a
-builder-only operator with no rail home (`!=`, `not_in`) simply doesn't narrow the rail. There are
-15 filters, each a `control`; the rail shows 14 of them. Alert name is searched from the bar only (typed
-words, or `alert:`): its rail text box was removed at the user's request (2026-12-02), since the bar
-already did the same job (`rail: false` in `ALERT_FILTERS`; `?alert=` links still filter). The rail
-opens on State and Enabled; Group comes third, moved down from the top on the same day at the user's
-request:
+*Revised 2026-11-26, then 2026-12-02.* From 2026-11-26 the bar was the Logs/Traces/Errors
+`QueryBuilder` (`AlertsQueryBuilder`), its chips and the rail one selection, with recents, example
+queries and value suggestions. *On 2026-12-02, at the user's request, the bar went back to the shared
+table search*: **`TableQuerySearch`, the same field as Home's services search** (`.svc-search`, its
+placeholder built from the fields, its colouring, its error timing, applied as it is typed), with
+the fields above — `name:`, `group:`, `service:`, `label:` / `label.<key>:` and free text
+(`RULE_SEARCH_FIELDS`) — so `?q=` links from before the chip bar read as they did. Its text is the
+URL's `q`; the count ("4 of 21 rules") sits under it while anything filters, as on Home. The chip
+bar's pieces went with it (`AlertsQueryBuilder`, `useRecentSearches`, the chip ↔ selection bridge, the
+bar's field catalog and examples).
+The bar and the rail are **two filters, applied together**: the list is the rules the rail's
+selection keeps that the search also matches. A rail tick writes the search back unchanged, so it
+never clears the bar; Clear all (and the empty state's Clear filters) clears both. The empty state
+lists the search after the rail's values. The chip bar's `alert=` name filter and the service page's
+`svc=` link become the search's words (`pay`, `service:checkout`), so both keep filtering — `svc` had
+been read past since 2026-11-26. The rail's 14 filters, each a `control` (the name filter it had
+before the bar took names, `alert`, is gone; the rail opens on State and Enabled, then Group — moved
+down from the top at the user's request, 2026-12-02):
 - **checkbox lists** (`FacetGroup`): Group, State (Firing / Pending / Normal), Health (ok / error),
   Source, Type, Receiver group, Receiver type, Mute group;
 - **tri-state toggles** (`FacetToggle`, All then the two values): Enabled (On / Paused, renamed from
@@ -263,10 +259,9 @@ request:
 - **a section per tag key** (`tag.<key>`): the rule's own labels.
 Four **quick chips** sit above the list: Firing, Switched off, No receiver, Muted now. There is **no
 separate Severity filter** — State is that dimension. Counts still sit over every rule and keep a
-seeded value at 0. Old links keep working: the parser folds `name:`→`alert:`, `label.`→`tag.`, and
-the old facet keys (`status`→`enabled`, `suppressed`→`muted`, `notifies`→`receiver_group`, the old
-`state` values onto State / Health / Enabled); `svc` and `severity` have no filter now and are read
-past, and `group_by` still is.
+seeded value at 0. Old links keep working: the old facet keys fold onto the rail's (`status`→
+`enabled`, `suppressed`→`muted`, `notifies`→`receiver_group`, the old `state` values onto State /
+Health / Enabled), `alert` and `svc` onto the search, and `severity` and `group_by` are read past.
 
 **Group by.** Group (the default, as production) | Service | Contact point | None. "Service" is read
 from the query's `service` matcher using our PromQL and LogsQL parsers. A Code-only rule without one
@@ -284,11 +279,12 @@ New rule left the toolbar for two banners above the timeline, "Create a rule fro
 of its tags when the row is expanded (`group: Payments`), and the Group facet and the `group:`
 search still narrow to one. Within a state, the rule furthest past its threshold comes first (the
 row's "4.8×"), then the name, so the incident leads its tier; groups used to put it first by sorting
-the group with most firing ahead. The paused rules of the whole list fold into one line at its end.
+the group with most firing ahead. Paused rules are listed after every other rule; they folded into
+one line at the list's end ("‖ N paused rules") until 2026-12-02, when the user had the fold removed.
 
 *Revised 2026-11-24: pins.* Each row has a pin right after its state chip. A pinned rule moves to the
 head of the list, and the pinned rules sort worst first among themselves, then the rest worst first.
-A pinned paused rule is never folded away: a pin is an ask to keep that rule in sight. A pin is the
+A pinned paused rule leads with the other pins, like any pinned rule. A pin is the
 viewer's own arrangement of the list, like an open row, not part of the rule. Production has no pins
 and its API has nowhere to keep one, so pins live in this browser (`utils/alerts/pins.js`, its own
 localStorage key, outside the store's overlay of edits) and don't reorder a teammate's list. Unset,
@@ -313,17 +309,17 @@ incident still leads everything unpinned.
 | Pin | Right after the state chip: pins the rule to the head of the list (`aria-pressed`) | (none) |
 | Name | A link to the rule page (its group is a tag in the expanded row) | plain text |
 | Sentence | `Error % > 3% critical, > 1% warning, for 5m`, from `describe.js`, above the raw query | raw PromQL alone in the expanded row |
-| Scope | Service · endpoint · host chips | (none) |
 | Value | `14.2%` coloured by state, `4.7×` threshold, a sparkline over the range, and a delta vs the previous period | `0.29535866` |
 | Since | "Firing 13m" / "OK for 3d" / "Last fired 2h ago" | (none) |
 | Snooze | A menu: 5m / 15m / 30m / 1h / Custom… (firing and pending rows); icon-only since 2026-11-26, its name in `title`/`aria-label` | icon-only "Snooze" |
-| Pause / Resume | Its own icon-only control beside Snooze (SLO rules excepted), lifted out of Actions since 2026-11-26 so the commonest change is one click | part of the row's switch |
-| Actions | A labelled menu: Edit, Clone, Notification history, Copy link, Delete… (Pause/Resume left it 2026-11-26) | the switch and five icons |
+| View | The rule's page: an eye alone, its name in `title`/`aria-label` (2026-12-02) | (the name link only) |
+| Edit | A link to the editor with its word (2026-12-02); inert, with the reason, on a read-only rule. Pause / Resume stood here as an icon-only button from 2026-11-26 until then, when it went back into Actions | part of the row's switch |
+| Actions | A labelled menu: Pause / Resume, Clone, Notification history, Copy link, Delete… (Edit left it for its own button 2026-12-02; Pause / Resume was out of it 2026-11-26 – 2026-12-02) | the switch and five icons |
 
-- **Paused rules fold away.** The list ends with "‖ N paused rules ▸" as one line (one per group
-  until 2026-11-24). Seven of
-  production's nine demo rules are paused; listing each at full height is the noise that hides the
-  one that fires.
+- **Paused rules are listed with the rest**, after every other rule. From the first build until
+  2026-12-02 they folded into one line at the list's end ("‖ N paused rules ▸"; one per group until
+  2026-11-24), since seven of production's nine demo rules are paused (R47); the user had the fold
+  removed, so every rule has its row.
 - **"Health: ok" disappears.** It appeared on every row in production. Only a failing health
   shows, as the Rule error state.
 - **Rows expand in place** (decided at sign-off, Q5; production's behaviour). The drawer we
@@ -346,6 +342,8 @@ incident still leads everything unpinned.
     In use, and the editor opens them on its "moved off the template's settings" block: each is the
     template narrowed to one service:
     - source and type;
+    - what it watches, a row per scope under its own label — Service, Endpoint, Host — each a chip
+      (on the row, under the name, until 2026-12-02, when the user moved them here);
     - the raw query (mono, as production shows it);
     - Check every / Fire after / Re-notify every;
     - notification grouping, On or Off;
@@ -727,7 +725,7 @@ came out on review (2026-10-23), so the link is "Show them in Rules" again and t
 |---|---|---|---|
 | **Snooze** | Stop notifications for this rule from now until a time (an Alertmanager silence) | Row, expanded panel and rule page: 5m / 15m / 30m / 1h / Custom… | "Snoozed · 23m left" chip, Unsnooze action, SNOOZE rows in Notifications |
 | **Mute schedule** | Recurring quiet windows (time, duration, weekdays, timezone) | Mute schedules tab; per rule in section 4 | "Muted until 07:00" chip while active; MUTE rows in Notifications |
-| **Pause** | Stop evaluating the rule | Actions menu | Paused state; folded into the one "‖ N paused rules" line at the list's end (per group until 2026-11-24), unless the viewer pinned it |
+| **Pause** | Stop evaluating the rule | Actions menu | Paused state; listed after every other rule (folded into one "‖ N paused rules" line until 2026-12-02), unless the viewer pinned it |
 
 - **State and notifications stay separate.** Snooze and mute silence notifications, not state. A
   snoozed rule that is firing still reads Critical, with the overlay chip, and sorts below the
@@ -1056,8 +1054,8 @@ filtered by Status (ALL / SUCCESS / ERROR / MUTE / SNOOZE) and Alert.
 
 **As built (P7, the verification pass):**
 
-- **Focus never falls to the page when its control leaves.** A row paused into its fold or deleted
-  hands focus to the row that took its place; a deleted contact point or schedule to the next one;
+- **Focus never falls to the page when its control leaves.** A deleted row hands focus to the row
+  that took its place; a deleted contact point or schedule to the next one;
   PagerDuty's connect swap to the new state. A
   destination card just added takes focus at its first field; a failed Save in either config
   drawer moves focus to the first thing to finish, as the editor's does.

@@ -1,9 +1,10 @@
-// The Rules tab's one selection (docs/alerts/DESIGN.md D3, revised 2026-11-26):
-// the URL turned into `{ key: Set }` and back, old links folded onto the new
-// keys, and the rules filtered through it.
+// The Rules tab's selection and search (docs/alerts/DESIGN.md D3): the URL
+// turned into `{ key: Set }` plus the search bar's text and back, old links
+// folded onto both, and the rules filtered through them.
 //
-// The risks: a link that no longer filters after the chip rewrite, and a rail
-// that counts one way and filters another (checked in alertFilters.test.js).
+// The risks: a link that no longer filters after a rewrite, a rail tick that
+// clears the search, and a rail that counts one way and filters another
+// (checked in alertFilters.test.js).
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -14,7 +15,7 @@ import { parseAlertsSearch, alertsSearch } from '@/utils/alertsUrl'
 import {
   selectionFromUrl, selectionToPatch, hasSelection, toggleFilterValue, setTextFilter,
   clearSelection, filterRules, explainNoMatches, quickChipActive, toggleQuickChip,
-  QUICK_CHIPS, suggestedRules, selectionToChips, chipsToSelection,
+  QUICK_CHIPS, suggestedRules, searchFromUrl, parseRuleSearch,
 } from './rulesQuery.js'
 
 const win = resolveWindow({ kind: 'preset', value: '1h' })
@@ -22,23 +23,29 @@ const { rules } = seededAlerts(win)
 const plain = sel => Object.fromEntries(Object.entries(sel).map(([k, v]) => [k, [...v].sort()]))
 
 test('new keys, tag keys and text keys read straight off the URL', () => {
-  const sel = selectionFromUrl({ facets: { group: ['Payments'], state: ['firing'], 'tag.kind': ['synthetic'], alert: ['pay'], query: ['cube_'] } })
-  assert.deepEqual(plain(sel), { group: ['Payments'], state: ['firing'], 'tag.kind': ['synthetic'], alert: ['pay'], query: ['cube_'] })
+  const sel = selectionFromUrl({ facets: { group: ['Payments'], state: ['firing'], 'tag.kind': ['synthetic'], query: ['cube_'] } })
+  assert.deepEqual(plain(sel), { group: ['Payments'], state: ['firing'], 'tag.kind': ['synthetic'], query: ['cube_'] })
 })
 
-test('old links still filter: the old keys fold onto the new ones, service and severity read past', () => {
+test('old links still filter: the old keys fold onto the new ones, severity read past', () => {
   const sel = selectionFromUrl({
-    facets: { status: ['paused'], state: ['critical', 'ok'], notifies: ['Platform team'], suppressed: ['muted'], svc: ['checkout'], severity: ['critical'] },
-    q: 'payment label.kind:synthetic',
+    facets: { status: ['paused'], state: ['critical', 'ok'], notifies: ['Platform team'], suppressed: ['muted'], svc: ['checkout'], severity: ['critical'], alert: ['pay'] },
   })
   assert.deepEqual(plain(sel), {
     enabled: ['off'],
     state: ['firing', 'normal'],
     receiver_group: ['Platform team'],
     muted: ['yes'],
-    alert: ['payment'],
-    'tag.kind': ['synthetic'],
   })
+})
+
+test('the search is the URL\'s q, or what an old alert= or svc= asked for, in the bar\'s words', () => {
+  assert.equal(searchFromUrl({ q: ' name:payment label.kind:synthetic ' }), 'name:payment label.kind:synthetic', 'a q from before the chip bar reads as it did')
+  assert.equal(searchFromUrl({ facets: { alert: ['pay'] } }), 'pay', "the chip bar's name filter")
+  assert.equal(searchFromUrl({ facets: { svc: ['checkout'] } }), 'service:checkout', "the service page's link now filters")
+  assert.equal(searchFromUrl({ facets: { svc: ['a', 'b'] } }), 'service:(a OR b)')
+  assert.equal(searchFromUrl({ facets: { alert: ['pay'] }, q: 'redis' }), 'redis', 'q wins')
+  assert.ok(parseRuleSearch(searchFromUrl({ facets: { svc: ['payment-service'] } })), 'and it parses')
 })
 
 test('an old state=error / state=paused link lands on Health / Enabled', () => {
@@ -47,11 +54,13 @@ test('an old state=error / state=paused link lands on Health / Enabled', () => {
 })
 
 test('a selection round-trips through the URL', () => {
-  const sel = { group: new Set(['Payments']), state: new Set(['firing', 'pending']), enabled: new Set(['off']), 'tag.kind': new Set(['synthetic']), alert: new Set(['pay']) }
-  const patch = selectionToPatch(sel)
-  assert.equal(patch.q, '', 'the old q is dropped')
-  const back = selectionFromUrl(parseAlertsSearch(alertsSearch({ facets: patch.facets })))
-  assert.deepEqual(plain(back), plain(sel))
+  const sel = { group: new Set(['Payments']), state: new Set(['firing', 'pending']), enabled: new Set(['off']), 'tag.kind': new Set(['synthetic']) }
+  const patch = selectionToPatch(sel, ' pay ')
+  assert.equal(patch.q, 'pay', 'the search rides along, so a rail tick never clears it')
+  const url = parseAlertsSearch(alertsSearch(patch))
+  assert.deepEqual(plain(selectionFromUrl(url)), plain(sel))
+  assert.equal(searchFromUrl(url), 'pay')
+  assert.ok(!('alert' in selectionToPatch({}, 'pay').facets), 'an old alert= drops out once the search holds it')
 })
 
 test('toggling, text and clear edit the selection', () => {
@@ -61,10 +70,10 @@ test('toggling, text and clear edit the selection', () => {
   assert.deepEqual([...sel.state].sort(), ['firing', 'pending'])
   sel = toggleFilterValue(sel, 'state', 'firing')
   assert.deepEqual([...sel.state], ['pending'])
-  sel = setTextFilter(sel, 'alert', 'pay')
-  assert.deepEqual([...sel.alert], ['pay'])
-  sel = setTextFilter(sel, 'alert', '')
-  assert.ok(!('alert' in sel), 'an empty text drops the key')
+  sel = setTextFilter(sel, 'query', 'cube_')
+  assert.deepEqual([...sel.query], ['cube_'])
+  sel = setTextFilter(sel, 'query', '')
+  assert.ok(!('query' in sel), 'an empty text drops the key')
   assert.ok(hasSelection(sel) && !hasSelection(clearSelection()))
 })
 
@@ -97,24 +106,26 @@ test('a toggle-key quick chip replaces, never leaving a boolean key holding both
   assert.ok(!hasSelection(toggleQuickChip(next, off)))
 })
 
-test('the selection round-trips through the builder\'s chips (eq, in, contains)', () => {
-  const sel = { state: new Set(['firing']), group: new Set(['Payments', 'Checkout']), alert: new Set(['pay']), 'tag.kind': new Set(['synthetic']) }
-  const chips = selectionToChips(sel)
-  assert.ok(chips.find(c => c.field === 'group')?.op === 'in', 'a multi-value key is an in-list chip')
-  assert.ok(chips.find(c => c.field === 'state')?.op === 'eq', 'a single value is an exact chip')
-  assert.ok(chips.find(c => c.field === 'alert')?.op === 'contains', 'a text key is a contains chip')
-  assert.deepEqual(plain(chipsToSelection(chips)), plain(sel))
-  // A negation the builder can make has no rail home and is dropped.
-  assert.deepEqual(chipsToSelection([{ field: 'state', op: 'neq', value: 'firing' }]), {})
+test('the list is what the rail keeps that the search also matches, still in rule order', () => {
+  const firing = { state: new Set(['firing']) }
+  const node = parseRuleSearch('service:payment-service')
+  const both = filterRules(rules, firing, node)
+  assert.ok(both.length > 0)
+  assert.ok(both.every(r => r.state === 'firing' && r.scope?.service === 'payment-service'))
+  assert.ok(both.length < filterRules(rules, firing).length && both.length <= filterRules(rules, {}, node).length)
+  const ranks = both.map(r => r.rank)
+  assert.deepEqual(ranks, [...ranks].sort((a, b) => a - b))
 })
 
-test('the empty state names every selected value with its count, text filters included', () => {
-  const selection = { source: new Set(['nosuch']), alert: new Set(['xyz']) }
-  const { filters } = explainNoMatches(rules, selection)
+test('the empty state names every selected value with its count, then the search', () => {
+  const selection = { source: new Set(['nosuch']), query: new Set(['xyz']) }
+  const { filters } = explainNoMatches(rules, selection, 'name:nothing')
   const source = filters.find(f => f.key === 'source')
   assert.ok(source && source.count === 0 && source.title === 'Source')
-  const name = filters.find(f => f.key === 'alert')
-  assert.ok(name && name.count == null && name.label === 'xyz', 'a text filter has no count')
+  const text = filters.find(f => f.key === 'query')
+  assert.ok(text && text.count == null && text.label === 'xyz', 'a text filter has no count')
+  const search = filters.at(-1)
+  assert.deepEqual([search.key, search.title, search.label, search.count], ['q', 'Search', 'name:nothing', null])
 })
 
 test('suggestedRules still offers an error-rate rule per uncovered service', () => {

@@ -1,6 +1,6 @@
-// The Rules tab's filter catalog (docs/alerts/DESIGN.md D3, revised 2026-11-26):
-// one vocabulary read the same way by the chips, the rail, the counts and the
-// URL. The risk the old split had — a rail that counts one way and filters
+// The Rules tab's filter catalog (docs/alerts/DESIGN.md D3): one vocabulary
+// read the same way by the rail, the counts and the URL, and the search bar's
+// fields beside it. The risk a rail runs — counting one way and filtering
 // another — is held off here by checking the counts against the filter.
 
 import { test } from 'node:test'
@@ -9,7 +9,7 @@ import { resolveWindow } from '@/data/timeWindow'
 import { seededAlerts } from './fixtures.js'
 import {
   ALERT_FILTERS, FILTER_BY_KEY, matchSelection, buildFilterValues, tagKeysOf,
-  QUICK_CHIPS, filterLabel, keyLabel, ruleNameText,
+  QUICK_CHIPS, filterLabel, keyLabel, ruleNameText, RULE_SEARCH_FIELDS, parseRuleSearch, matchesRuleSearch,
 } from './alertFilters.js'
 
 const win = resolveWindow({ kind: 'preset', value: '1h' })
@@ -18,12 +18,12 @@ const byId = id => rules.find(r => String(r.id) === String(id))
 const sel = obj => Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, new Set(v)]))
 const matching = selection => rules.filter(r => matchSelection(r, selection))
 
-test('the catalog is the spec\'s 15 filters, in the rail\'s order, by control', () => {
+test('the catalog is the rail\'s 14 filters, in its order, by control; the name is the search bar\'s', () => {
   assert.deepEqual(ALERT_FILTERS.map(f => f.key), [
-    'alert', 'state', 'enabled', 'group', 'health', 'source', 'tag', 'receiver_group',
+    'state', 'enabled', 'group', 'health', 'source', 'tag', 'receiver_group',
     'has_receiver', 'muted', 'type', 'receiver_type', 'mute_group', 'grouping', 'query',
   ])
-  assert.equal(FILTER_BY_KEY.get('alert').control, 'text')
+  assert.ok(!FILTER_BY_KEY.has('alert'), 'no name filter on the rail: the bar searches names')
   assert.equal(FILTER_BY_KEY.get('query').control, 'text')
   assert.deepEqual(['enabled', 'has_receiver', 'muted', 'grouping'].map(k => FILTER_BY_KEY.get(k).control), ['toggle', 'toggle', 'toggle', 'toggle'])
   assert.equal(FILTER_BY_KEY.get('tag').control, 'tag')
@@ -54,13 +54,24 @@ test('values are ORed within a key and keys are ANDed across', () => {
   assert.ok(andAcross.every(r => r.group === grp && matchSelection(r, sel({ state: ['firing'] }))))
 })
 
-test('a text filter is a case-insensitive substring of the name or the query', () => {
-  const pay = matching(sel({ alert: ['PAYMENT'] }))
-  assert.ok(pay.length > 0)
-  assert.ok(pay.every(r => ruleNameText(r).toLowerCase().includes('payment')))
-  assert.ok(matching(sel({ alert: ['no-such-rule-name-xyz'] })).length === 0)
-  const q = matching(sel({ query: ['cube_'] }))
+test('the rail\'s text filter is a case-insensitive substring of the query', () => {
+  const q = matching(sel({ query: ['CUBE_'] }))
   assert.ok(q.length > 0, 'a query substring matches the rules whose PromQL holds it')
+  assert.ok(matching(sel({ query: ['no-such-metric-xyz'] })).length === 0)
+})
+
+test('the search reads Home\'s language over name, group, service and label', () => {
+  assert.deepEqual(RULE_SEARCH_FIELDS.map(f => f.name), ['name', 'group', 'service', 'label'])
+  const search = q => rules.filter(r => matchesRuleSearch(parseRuleSearch(q), r))
+  const pay = search('PAYMENT')
+  assert.ok(pay.length > 0 && pay.length < rules.length, 'a word narrows the list')
+  assert.ok(search('name:payment').every(r => ruleNameText(r).toLowerCase().includes('payment')))
+  assert.ok(search('service:order-service').every(r => r.scope?.service === 'order-service'))
+  assert.ok(search('group:Payments').every(r => r.group === 'Payments'))
+  assert.ok(search('label.kind:synthetic').length > 0 && search('label.kind:synthetic').every(r => r.tags?.kind === 'synthetic'))
+  assert.equal(search('name:no-such-rule-xyz').length, 0)
+  assert.equal(parseRuleSearch('name:'), null, 'a query still being written filters nothing')
+  assert.equal(search('').length, rules.length)
 })
 
 test('a tag filter matches one of a label\'s values; health and enabled read paused/erroring rules', () => {
@@ -91,6 +102,6 @@ test('labels: a value reads for people, a key by its spec name', () => {
   assert.equal(filterLabel('enabled', 'off'), 'Paused')
   assert.equal(filterLabel('grouping', 'off'), 'Off', 'only Enabled reads Paused')
   assert.equal(filterLabel('source', 'metrics'), 'Metrics')
-  assert.equal(keyLabel('alert'), 'Alert name')
+  assert.equal(keyLabel('query'), 'Query contains')
   assert.equal(keyLabel('receiver_group'), 'Receiver group')
 })

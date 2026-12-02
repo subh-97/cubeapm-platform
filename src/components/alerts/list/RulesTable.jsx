@@ -1,55 +1,49 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChevronRight, Pause } from 'lucide-react'
 import FacetGroup from '@/components/explorer/FacetGroup'
+import TableQuerySearch from '@/components/TableQuerySearch'
 import SearchCount from '@/components/shared/SearchCount'
 import { useRevealRows } from '@/hooks/useRevealRows'
 import {
   ALERT_FILTERS, filterLabel, tagKeysOf, buildFilterValues,
   selectionFromUrl, selectionToPatch, hasSelection, toggleFilterValue, setTextFilter,
   clearSelection, filterRules, explainNoMatches,
-  selectionToChips, chipsToSelection,
+  RULE_SEARCH_FIELDS, parseRuleSearch, searchFromUrl,
 } from './rulesQuery'
-import { ALERT_FIELD_CATALOG } from './alertFilters'
-import { useRecentSearches } from '@/hooks/useRecentSearches'
-import { listRules, asksForPaused, foldText, isFolded, rowStep, ruleDomId, ruleKey } from './rulesList'
+import { listRules, rowStep, ruleDomId, ruleKey } from './rulesList'
 import RuleRow from './RuleRow'
 import RuleDetails from './RuleDetails'
-import AlertsQueryBuilder from './AlertsQueryBuilder'
 import FacetToggle from './FacetToggle'
 import FacetText from './FacetText'
 import { RowsSkeleton, NoRules, NoMatches } from './ListStates'
 
-const NO_OP = () => {}
-
 /**
  * The rules list in the explorer frame Logs, Traces and Errors already teach
- * (D3, revised 2026-11-26): a filter rail and a chip bar that are one state,
- * and the results in one list in severity order, the viewer's pinned rules at
- * its head (`pinned`, a Set of ids as text) and the paused ones folded at its
- * end. The rail and the bar both read and write one selection (`alertFilters`),
- * which lives in the URL (`url`, through `onUrlChange`) so a link reproduces it;
- * what is open and folded is this page's own, and what is pinned the viewer's.
+ * (D3): a filter rail, a search bar, and the results in one list in severity
+ * order, the viewer's pinned rules at its head (`pinned`, a Set of ids as
+ * text) and the paused ones folded at its end. The bar is the shared
+ * TableQuerySearch, the same field as Home's services search (revised
+ * 2026-12-02, at the user's request); the list is the rules the rail's
+ * selection keeps that the search also matches. Both live in the URL (`url`,
+ * through `onUrlChange`) so a link reproduces them; what is open and folded is
+ * this page's own, and what is pinned the viewer's.
  */
 export default function RulesTable({
   rules, url, onUrlChange, loading, expanded, onToggleRow, pinned = NO_PINS, nowSec, seriesFor, handlers, suggestions, onNewRule, onSuggest,
 }) {
-  const selection = useMemo(() => selectionFromUrl({ facets: url.facets, q: url.q }), [url.facets, url.q])
+  const selection = useMemo(() => selectionFromUrl({ facets: url.facets }), [url.facets])
+  const search = useMemo(() => searchFromUrl({ facets: url.facets, q: url.q }), [url.facets, url.q])
+  const searchNode = useMemo(() => parseRuleSearch(search), [search])
   const tagKeys = useMemo(() => tagKeysOf(rules), [rules])
   const facetOptions = useMemo(() => buildFilterValues(rules, selection, tagKeys), [rules, selection, tagKeys])
-  const filtered = useMemo(() => filterRules(rules, selection), [rules, selection])
-  const unfoldPaused = asksForPaused(selection)
-
-  // A rule a link names is shown open, wherever it is: if it is paused, the
-  // fold is opened up front.
-  const [foldOpen, setFoldOpen] = useState(() => !!url.ruleId && isFolded(listRules(filtered, { pinned }), url.ruleId))
-  const list = useMemo(() => listRules(filtered, { foldOpen, unfoldPaused, pinned }), [filtered, foldOpen, unfoldPaused, pinned])
+  const filtered = useMemo(() => filterRules(rules, selection, searchNode), [rules, selection, searchNode])
+  const list = useMemo(() => listRules(filtered, { pinned }), [filtered, pinned])
 
   // The row whose pin was just pressed, while focus stays with it (below).
   const [pinRow, setPinRow] = useState(null)
 
-  // The rail controls and the chip bar edit one selection; each write serializes
-  // it back to the URL (and drops the old `q`).
-  const patch = useCallback(next => onUrlChange(selectionToPatch(next)), [onUrlChange])
+  // The rail controls edit the selection; each write serializes it back to the
+  // URL with the search as it stands, so a rail tick never clears the bar.
+  const patch = useCallback(next => onUrlChange(selectionToPatch(next, search)), [onUrlChange, search])
   // A ref to the live selection so several toggles fired in one synchronous go
   // accumulate — the rail's "Clear" clears a facet value by value, and each
   // write is a whole-URL replace, so without this only the last value would
@@ -68,41 +62,27 @@ export default function RulesTable({
     patch(next)
   }, [patch, selection])
   const setText = useCallback((key, value) => patch(setTextFilter(selection, key, value)), [patch, selection])
-  const clearAll = useCallback(() => patch(clearSelection()), [patch])
-
-  // The filter bar is the shared QueryBuilder: its chips are the selection, and
-  // a commit writes the selection back to the URL. Its field catalogue adds the
-  // live tag keys; its value suggestions and counts come from the rules.
-  const chips = useMemo(() => selectionToChips(selection), [selection])
-  // The builder calls this as it would a state setter: with chips, or with an
-  // updater of the latest chips (closing its overlay does, right after Enter
-  // commits a chip). `latestChips` holds what an earlier call in the same tick
-  // set, before the URL — and so `chips` — has caught up.
-  const latestChips = useRef(chips)
-  useLayoutEffect(() => { latestChips.current = chips }, [chips])
-  const setChips = useCallback(next => {
-    const value = typeof next === 'function' ? next(latestChips.current) : next
-    latestChips.current = value
-    patch(chipsToSelection(value))
-  }, [patch])
-  // The bar suggests the essential fields only (ALERT_FIELD_CATALOG); every
-  // other filter is still typeable (and on the rail), and its values still come
-  // from the rules through fetchFieldValues.
-  const allValues = useMemo(() => buildFilterValues(rules, {}, tagKeys), [rules, tagKeys])
-  const fetchFieldValues = useCallback(field => Promise.resolve(allValues[field] ?? []), [allValues])
-  const { recents, addRecent } = useRecentSearches()
+  // The search field keeps its own text as it is typed; clearing it from
+  // outside (Clear all, the empty state) remounts it on an empty default.
+  const [searchEpoch, setSearchEpoch] = useState(0)
+  const clearAll = useCallback(() => {
+    onUrlChange(selectionToPatch(clearSelection(), ''))
+    setSearchEpoch(n => n + 1)
+  }, [onUrlChange])
+  // The field applies its text as it is typed (and once on mount, with the
+  // link's text): only a real change is written.
+  const applySearch = useCallback(text => {
+    const q = String(text ?? '').trim()
+    if (q !== search) onUrlChange(selectionToPatch(selection, q))
+  }, [onUrlChange, search, selection])
 
   // `rule_id` scrolls its rule into view, as production does: once per id,
-  // after its fold has opened and its row is in the page.
+  // once its row is in the page.
   const listRef = useRef(null)
   const scrolledTo = useRef(null)
   useEffect(() => {
     const id = url.ruleId
     if (!id || scrolledTo.current === id) return
-    if (isFolded(list, id)) {
-      setFoldOpen(true)
-      return
-    }
     const el = listRef.current?.querySelector(`[data-rule-id="${CSS.escape(String(id))}"]`)
     if (!el) return
     scrolledTo.current = id
@@ -139,7 +119,7 @@ export default function RulesTable({
     if (active && active !== document.body) return
     if (el.querySelector(`[data-rule-id="${CSS.escape(last.id)}"]`)) return
     const rows = [...el.querySelectorAll('.rtab-rule [data-row-toggle]')]
-    const target = rows[Math.min(last.index, rows.length - 1)] ?? el.querySelector('.rtab-fold')
+    const target = rows[Math.min(last.index, rows.length - 1)]
     lastRow.current = null
     target?.focus()
   })
@@ -178,21 +158,20 @@ export default function RulesTable({
     if (pinRow.keyboard) pin.closest('.rtab-rule')?.scrollIntoView({ block: 'nearest' })
   }, [pinned, pinRow])
 
-  const anySelection = hasSelection(selection)
+  const anyFilter = hasSelection(selection) || !!search
 
   // Twenty rules draw, then twenty more as the list's end scrolls near
   // (useRevealRows); the rule a link names, and the one whose pin was just
   // pressed, are drawn wherever they sit. Only a new search or facet starts
-  // again at twenty: the fold opened or a rule deleted keeps what is drawn.
+  // again at twenty: a rule deleted keeps what is drawn.
   const indexOf = id => (id == null ? -1 : list.rules.findIndex(v => ruleKey(v.id) === ruleKey(id)))
   const keep = Math.max(url.ruleId ? indexOf(url.ruleId) : -1, indexOf(pinRow?.id))
-  const { rows: drawnRules, sentinel } = useRevealRows(list.rules, keep, JSON.stringify(url.facets ?? {}))
-  const drawnIds = new Set(drawnRules.map(v => v.id))
+  const { rows: drawnRules, sentinel } = useRevealRows(list.rules, keep, `${search}\n${JSON.stringify(url.facets ?? {})}`)
 
   let body
   if (loading) body = <RowsSkeleton />
   else if (rules.length === 0) body = <NoRules suggestions={suggestions} onNewRule={onNewRule} onSuggest={onSuggest} />
-  else if (filtered.length === 0) body = <NoMatches explanation={explainNoMatches(rules, selection)} onClear={clearAll} />
+  else if (filtered.length === 0) body = <NoMatches explanation={explainNoMatches(rules, selection, search)} onClear={clearAll} />
   else {
     body = (
       <div ref={listRef} className="rtab-rules" onFocus={onListFocus}>
@@ -218,15 +197,6 @@ export default function RulesTable({
             </Fragment>
           )
         })}
-        {/* A closed fold waits for the rules above it to be drawn; an open one
-            keeps its button, which was just pressed. */}
-        {list.pausedCount > 0 && !unfoldPaused && (list.foldOpen || list.rules.every(v => drawnIds.has(v.id))) && (
-          <button type="button" className="rtab-fold" aria-expanded={list.foldOpen} onClick={() => setFoldOpen(o => !o)}>
-            <Pause aria-hidden="true" />
-            {list.foldOpen ? `Hide ${foldText(list.pausedCount)}` : foldText(list.pausedCount)}
-            {!list.foldOpen && <ChevronRight aria-hidden="true" />}
-          </button>
-        )}
         {sentinel}
       </div>
     )
@@ -237,11 +207,10 @@ export default function RulesTable({
       <div className="logs-filters" role="region" aria-label="Filters">
         <div className="logs-filters-head">
           <span>Filters</span>
-          {anySelection && <button type="button" className="logs-filters-clear" onClick={clearAll}>Clear all</button>}
+          {anyFilter && <button type="button" className="logs-filters-clear" onClick={clearAll}>Clear all</button>}
         </div>
         <div className="logs-filters-scroll">
           {ALERT_FILTERS.map((f) => {
-            if (f.rail === false) return null
             if (f.control === 'enum') {
               return (
                 <FacetGroup
@@ -281,22 +250,16 @@ export default function RulesTable({
       </div>
 
       <div className="rtab-main">
+        {/* Home's services search, field for field: the shared table search
+            with the rules' fields, its count under it while anything filters. */}
         <div className="rtab-toolbar">
-          <div className="rtab-bar logs-query-bar">
-            <AlertsQueryBuilder
-              chips={chips}
-              setChips={setChips}
-              rows={rules}
-              recents={recents}
-              addRecent={addRecent}
-              onRun={NO_OP}
-              fieldCatalog={ALERT_FIELD_CATALOG}
-              fetchFieldValues={fetchFieldValues}
-            />
-          </div>
-          <div className="rtab-quick">
-            <SearchCount active={anySelection} shown={filtered.length} total={rules.length} noun="rules" />
-          </div>
+          <TableQuerySearch
+            key={searchEpoch}
+            defaultValue={search}
+            fields={RULE_SEARCH_FIELDS}
+            onApply={applySearch}
+            status={<SearchCount active={anyFilter} shown={filtered.length} total={rules.length} noun="rules" />}
+          />
         </div>
         {body}
       </div>

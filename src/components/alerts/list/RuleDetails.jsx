@@ -1,4 +1,5 @@
-import { CalendarClock, FileText, HardDrive, Waypoints } from 'lucide-react'
+import { Fragment } from 'react'
+import { CalendarClock, FileText, HardDrive, Server, Waypoints } from 'lucide-react'
 import { AlertStateChip, SuppressionChip } from '@/components/alerts/shared'
 import Sparkline from '@/components/charts/Sparkline'
 import { ALERT_STATE_LABELS, alertStateKey } from '@/utils/status'
@@ -7,8 +8,10 @@ import { ruleSource, SOURCE_LABELS } from './rulesQuery'
 import { tracesLink, logsLink, hostLink } from './handoffs'
 import {
   integrationIcon, destinationItems, receiversOf, oneOffReceivers, valueTone, tierFor, tierCondition, managedText,
-  instanceLabels, lastEvaluatedText, snoozesOf, seriesTrend,
+  instanceLabels, lastEvaluatedText, snoozesOf, seriesTrend, scopeChips,
 } from './ruleDisplay'
+
+const SCOPE_ICONS = { service: Server, endpoint: Waypoints, host: HardDrive }
 
 /** A contact point's destinations, one chip per channel, address or target. */
 function Destinations({ list }) {
@@ -68,6 +71,23 @@ export default function RuleDetails({ view, panelId, nowSec, seriesFor, handlers
           {SOURCE_LABELS[source] ?? source} · {view.kind === 'anomaly' ? 'Anomaly' : 'Static'}
           {managed && <span className="rtab-d-muted"> · {managed}</span>}
         </dd>
+
+        {/* What it watches, each under its own label: moved here from the row
+            (the user's call, 2 Dec 2026). */}
+        {scopeChips(view).map(c => {
+          const Icon = SCOPE_ICONS[c.key]
+          return (
+            <Fragment key={c.key}>
+              <dt>{c.label}</dt>
+              <dd>
+                <span className="rtab-scope" title={`${c.label}: ${c.value}`}>
+                  <Icon aria-hidden="true" />
+                  {c.value}
+                </span>
+              </dd>
+            </Fragment>
+          )
+        })}
 
         {/* The raw query, as the main platform shows it, under the sentence
             that reads it in words: the sentence for a glance, the query to

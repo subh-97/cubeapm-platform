@@ -18,8 +18,8 @@ const ICONS = {
  * 'history' | 'copyLink' | 'delete'. Deleting asks first: show
  * DeleteRuleDialog on 'delete' rather than removing straight away.
  *
- * `omit` drops items by id — the Rules list pulls Pause/Resume out into a
- * control of its own beside Snooze, so it omits them here.
+ * `omit` drops items by id — the Rules list pulls Edit out into a button of
+ * its own on each row, so it omits it here.
  */
 export default function RuleActionsMenu({ rule, onAction, label = 'Actions', align = 'right', className, omit }) {
   const items = ruleActionItems(rule)

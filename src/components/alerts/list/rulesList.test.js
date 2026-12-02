@@ -12,7 +12,7 @@ import assert from 'node:assert/strict'
 import { resolveWindow } from '@/data/timeWindow'
 import { seededAlerts } from './fixtures.js'
 import {
-  listRules, byUrgency, isPaused, isFolded, asksForPaused, foldText, toggleExpanded, withUrlRule,
+  listRules, byUrgency, isPaused, toggleExpanded, withUrlRule,
   clickTogglesRow, isPlainClick, rowStep, ruleDomId,
 } from './rulesList.js'
 
@@ -56,24 +56,14 @@ test('within a state, the rule furthest past its threshold leads; the name only 
   assert.ok(byUrgency(v(0, 2, 'Alpha'), v(0, 2, 'beta')) < 0, 'a tie falls to the name, case aside')
 })
 
-test('paused rules fold to one line at the list\'s end, unless asked for or opened', () => {
+test('paused rules are listed like the rest, after every other rule; there is no fold', () => {
   const paused = rules.filter(isPaused)
+  assert.ok(paused.length > 0, 'the seed has paused rules to place')
   const list = listRules(rules)
-  assert.equal(list.pausedCount, paused.length)
-  assert.equal(list.foldOpen, false)
-  assert.ok(list.rules.every(r => !isPaused(r)), 'no paused rule has a row')
-  assert.equal(list.rules.length + list.paused.length, rules.length)
-  assert.equal(foldText(list.pausedCount), `${paused.length} paused rules`)
-  assert.equal(foldText(1), '1 paused rule')
-
-  const opened = listRules(rules, { foldOpen: true })
-  assert.equal(opened.foldOpen, true)
-  assert.equal(opened.rules.length, rules.length)
-  assert.ok(opened.rules.slice(-paused.length).every(isPaused), 'opened, they follow every other rule')
-
-  const asked = listRules(rules, { unfoldPaused: true })
-  assert.equal(asked.paused.length, 0)
-  assert.deepEqual(listRules([]), { rules: [], paused: [], pausedCount: 0, pinnedCount: 0, foldOpen: true })
+  assert.equal(list.rules.length, rules.length, 'every rule has a row')
+  assert.ok(list.rules.slice(-paused.length).every(isPaused), 'they follow every other rule')
+  assert.ok(!('paused' in list) && !('foldOpen' in list), 'nothing folded')
+  assert.deepEqual(listRules([]), { rules: [], pinnedCount: 0 })
 })
 
 test('pinned rules lead the list, worst first among themselves, then everything else worst first', () => {
@@ -91,30 +81,16 @@ test('pinned rules lead the list, worst first among themselves, then everything 
   assert.equal(listRules(rules, { pinned: new Set(['no-such-rule']) }).pinnedCount, 0, 'a pin on a deleted rule pins nothing')
 })
 
-test('a pinned paused rule is never folded away; the fold counts only the unpinned ones', () => {
+test('a pinned paused rule leads with the other pins, and is drawn once', () => {
   const paused = rules.filter(isPaused)
   const one = paused[0]
   const list = listRules(rules, { pinned: new Set([String(one.id)]) })
   assert.equal(list.rules[0].id, one.id, 'it leads, paused and all')
-  assert.equal(list.pausedCount, paused.length - 1)
-  assert.ok(!list.paused.some(r => r.id === one.id))
-  assert.ok(!isFolded(list, one.id))
-  const opened = listRules(rules, { pinned: new Set([String(one.id)]), foldOpen: true })
-  assert.equal(opened.rules.filter(r => r.id === one.id).length, 1, 'opening the fold does not draw it twice')
-  const all = listRules(paused, { pinned: new Set(paused.map(r => String(r.id))) })
-  assert.equal(all.pausedCount, 0)
-  assert.equal(all.foldOpen, true, 'every paused rule pinned: nothing to fold')
+  assert.equal(list.rules.filter(r => r.id === one.id).length, 1)
+  assert.equal(list.rules.length, rules.length)
 })
 
-test('a filter for switched-off rules, or a name or query search, unfolds the paused ones', () => {
-  assert.equal(asksForPaused({ enabled: new Set(['off']) }), true)
-  assert.equal(asksForPaused({ alert: new Set(['docs']) }), true)
-  assert.equal(asksForPaused({ query: new Set(['cube']) }), true)
-  assert.equal(asksForPaused({ state: new Set(['firing']) }), false, 'a plain state filter does not')
-  assert.equal(asksForPaused({}), false)
-})
-
-test('more than one row can be open; a link\'s rule_id opens its row and finds it in the fold', () => {
+test('more than one row can be open; a link\'s rule_id opens its row', () => {
   let open = new Set()
   open = toggleExpanded(open, 501)
   open = toggleExpanded(open, 502)
@@ -124,10 +100,6 @@ test('more than one row can be open; a link\'s rule_id opens its row and finds i
   const same = new Set(['427'])
   assert.equal(withUrlRule(same, 427), same, 'already open: the same set, so nothing re-renders')
   assert.equal(withUrlRule(same, null), same)
-
-  assert.equal(isFolded(listRules(rules), '427'), true, 'a paused rule is found inside the fold, by the URL\'s id')
-  assert.equal(isFolded(listRules(rules), '501'), false)
-  assert.equal(isFolded(listRules(rules, { foldOpen: true }), '427'), false)
 })
 
 // A minimal element: what clickTogglesRow reads while walking up from a click.

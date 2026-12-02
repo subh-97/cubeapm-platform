@@ -82,15 +82,16 @@ not re-deriving.
   group): a rule's group is the first tag on its expanded row, and the Group facet narrows to one.
   A pin right after a row's state chip moves that rule to the head of the list, the pins worst
   first among themselves. The pin belongs to the viewer: it is kept in this browser
-  (`utils/alerts/pins.js`), production has none, and a pinned paused rule is never folded.
-  The list folds its other paused rules into one line at its end, and rows expand in place as
+  (`utils/alerts/pins.js`), production has none. Paused rules are listed after every other rule
+  (folded into one line at the list's end until 2026-12-02, the user's call), and rows expand in place as
   production's do (sign-off Q5); the name stays a link. The band's state pills and worst-incident banner were removed on
   2026-10-21, as was the Rules tab's "23 · 12 firing" count: the State facet and the first row
   already said the same.
-- **Snooze, Pause/Resume and an Actions menu per row** replace production's seven icon-only
-  controls (R11). Snooze and Pause are icon-only (2026-11-26), their names in `title`/`aria-label`;
-  Actions keeps its word. Pause/Resume stands beside Snooze rather than inside the menu, so the
-  row's commonest change is one click (an SLO rule has no Pause; it is configured by its SLO, D18).
+- **Snooze, View, Edit and an Actions menu per row** replace production's seven icon-only
+  controls (R11). Snooze and View are icon-only, their names in `title`/`aria-label`; Edit and
+  Actions keep their words. *Revised 2026-12-02 (the user's call):* Pause/Resume, which stood beside
+  Snooze from 2026-11-26, is back in Actions, and Edit left the menu for a button of its own, with
+  View (the rule's page, an eye) beside it (an SLO rule has no Pause or Edit; its SLO configures it, D18).
   An item a rule does not allow stays, disabled, with the reason as its title.
 - **Two ways to make a rule open the tab**, side by side above the timeline: "Create a rule from a
   template" (white; a link to Browse Templates) and "Create a rule from scratch" (the
@@ -98,7 +99,10 @@ not re-deriving.
   New rule button, removed on review (2026-10-23): the toolbar is the filter bar. *Revised
   2026-11-26:* the search bar is the shared `QueryBuilder` (`AlertsQueryBuilder`, reused as Errors
   does), and the rail and the bar are one selection (15 filters + four quick chips,
-  `alertFilters.js`); facets and search unified. *Revised 2026-12-02:* Alert name left the rail
+  `alertFilters.js`); facets and search unified. *Revised again 2026-12-02 (the user's call):* the
+  bar is the shared `TableQuerySearch`, the same field as Home's services search, with `name:`,
+  `group:`, `service:` and `label:` in `?q=`; the list is what the rail keeps that the search also
+  matches (DESIGN.md D3). *Revised 2026-12-02:* Alert name left the rail
   (the user's call): the bar's typed words and `alert:` already searched names; old links still filter (keys folded, `svc`/
   `severity` read past). With no rules at all, the empty state still offers New rule, and `n` still
   starts one.

@@ -1,24 +1,23 @@
-// What the Rules tab is filtered to: the one selection the chip bar and the
-// rail controls share (docs/alerts/DESIGN.md D3, as revised 2026-11-26). The
-// vocabulary is the filter catalog (alertFilters.js); this file turns the URL
-// into a selection (`{ key: Set }`) and back, filters the rules through it, and
+// What the Rules tab is filtered to (docs/alerts/DESIGN.md D3): the rail's
+// selection and the search bar's text. The rail's vocabulary is the filter
+// catalog (alertFilters.js); this file turns the URL into a selection
+// (`{ key: Set }`) and a search, and back, filters the rules through both, and
 // keeps old links working.
 //
-// Counts are over every rule, never narrowed by the other filters or the chips
-// — the reading Logs, Traces and Errors already teach.
+// Counts are over every rule, never narrowed by the other filters or the
+// search — the reading Logs, Traces and Errors already teach.
 
 import { THRESHOLDS } from '@/utils/status'
-import { parsePodQuery } from '@/utils/tableQuery'
 import { ruleFacets, conditionText } from './adapters'
 import {
   ALERT_FILTERS, FILTER_BY_KEY, TEXT_KEYS, SOURCE_LABELS, QUICK_CHIPS,
   filterLabel, keyLabel, tagKeysOf, matchSelection, buildFilterValues,
-  selectionToChips, chipsToSelection,
+  RULE_SEARCH_FIELDS, searchRow, parseRuleSearch, matchesRuleSearch,
 } from './alertFilters'
 
 export {
   ALERT_FILTERS, QUICK_CHIPS, SOURCE_LABELS, filterLabel, keyLabel, tagKeysOf, buildFilterValues,
-  selectionToChips, chipsToSelection,
+  RULE_SEARCH_FIELDS, searchRow, parseRuleSearch, matchesRuleSearch,
 }
 
 // The model builds a fresh object per call; a rule's source chip is read often.
@@ -38,40 +37,29 @@ export const ruleSource = view => facetsOf(view).source[0]
 // ---------- selection ↔ URL ----------
 
 // Old facet keys the new catalog folds elsewhere, mapped on read so a link from
-// before 2026-11-26 still filters. `svc` (service) and `severity` have no new
-// home (State covers severity) and are read past.
+// before 2026-11-26 still filters. `severity` has no new home (State covers
+// it) and is read past; `svc` (the service page's link) and `alert` (the chip
+// bar's name filter) become the search's words (`searchFromUrl`).
 const STATE_MIGRATE = { critical: 'firing', warning: 'firing', firing: 'firing', pending: 'pending', ok: 'normal', normal: 'normal' }
-const MIGRATED_KEYS = new Set(['state', 'status', 'suppressed', 'notifies', 'svc', 'severity'])
+const MIGRATED_KEYS = new Set(['state', 'status', 'suppressed', 'notifies', 'svc', 'severity', 'alert'])
 
-// Old `q` search (name:/group:/service:/label: + free text) as the fields it
-// used, so its name and label terms land on the new Alert name and tag filters.
-const OLD_SEARCH_FIELDS = [
-  { name: 'name', key: 'name' },
-  { name: 'group', key: 'group' },
-  { name: 'service', key: 'service' },
-  { name: 'label', key: 'labelText', tags: 'labels' },
-]
-
-function migrateOldQuery(q, add) {
-  const parsed = parsePodQuery(q ?? '', OLD_SEARCH_FIELDS)
-  if (!parsed.ok || !parsed.node) return
-  const words = []
-  const walk = (n) => {
-    if (!n) return
-    if (n.kind === 'and' || n.kind === 'or') { n.parts.forEach(walk); return }
-    if (n.kind === 'free') { words.push(n.value); return }
-    if (n.kind === 'field' || n.kind === 'union') {
-      const vals = n.values ?? [n.value]
-      if (n.field === 'name') words.push(...vals)
-      else if (n.field === 'label' && n.tag) for (const v of vals) add(`tag.${n.tag}`, v)
-      // group:/service: were substring; they have no clean new home and are read past.
-    }
-  }
-  walk(parsed.node)
-  if (words.length) add('alert', words.join(' '))
+/**
+ * The search bar's text: the URL's `q`, or — for a link written before the bar
+ * held it — what `alert=` (the chip bar's name filter) and `svc=` (the service
+ * page's "all alerts") asked for, in the bar's own words.
+ */
+export function searchFromUrl(url) {
+  const q = String(url?.q ?? '').trim()
+  if (q) return q
+  const facets = url?.facets ?? {}
+  const words = (facets.alert ?? []).map(String).filter(Boolean)
+  const services = (facets.svc ?? []).map(String).filter(Boolean)
+  if (services.length === 1) words.push(`service:${services[0]}`)
+  else if (services.length > 1) words.push(`service:(${services.join(' OR ')})`)
+  return words.join(' ')
 }
 
-/** The URL (`{ facets, q }`) as the live selection, `{ key: Set }`, old links included. */
+/** The URL's facets as the live selection, `{ key: Set }`, old links included. */
 export function selectionFromUrl(url) {
   const facets = url?.facets ?? {}
   const sel = {}
@@ -91,15 +79,17 @@ export function selectionFromUrl(url) {
   for (const v of facets.status ?? []) add('enabled', v === 'paused' ? 'off' : 'on')
   for (const v of facets.suppressed ?? []) if (v === 'muted') add('muted', 'yes')
   for (const v of facets.notifies ?? []) add('receiver_group', v)
-  migrateOldQuery(url?.q, add)
   return sel
 }
 
-/** A selection as an `onUrlChange` patch: every key to `facets`, and the old `q` dropped. */
-export function selectionToPatch(selection) {
+/**
+ * The selection and the search as an `onUrlChange` patch: every key to
+ * `facets` (so an old `alert=` or `svc=` drops out) and the search to `q`.
+ */
+export function selectionToPatch(selection, search = '') {
   const facets = {}
   for (const [key, set] of Object.entries(selection ?? {})) if (set?.size) facets[key] = [...set]
-  return { facets, q: '' }
+  return { facets, q: String(search ?? '').trim() }
 }
 
 export function hasSelection(selection) {
@@ -153,18 +143,21 @@ export function toggleQuickChip(selection, chip) {
 
 // ---------- filtering ----------
 
-/** Rules the selection keeps, in their original order (so the severity sort survives). */
-export function filterRules(rules, selection) {
-  if (!hasSelection(selection)) return rules ?? []
-  return (rules ?? []).filter(r => matchSelection(r, selection))
+/**
+ * Rules the selection keeps that the search (a parsed node, or null) also
+ * matches, in their original order (so the severity sort survives).
+ */
+export function filterRules(rules, selection, searchNode = null) {
+  if (!hasSelection(selection) && !searchNode) return rules ?? []
+  return (rules ?? []).filter(r => matchSelection(r, selection) && matchesRuleSearch(searchNode, r))
 }
 
 /**
  * What emptied the list, for the empty state: every selected value with how
  * many rules carry it (a seeded value at 0 is the usual culprit), text filters
- * included.
+ * included, then the search's text.
  */
-export function explainNoMatches(rules, selection) {
+export function explainNoMatches(rules, selection, search = '') {
   const values = buildFilterValues(rules, selection, tagKeysOf(rules))
   const filters = []
   for (const [key, set] of Object.entries(selection ?? {})) {
@@ -175,6 +168,8 @@ export function explainNoMatches(rules, selection) {
       filters.push({ key, title, value: v, label: isText ? v : filterLabel(key, v), count })
     }
   }
+  const q = String(search ?? '').trim()
+  if (q) filters.push({ key: 'q', title: 'Search', value: q, label: q, count: null })
   return { filters }
 }
 
