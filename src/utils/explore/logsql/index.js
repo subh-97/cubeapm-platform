@@ -9,4 +9,4 @@ export {
   LOGSQL_PIPE_NAMES, LOGSQL_STATS_FUNC_NAMES, LOGSQL_FILTER_FUNC_NAMES, LOGSQL_MATH_FUNC_NAMES,
 } from './lexer.js'
 export { parseLogsql, LogsqlError, printName, DEFAULT_FIELD } from './parser.js'
-export { evaluateStatsRange, evaluateStatsInstant } from './evaluate.js'
+export { evaluateStatsRange, evaluateStatsInstant, filterRows } from './evaluate.js'

@@ -38,6 +38,7 @@ const VIEW_PATHS = {
   infra: '/infrastructure',
   alerts: '/alerts',
   alertTemplates: '/alerts/templates',
+  dashboards: '/dashboards',
 }
 const VIEW_FOR_PATH = new Map(Object.entries(VIEW_PATHS).map(([view, path]) => [path, view]))
 
@@ -92,6 +93,16 @@ export function parseRoute(pathname, search = '') {
     const second = segmentAfter(pathname, `/alerts/${pathname.slice('/alerts/'.length).split('/')[0]}/`)
     return second === 'edit' ? { view: 'alertEditor', ruleId: first } : { view: 'alertRule', ruleId: first }
   }
+  // Production's Dashboards paths (docs/decisions/dashboards.md): /dashboards/:id
+  // is a dashboard, /dashboards/new and /dashboards/:id/edit the builder. The
+  // builder's own query string (?panel=…) is the page's.
+  if (pathname.startsWith('/dashboards/')) {
+    const first = segmentAfter(pathname, '/dashboards/')
+    if (!first) return { view: 'dashboards' }
+    if (first === 'new') return { view: 'dashboardEditor', dashboardId: null }
+    const second = segmentAfter(pathname, `/dashboards/${pathname.slice('/dashboards/'.length).split('/')[0]}/`)
+    return second === 'edit' ? { view: 'dashboardEditor', dashboardId: first } : { view: 'dashboard', dashboardId: first }
+  }
   if (pathname.startsWith('/service/')) {
     const id = segmentAfter(pathname, '/service/')
     const tab = new URLSearchParams(search).get('tab')
@@ -120,12 +131,20 @@ export const alertRuleUrl = ruleId => `/alerts/${encodeURIComponent(ruleId)}`
 /** The rule editor: a rule's, or a new one's. */
 export const alertEditorUrl = ruleId => (ruleId == null || ruleId === '' ? '/alerts/new' : `${alertRuleUrl(ruleId)}/edit`)
 
+/** A dashboard, as production spells it. */
+export const dashboardUrl = id => `/dashboards/${encodeURIComponent(id)}`
+export const dashboardEditUrl = id => `${dashboardUrl(id)}/edit`
+export const DASHBOARD_NEW_URL = '/dashboards/new'
+export const DASHBOARDS_URL = '/dashboards'
+
 // The one URL a route is spelled as.
 export function routeUrl(route) {
   if (route.view === 'service') return serviceUrl(route.serviceId, route.serviceSubTab)
   if (route.view === 'trace') return traceUrl(route.traceId, route.datasource)
   if (route.view === 'alertRule') return alertRuleUrl(route.ruleId)
   if (route.view === 'alertEditor') return alertEditorUrl(route.ruleId)
+  if (route.view === 'dashboard') return dashboardUrl(route.dashboardId)
+  if (route.view === 'dashboardEditor') return route.dashboardId == null ? DASHBOARD_NEW_URL : dashboardEditUrl(route.dashboardId)
   return VIEW_PATHS[route.view] ?? VIEW_PATHS.home
 }
 

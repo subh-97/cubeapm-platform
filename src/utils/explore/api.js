@@ -15,7 +15,7 @@
 
 import { parsePromql, evaluateRange, evaluateInstant, PromqlError } from '@/utils/explore/promql'
 import * as metricsStore from '@/data/explore/metricsStore'
-import { parseLogsql, evaluateStatsRange, evaluateStatsInstant, LogsqlError } from '@/utils/explore/logsql'
+import { parseLogsql, evaluateStatsRange, evaluateStatsInstant, filterRows, LogsqlError } from '@/utils/explore/logsql'
 import {
   eventsFor, getField, LOG_FIELDS, TRACE_FIELDS, LOG_STREAM_FIELDS, TRACE_STREAM_FIELDS,
 } from '@/data/explore/eventsStore'
@@ -349,6 +349,31 @@ export async function queryReduced({ datasource, query, start, end, step, formul
   if (formula !== 'avg' && formula !== 'sum') throw new ExploreQueryError('Unsupported formula', { status: 400 })
   const { series } = await queryRange({ datasource, query, start, end, step, signal })
   return { series: series.map(s => ({ ...s, value: reduceValues(s.values, formula) })).sort(byValueDesc) }
+}
+
+/**
+ * The records a Logs or Traces query matches over [start, end], newest first,
+ * at most `limit` — a list rather than a chart (the Dashboards Logs Table).
+ * Only the query's filter applies; a pipe in it is ignored rather than
+ * refused, since a list has nothing to reduce.
+ *
+ * @returns {Promise<{ rows: Array<object>, total: number }>}  `total` counts
+ *   every match before the limit, by weight (each sampled row stands for
+ *   `_weight` real records)
+ */
+export async function queryRecords({ datasource, query, start, end, step, limit = 200, signal }) {
+  const key = `records|${datasource}|${query}|${start}|${end}|${step}|${limit}`
+  return respond(key, QUERY_LATENCY, signal, () => {
+    try {
+      const parsed = parseLogsql(String(query ?? '').trim() || '*')
+      const rows = filterRows(parsed, eventsFor(datasource, { start, end, step }))
+        .filter(r => r._time >= start * 1000 && r._time < end * 1000)
+      const total = rows.reduce((a, r) => a + (Number.isFinite(r._weight) ? r._weight : 1), 0)
+      return { rows: rows.slice(-limit).reverse(), total: Math.round(total) }
+    } catch (err) {
+      throw logsError(err)
+    }
+  })
 }
 
 // ---------- Metrics metadata ----------

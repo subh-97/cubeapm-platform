@@ -440,6 +440,16 @@ function runPipes(rows, pipes, spanSec) {
 
 // ---------- entry points ----------
 
+/**
+ * The rows a query's FILTER keeps, in the order given — what a logs list
+ * shows (the Dashboards Logs Table). Pipes are ignored: a list reads records,
+ * not stats, so a query without `| stats` is the normal case here.
+ */
+export function filterRows(parsed, rows) {
+  const filter = parsed?.filter
+  return (rows || []).filter(row => matchFilter(filter, row))
+}
+
 function planFor(parsed) {
   const pipes = parsed?.pipes || []
   // api.js refuses this first, with the server's full wording; this is the
