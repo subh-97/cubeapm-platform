@@ -10,6 +10,7 @@ import { seededAlerts } from './fixtures.js'
 import {
   ALERT_FILTERS, FILTER_BY_KEY, matchSelection, buildFilterValues, tagKeysOf,
   QUICK_CHIPS, filterLabel, keyLabel, ruleNameText, RULE_SEARCH_FIELDS, parseRuleSearch, matchesRuleSearch,
+  RULE_STATE_WORDS, ruleStateWord,
 } from './alertFilters.js'
 
 const win = resolveWindow({ kind: 'preset', value: '1h' })
@@ -60,8 +61,8 @@ test('the rail\'s text filter is a case-insensitive substring of the query', () 
   assert.ok(matching(sel({ query: ['no-such-metric-xyz'] })).length === 0)
 })
 
-test('the search reads Home\'s language over name, group, service and label', () => {
-  assert.deepEqual(RULE_SEARCH_FIELDS.map(f => f.name), ['name', 'group', 'service', 'label'])
+test('the search reads Home\'s language over name, group, service, label and state', () => {
+  assert.deepEqual(RULE_SEARCH_FIELDS.map(f => f.name), ['name', 'group', 'service', 'label', 'state'])
   const search = q => rules.filter(r => matchesRuleSearch(parseRuleSearch(q), r))
   const pay = search('PAYMENT')
   assert.ok(pay.length > 0 && pay.length < rules.length, 'a word narrows the list')
@@ -104,4 +105,16 @@ test('labels: a value reads for people, a key by its spec name', () => {
   assert.equal(filterLabel('source', 'metrics'), 'Metrics')
   assert.equal(keyLabel('query'), 'Query contains')
   assert.equal(keyLabel('receiver_group'), 'Receiver group')
+})
+
+test('every rule has one state word, and state: keeps exactly the rules with it', () => {
+  const search = q => rules.filter(r => matchesRuleSearch(parseRuleSearch(q), r))
+  assert.ok(rules.every(r => RULE_STATE_WORDS.includes(ruleStateWord(r))), 'no rule left out of the counts')
+  for (const word of RULE_STATE_WORDS) {
+    assert.deepEqual(search(`state:${word}`).map(r => r.id), rules.filter(r => ruleStateWord(r) === word).map(r => r.id), word)
+  }
+  assert.ok(search('state:off').length > 0 && search('state:off').every(r => r.status === 'PAUSED'))
+  // Only when named: a plain word is not read against the state.
+  const errorWord = search('error')
+  assert.ok(errorWord.every(r => /error/i.test(ruleNameText(r)) || /error/i.test(r.group ?? '') || /error/i.test(r.scope?.service ?? '') || Object.values(r.tags ?? {}).some(v => /error/i.test(String(v))) || (r.instances ?? []).some(i => Object.values(i.labels ?? {}).some(v => /error/i.test(String(v))))), 'plain "error" reads names and labels, not the state')
 })

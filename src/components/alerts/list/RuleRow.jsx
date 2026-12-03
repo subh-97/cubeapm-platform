@@ -1,9 +1,9 @@
-import { ChevronRight, Eye, Pencil, Pin } from 'lucide-react'
+import { ChevronRight, EllipsisVertical, Eye, History, Pencil, Pin } from 'lucide-react'
 import { AlertStateChip, SuppressionChip, SnoozeMenu, RuleActionsMenu, snoozeBlockedReason, ruleActionItems } from '@/components/alerts/shared'
 import { rulePath, ruleEditPath, sinceText, displayName } from './adapters'
 import { ruleSource, SOURCE_LABELS } from './rulesQuery'
 import { clickTogglesRow, isPlainClick } from './rulesList'
-import { managedText } from './ruleDisplay'
+import { managedText, historyHref } from './ruleDisplay'
 
 /**
  * One rule, as D3's row anatomy lays it out: its state (and any snooze or mute
@@ -23,16 +23,18 @@ import { managedText } from './ruleDisplay'
  * keyboard the row's toggle is a real button with `aria-expanded`, so Enter
  * and Space toggle it natively, and ↑ / ↓ move between rows.
  *
- * The controls, in the user's order (2 Dec 2026): View (the rule's page, an
- * eye), Edit (a pencil), Snooze, then Actions — which holds Pause or Resume
- * again, and no longer Edit. View, Edit and Snooze are icons alone, their
- * names in title and `aria-label` (rule 4); Actions keeps its word. Snooze is
+ * The controls, in the user's order (2 Dec 2026, and 3 Dec for history):
+ * View (the rule's page, an eye), Edit (a pencil), Notification history (a
+ * clock), Snooze, then Actions — a vertical ⋮ (3 Dec), which holds Pause or
+ * Resume again, and no longer Edit or history. Every control is an icon alone,
+ * its name in title and `aria-label` (rule 4). Snooze is
  * on every rule (it was on firing and pending ones only until then): a quiet
  * rule can be snoozed ahead of trouble, and a paused or read-only one shows it
  * disabled, saying why. Pause sat beside Snooze as its own button from
  * 2026-11-26 until then.
  */
-const EDIT_IDS = ['edit']
+// Out of the Actions menu, each a button of its own on the row.
+const OWN_BUTTON_IDS = ['edit', 'history']
 
 export default function RuleRow({
   view, domId, panelId, open, pinned = false, onToggle, onRowKey, nowSec, handlers,
@@ -59,6 +61,11 @@ export default function RuleRow({
     if (!isPlainClick(e)) return
     e.preventDefault()
     handlers.onAction(view, 'edit')
+  }
+  const openHistory = (e) => {
+    if (!isPlainClick(e)) return
+    e.preventDefault()
+    handlers.onAction(view, 'history')
   }
 
   return (
@@ -129,6 +136,9 @@ export default function RuleRow({
             <Pencil aria-hidden="true" />
           </a>
         ))}
+        <a className="hbtn small icon-only" href={historyHref(view.id)} onClick={openHistory} aria-label={`Notification history for ${name}`} title="Notification history">
+          <History aria-hidden="true" />
+        </a>
         <SnoozeMenu
           onSnooze={spec => handlers.onSnooze(view, spec)}
           disabled={!!blocked}
@@ -138,7 +148,7 @@ export default function RuleRow({
           hideLabel
           className="icon-only"
         />
-        <RuleActionsMenu rule={view} onAction={id => handlers.onAction(view, id)} omit={EDIT_IDS} />
+        <RuleActionsMenu rule={view} onAction={id => handlers.onAction(view, id)} omit={OWN_BUTTON_IDS} icon={EllipsisVertical} hideLabel chevron={false} className="icon-only" />
       </div>
     </div>
   )

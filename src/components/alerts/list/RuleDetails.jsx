@@ -1,5 +1,5 @@
-import { Fragment } from 'react'
-import { CalendarClock, FileText, HardDrive, Server, Waypoints } from 'lucide-react'
+import { Fragment, useLayoutEffect, useRef, useState } from 'react'
+import { CalendarClock, ChevronDown, ChevronUp, FileText, HardDrive, Server, Waypoints } from 'lucide-react'
 import { AlertStateChip, SuppressionChip } from '@/components/alerts/shared'
 import Sparkline from '@/components/charts/Sparkline'
 import { ALERT_STATE_LABELS, alertStateKey } from '@/utils/status'
@@ -8,7 +8,7 @@ import { ruleSource, SOURCE_LABELS } from './rulesQuery'
 import { tracesLink, logsLink, hostLink } from './handoffs'
 import {
   integrationIcon, destinationItems, receiversOf, oneOffReceivers, valueTone, tierFor, tierCondition, managedText,
-  instanceLabels, lastEvaluatedText, snoozesOf, seriesTrend, scopeChips,
+  instanceLabels, lastEvaluatedText, snoozesOf, seriesTrend, scopeChips, cappedHeight,
 } from './ruleDisplay'
 
 const SCOPE_ICONS = { service: Server, endpoint: Waypoints, host: HardDrive }
@@ -30,6 +30,53 @@ function Destinations({ list }) {
         )
       })}
     </ul>
+  )
+}
+
+// More alerts than this fold to the first ones behind Show all (the user's
+// call, 2026-12-03); opened, the list shows five rows (cappedHeight) and
+// scrolls the rest.
+const FOLDED = 2
+
+/**
+ * A rule's alerts: every one when there are two or fewer; past that the
+ * first two, with Show all ⌄ at the head's right to open the rest and Show
+ * less ⌃ to fold them again. Opened past five, the list stops at the fifth
+ * row and scrolls.
+ */
+function AlertList({ view, instances, listId, nowSec, seriesFor, onOpenLink }) {
+  const [all, setAll] = useState(false)
+  const [maxHeight, setMaxHeight] = useState(null)
+  const listRef = useRef(null)
+  const foldable = instances.length > FOLDED
+  const shown = foldable && !all ? instances.slice(0, FOLDED) : instances
+  useLayoutEffect(() => {
+    setMaxHeight(all ? cappedHeight(listRef.current?.children) : null)
+  }, [all, instances.length])
+  return (
+    <div className="rtab-inst">
+      <div className="rtab-inst-top">
+        <h4 className="rtab-inst-head">{instances.length === 1 ? '1 alert' : `${instances.length} alerts`}</h4>
+        {foldable && (
+          <button type="button" className="rtab-inst-toggle" aria-expanded={all} aria-controls={listId} onClick={() => setAll(a => !a)}>
+            {all ? 'Show less' : 'Show all'}
+            {all ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+          </button>
+        )}
+      </div>
+      <div id={listId} ref={listRef} className={`rtab-inst-list${maxHeight ? ' is-capped' : ''}`} style={maxHeight ? { maxHeight } : undefined}>
+        {shown.map(inst => (
+          <InstanceRow
+            key={inst.id ?? inst.key}
+            view={view}
+            instance={inst}
+            points={seriesTrend(view, seriesFor, inst.labels).points}
+            nowSec={nowSec}
+            onOpenLink={onOpenLink}
+          />
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -176,19 +223,7 @@ export default function RuleDetails({ view, panelId, nowSec, seriesFor, handlers
       )}
 
       {instances.length > 0 && (
-        <div className="rtab-inst">
-          <h4 className="rtab-inst-head">{instances.length === 1 ? '1 alert' : `${instances.length} alerts`}</h4>
-          {instances.map(inst => (
-            <InstanceRow
-              key={inst.id ?? inst.key}
-              view={view}
-              instance={inst}
-              points={seriesTrend(view, seriesFor, inst.labels).points}
-              nowSec={nowSec}
-              onOpenLink={handlers.onOpenLink}
-            />
-          ))}
-        </div>
+        <AlertList view={view} instances={instances} listId={`${panelId}-alerts`} nowSec={nowSec} seriesFor={seriesFor} onOpenLink={handlers.onOpenLink} />
       )}
     </div>
   )

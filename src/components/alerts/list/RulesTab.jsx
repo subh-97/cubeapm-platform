@@ -8,13 +8,14 @@ import { MIN_FOCUS_MS } from '@/components/charts/useTimeFocus'
 import { usePinnedRules } from '@/hooks/usePinnedRules'
 import { pinStore } from '@/utils/alerts/pins'
 import { rulePath, ruleEditPath, NEW_RULE_PATH, TEMPLATES_PATH, displayName } from './adapters'
-import { suggestedRules } from './rulesQuery'
+import { suggestedRules, searchFromUrl } from './rulesQuery'
 import { toggleExpanded, withUrlRule, ruleKey, isPaused } from './rulesList'
 import { historyHref } from './ruleDisplay'
 import { changeRule } from './ruleActions'
 import FiringNow from './FiringNow'
 import CreateRuleBanners from './CreateRuleBanners'
 import RulesTable from './RulesTable'
+import StateCounts from './StateCounts'
 import { BandSkeleton } from './ListStates'
 import './alerts-list.css'
 
@@ -207,6 +208,9 @@ export default function RulesTab({
           stale={stale ?? alerts?.stale ?? null}
           onRetry={onRetry ?? alerts?.refresh}
         />
+      )}
+      {!loading && rules.length > 0 && (
+        <StateCounts rules={rules} search={searchFromUrl({ facets: page.facets ?? {}, q: page.q ?? '' })} onSearch={q => onUrlChange?.({ q })} />
       )}
       <RulesTable
         rules={rules}

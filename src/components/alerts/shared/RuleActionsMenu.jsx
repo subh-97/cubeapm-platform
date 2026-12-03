@@ -18,10 +18,12 @@ const ICONS = {
  * 'history' | 'copyLink' | 'delete'. Deleting asks first: show
  * DeleteRuleDialog on 'delete' rather than removing straight away.
  *
- * `omit` drops items by id — the Rules list pulls Edit out into a button of
- * its own on each row, so it omits it here.
+ * `omit` drops items by id — the Rules list pulls Edit and Notification
+ * history out into buttons of their own on each row, so it omits them here.
+ * There it is a vertical ⋮ alone (`icon`, `hideLabel`, no `chevron`), its
+ * word kept for a screen reader and the title.
  */
-export default function RuleActionsMenu({ rule, onAction, label = 'Actions', align = 'right', className, omit }) {
+export default function RuleActionsMenu({ rule, onAction, label = 'Actions', align = 'right', className, omit, icon = MoreHorizontal, hideLabel = false, chevron = true }) {
   const items = ruleActionItems(rule)
     .filter(item => item.sep || !omit?.includes(item.id))
     .map(item => {
@@ -33,7 +35,9 @@ export default function RuleActionsMenu({ rule, onAction, label = 'Actions', ali
   return (
     <MenuButton
       label={label}
-      icon={MoreHorizontal}
+      icon={icon}
+      hideLabel={hideLabel}
+      chevron={chevron}
       items={items}
       onSelect={onAction}
       title={name ? `Actions for ${name}` : 'Actions'}

@@ -16,6 +16,7 @@
 
 import { RECEIVER_TYPES, DEFAULT_GROUP } from '@/utils/alerts/catalog'
 import { parsePodQuery, matchesPod } from '@/utils/tableQuery'
+import { alertStateKey } from '@/utils/status'
 import { displayName } from './adapters'
 
 export const SOURCE_LABELS = {
@@ -76,7 +77,7 @@ export const ALERT_FILTERS = [
   // rules") — the user's call, 2 Dec 2026.
   { key: 'enabled', label: 'Enabled', control: 'toggle', order: ['on', 'off'], valueLabel: mapLabel({ on: 'On', off: 'Paused' }), valuesOf: v => [v.status === 'PAUSED' ? 'off' : 'on'] },
   // Below State and Enabled, not first (the user's call, 2 Dec 2026).
-  { key: 'group', label: 'Group', control: 'enum', valuesOf: v => [v.group || DEFAULT_GROUP] },
+  { key: 'group', label: 'Group (Tags)', control: 'enum', valuesOf: v => [v.group || DEFAULT_GROUP] },
   { key: 'health', label: 'Health', control: 'enum', order: ['ok', 'error'], valueLabel: mapLabel({ ok: 'OK', error: 'Error' }), valuesOf: v => [v.health === 'error' ? 'error' : 'ok'] },
   { key: 'source', label: 'Source', control: 'enum', order: Object.keys(SOURCE_LABELS), valueLabel: mapLabel(SOURCE_LABELS), valuesOf: v => [sourceOf(v)] },
   { key: 'tag', label: 'Tags', control: 'tag' },
@@ -201,16 +202,32 @@ export const QUICK_CHIPS = [
 // typed, its text in the URL's `q`.
 
 /**
+ * A rule's state in one word, as the state counts above the list and the
+ * search's `state:` both read it, so a count is always what its filter keeps:
+ * critical or warning (firing at that severity), pending, error (it can't
+ * evaluate), nodata, normal, or off (paused).
+ */
+export const RULE_STATE_WORDS = ['critical', 'warning', 'pending', 'error', 'nodata', 'normal', 'off']
+export function ruleStateWord(view) {
+  if (view?.status === 'PAUSED' || view?.state === 'paused') return 'off'
+  const key = alertStateKey(view?.state, view?.severity)
+  return key === 'ok' ? 'normal' : key ?? null
+}
+
+/**
  * `name:`, `group:`, `service:` and `label:`, plus free text: the fields the
  * Rules search had before the chip bar, so old `?q=` links read as they did.
  * One label is `label.team:alpha`, any label `label:alpha`; free text reads
- * names, groups, services and label values alike.
+ * names, groups, services and label values alike. `state:` (2026-12-03) is
+ * what the state counts set — one of RULE_STATE_WORDS — and only when named:
+ * a plain "error" still searches names, not rules that can't evaluate.
  */
 export const RULE_SEARCH_FIELDS = [
   { name: 'name', key: 'name' },
   { name: 'group', key: 'group' },
   { name: 'service', key: 'service' },
   { name: 'label', key: 'labelText', tags: 'labels' },
+  { name: 'state', key: 'state', free: false },
 ]
 
 /** A rule as the search reads it. Its alerts' rendered names are searched with its own. */
@@ -220,6 +237,7 @@ export function searchRow(view) {
     name: ruleNameText(view),
     group: view?.group || DEFAULT_GROUP,
     service: view?.scope?.service ?? '',
+    state: ruleStateWord(view) ?? '',
     labelText: Object.entries(labels).flatMap(([k, v]) => v.split(' ').map(one => `${k}=${one}`)).join(' '),
     labels,
   }
