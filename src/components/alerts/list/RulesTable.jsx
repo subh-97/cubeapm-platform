@@ -62,17 +62,24 @@ export default function RulesTable({
     patch(next)
   }, [patch, selection])
   const setText = useCallback((key, value) => patch(setTextFilter(selection, key, value)), [patch, selection])
-  // The search field keeps its own text as it is typed; clearing it from
-  // outside (Clear all, the empty state) remounts it on an empty default.
+  // The search field keeps its own text as it is typed. When the search
+  // changes from outside it — Clear all, the empty state, a state count above
+  // the list — it remounts on the new text (`fieldText` is what it last said).
   const [searchEpoch, setSearchEpoch] = useState(0)
+  const fieldText = useRef(search)
+  useEffect(() => {
+    if (search === fieldText.current) return
+    fieldText.current = search
+    setSearchEpoch(n => n + 1)
+  }, [search])
   const clearAll = useCallback(() => {
     onUrlChange(selectionToPatch(clearSelection(), ''))
-    setSearchEpoch(n => n + 1)
   }, [onUrlChange])
   // The field applies its text as it is typed (and once on mount, with the
   // link's text): only a real change is written.
   const applySearch = useCallback(text => {
     const q = String(text ?? '').trim()
+    fieldText.current = q
     if (q !== search) onUrlChange(selectionToPatch(selection, q))
   }, [onUrlChange, search, selection])
 

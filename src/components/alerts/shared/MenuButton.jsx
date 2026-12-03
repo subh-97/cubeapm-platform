@@ -28,9 +28,11 @@ import './alerts-shared.css'
  * `hideLabel` keeps the word off the trigger (icon and chevron only) but still
  * in the DOM for a screen reader, for a row too tight for every control to
  * carry its text; the trigger then needs `ariaLabel` to name which rule it is.
+ * `chevron={false}` drops the chevron too, for a trigger that is its icon
+ * alone (the Rules list's vertical ⋮).
  */
 export default function MenuButton({
-  label, icon: Icon, items, onSelect, disabled = false, title, ariaLabel, align = 'right', className = '', hideLabel = false,
+  label, icon: Icon, items, onSelect, disabled = false, title, ariaLabel, align = 'right', className = '', hideLabel = false, chevron = true,
 }) {
   const [open, setOpen] = useState(false)
   const [hl, setHl] = useState(-1)
@@ -118,7 +120,7 @@ export default function MenuButton({
       >
         {Icon && <Icon aria-hidden="true" />}
         {hideLabel ? <span className="sr-only">{label}</span> : label}
-        <ChevronDown className="chev" aria-hidden="true" />
+        {chevron && <ChevronDown className="chev" aria-hidden="true" />}
       </button>
       {open && portal(
         <div

@@ -202,3 +202,15 @@ export function snoozesOf(view) {
   if (Array.isArray(view?.snoozes)) return view.snoozes.map(s => ({ kind: 'snooze', ...s }))
   return view?.suppression?.kind === 'snooze' ? [view.suppression] : []
 }
+
+/**
+ * The height that shows a list's first `visible` rows exactly — the bottom of
+ * the last of them — or null when every row fits: a rule's alerts, opened,
+ * show five and scroll the rest (the user's call, 2026-12-03). `rows` are the
+ * list's children, measured from the list (which is positioned).
+ */
+export function cappedHeight(rows, visible = 5) {
+  if (!rows || rows.length <= visible) return null
+  const last = rows[visible - 1]
+  return last.offsetTop + last.offsetHeight
+}

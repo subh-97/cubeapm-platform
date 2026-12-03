@@ -246,6 +246,13 @@ the fields above — `name:`, `group:`, `service:`, `label:` / `label.<key>:` an
 URL's `q`; the count ("4 of 21 rules") sits under it while anything filters, as on Home. The chip
 bar's pieces went with it (`AlertsQueryBuilder`, `useRecentSearches`, the chip ↔ selection bridge, the
 bar's field catalog and examples).
+**State counts** (2026-12-03, the user's call) sit between the timeline and the list: a tile per state, edge to edge in
+one container, each a dot, a name and its count at the right (a share-of-rules bar above them went the same day) — Critical firing, Warning firing, Pending, Rule
+error, No data, Normal, Off — with its dot (status.js) and its count (black). A tile is a search:
+pressing it puts `state:<word>` in the bar (critical, warning, pending, error, nodata, normal, off),
+pressing it again clears it, and the pressed tile wears the brand. `state:` is a search field read
+only when named, so a plain "error" still searches names; `ruleStateWord` gives both the count and
+the search their word, so a count is what its search keeps. Counts are over every rule.
 The bar and the rail are **two filters, applied together**: the list is the rules the rail's
 selection keeps that the search also matches. A rail tick writes the search back unchanged, so it
 never clears the bar; Clear all (and the empty state's Clear filters) clears both. The empty state
@@ -318,7 +325,8 @@ incident still leads everything unpinned.
 | Snooze | A menu: 5m / 15m / 30m / 1h / Custom…, on every rule since 2026-12-02 (firing and pending rows only until then; a quiet rule can be snoozed ahead of trouble, and a paused or read-only one shows it disabled, saying why); icon-only since 2026-11-26, its name in `title`/`aria-label`. Third — View, Edit, Snooze, Actions, the user's order | icon-only "Snooze" |
 | View | The rule's page: an eye alone, its name in `title`/`aria-label` (2026-12-02); first of the controls | (the name link only) |
 | Edit | A link to the editor, a pencil alone, named in `title`/`aria-label` (2026-12-02; it carried its word for an hour); inert, with the reason, on a read-only rule. Pause / Resume stood beside Snooze as an icon-only button from 2026-11-26 until then, when it went back into Actions | part of the row's switch |
-| Actions | A labelled menu: Pause / Resume, Clone, Notification history, Copy link, Delete… (Edit left it for its own button 2026-12-02; Pause / Resume was out of it 2026-11-26 – 2026-12-02) | the switch and five icons |
+| Notification history | A link to the rule's sends (Notifications tab), a clock alone, named in `title`/`aria-label`, after Edit (2026-12-03; an Actions item until then) | an Actions item |
+| Actions | A menu behind a vertical ⋮ alone, its word for a screen reader and the title (2026-12-03; "⋯ Actions ▾" until then): Pause / Resume, Clone, Copy link, Delete… (Edit left it for its own button 2026-12-02, Notification history 2026-12-03; Pause / Resume was out of it 2026-11-26 – 2026-12-02) | the switch and five icons |
 
 - **Paused rules are listed with the rest**, after every other rule. From the first build until
   2026-12-02 they folded into one line at the list's end ("‖ N paused rules ▸"; one per group until
@@ -360,6 +368,9 @@ incident still leads everything unpinned.
       snooze still lists here, its chip saying Snoozed;
     - tags, the rule's group first;
     - "last evaluated" (R8).
+  - **Alerts past two fold** (the user's call, 2026-12-03): the first two show, with Show all ⌄ at
+    the head's right (Show less ⌃ to fold them again); opened, the list stops at its fifth row and
+    scrolls the rest.
   - **Instances follow**, one row per label set: state chip, distinguishing labels, value against
     threshold with a sparkline, since. Production's "Traces ↗ / Logs ↗" handoffs move onto these
     rows, opening in place rather than a new tab.

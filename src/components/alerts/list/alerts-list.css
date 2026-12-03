@@ -65,7 +65,8 @@
 /* Set as the app's page headings are (a rule page's h1: 17px, 600, -.2px),
    though an h2 in the markup: two h1s side by side in a tab would muddle the
    page's outline. */
-.rtab-create-title { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.2px; line-height: 1.3; color: var(--text-primary); }
+/* 14px since 2026-12-03 (the user's call; 17px before). */
+.rtab-create-title { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: -.1px; line-height: 1.3; color: var(--text-primary); }
 .rtab-create-text { margin: 3px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--text-secondary); opacity: .85; }
 .rtab-create.is-scratch .rtab-create-title { color: #fff; }
 .rtab-create.is-scratch .rtab-create-text { color: #fff; }
@@ -373,7 +374,19 @@
 .rtab-link-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 2px; }
 
 .rtab-inst { margin-top: 12px; }
-.rtab-inst-head { margin: 0 0 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; color: var(--text-muted); }
+.rtab-inst-head { margin: 0; font-size: 10.5px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; color: var(--text-muted); }
+/* The head, and past two alerts Show all ⌄ / Show less ⌃ at its right. */
+.rtab-inst-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 4px; }
+.rtab-inst-toggle {
+  display: inline-flex; align-items: center; gap: 3px; padding: 0; border: 0; background: none;
+  font: inherit; font-size: 11.5px; font-weight: 600; color: var(--brand); cursor: pointer;
+}
+.rtab-inst-toggle svg { width: 13px; height: 13px; }
+.rtab-inst-toggle:hover { color: var(--brand-active); text-decoration: underline; }
+.rtab-inst-toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 2px; }
+/* Opened past five, it stops at the fifth row (measured) and scrolls. */
+.rtab-inst-list { position: relative; }
+.rtab-inst-list.is-capped { overflow-y: auto; overscroll-behavior: contain; }
 .rtab-inst-row {
   display: grid; grid-template-columns: 96px minmax(0, 1fr) 190px 110px auto; column-gap: 12px; align-items: center;
   padding: 6px 0; border-top: 1px solid var(--border-subtle);
@@ -415,4 +428,38 @@
   .rtab-frame { grid-template-columns: minmax(0, 1fr); }
   .rtab-frame > .logs-filters { position: static; max-height: 280px; }
   .rtab-tl-grid { grid-template-columns: minmax(110px, 150px) minmax(0, 1fr); }
+}
+
+/* ── State counts (StateCounts), above the list (2026-12-03) ───────────────
+   A tile per state — its dot (status.js), its name, its count — edge to edge
+   in one container: the dividers are the container's colour showing through
+   a 1px gap, so they stay right however the tiles wrap. A tile is the search
+   for its state; the pressed one wears the brand. Counts are black, as every
+   scorecard's. */
+.rtab-counts-tiles {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px;
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); overflow: hidden;
+  background: var(--border-subtle);
+}
+/* One row per tile: the dot and name at the left, the count at the right
+   (2026-12-03; it sat under the name at 18px before). */
+.rtab-count {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0;
+  padding: 9px 12px; border: 0; border-radius: 0;
+  background: var(--card); font: inherit; text-align: left; cursor: pointer;
+}
+.rtab-count:hover { background: var(--panel); }
+.rtab-count:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.rtab-count.is-on { background: var(--brand-muted); box-shadow: inset 0 -2px 0 var(--brand); }
+.rtab-count-label {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0;
+  font-size: 11px; font-weight: 500; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rtab-count-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.rtab-count-num { flex-shrink: 0; font-size: 14px; font-weight: 600; line-height: 1; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.rtab-count.is-zero .rtab-count-num { color: var(--text-muted); }
+/* Narrow: four to a row; the seventh spans the second row's last two. */
+@media (max-width: 960px) {
+  .rtab-counts-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .rtab-count:last-child { grid-column: span 2; }
 }

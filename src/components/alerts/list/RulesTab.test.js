@@ -153,7 +153,7 @@ test('a pinned rule leads the list with its pin set, above the incident, paused 
   assert.equal(pinStore().getSnapshot().size, 0)
 })
 
-test('a row\'s controls: View (an eye), Edit (a pencil), Snooze, then Actions', () => {
+test('a row\'s controls: View (an eye), Edit (a pencil), Notification history (a clock), Snooze, then Actions (a vertical ⋮)', () => {
   const html = page('?rule_id=501') // firing, active, not SLO
   const start = html.indexOf('data-rule-id="501"')
   const block = html.slice(html.indexOf('class="rtab-rule-actions"', start), html.indexOf('</div></div></div>', start))
@@ -165,10 +165,16 @@ test('a row\'s controls: View (an eye), Edit (a pencil), Snooze, then Actions', 
   // Edit is a link to the editor, a pencil alone, named; it is no longer in the menu.
   assert.match(block, /<a class="hbtn small icon-only" href="\/alerts\/501\/edit" aria-label="Edit payment-service error rate" title="Edit rule"><svg[^>]*lucide-pencil[\s\S]*?<\/svg><\/a>/)
   assert.doesNotMatch(block, /aria-label="Pause /, 'Pause is back in the Actions menu')
-  // In the user's order, and Actions still carries its visible word.
+  // Notification history is a link to the rule's sends, a clock alone, named; it left the menu too.
+  assert.match(block, /<a class="hbtn small icon-only" href="\/alerts\?tab=alert-logs&amp;rule_id=501" aria-label="Notification history for payment-service error rate" title="Notification history"><svg[^>]*lucide-history/)
+  // Actions is a vertical ⋮ alone: its word is for a screen reader, no chevron.
+  const actions = block.match(/<button[^>]*aria-label="Actions for payment-service error rate"[\s\S]*?<\/button>/)?.[0] ?? ''
+  assert.match(actions, /lucide-ellipsis-vertical/)
+  assert.match(actions, /<span class="sr-only">Actions<\/span>/)
+  assert.doesNotMatch(actions, /chev/, 'no chevron')
+  // In the user's order.
   const at = re => block.search(re)
-  assert.ok(at(/lucide-eye/) < at(/lucide-pencil/) && at(/lucide-pencil/) < at(/Snooze/) && at(/Snooze/) < at(/>Actions</))
-  assert.match(block, /<\/svg>Actions<svg/)
+  assert.ok(at(/lucide-eye/) < at(/lucide-pencil/) && at(/lucide-pencil/) < at(/lucide-history/) && at(/lucide-history/) < at(/Snooze/) && at(/Snooze/) < at(/lucide-ellipsis-vertical/))
   // Snooze is on every rule: a quiet one can be snoozed ahead of trouble; a
   // paused one shows it disabled, saying why.
   const controls = id => {
@@ -230,6 +236,35 @@ test('a rule made from a template opens on "From templates, alert when…"; one 
   assert.match(scratch, /<dt>Source<\/dt>/)
 })
 
+test('a rule\'s alerts fold past two: the first two, and Show all at the head\'s right', () => {
+  const html = page('?rule_id=515') // CPU high: three hosts fire
+  const panel = html.slice(html.indexOf('id="rtab-rule-515-details"'))
+  const list = panel.slice(panel.indexOf('class="rtab-inst"'))
+  assert.match(list, /<h4 class="rtab-inst-head">3 alerts<\/h4><button type="button" class="rtab-inst-toggle" aria-expanded="false" aria-controls="rtab-rule-515-details-alerts">Show all<svg[^>]*lucide-chevron-down/)
+  assert.equal((list.match(/class="rtab-inst-row"/g) ?? []).length, 2, 'folded to the first two')
+  // Two or fewer: every one, and no toggle.
+  const one = page('?rule_id=501')
+  const own = one.slice(one.indexOf('id="rtab-rule-501-details"'))
+  assert.doesNotMatch(own.slice(own.indexOf('class="rtab-inst"')), /rtab-inst-toggle/)
+})
+
+test('state counts sit above the list; each is the search for its state, pressed while it is the search', () => {
+  const strip = html => html.slice(html.indexOf('class="rtab-counts"'), html.indexOf('class="rtab-frame"'))
+  const tiles = html => [...strip(html).matchAll(/<button type="button" class="rtab-count([^"]*)" aria-pressed="(true|false)" title="([^"]*)">([\s\S]*?)<\/button>/g)]
+    .map(([, cls, pressed, title, inner]) => ({ cls, pressed: pressed === 'true', title, words: text(inner) }))
+  const plain = tiles(page())
+  assert.deepEqual(plain.map(t => t.words.replace(/ \d+$/, '')), ['Critical firing', 'Warning firing', 'Pending', 'Rule error', 'No data', 'Normal', 'Off'])
+  assert.ok(plain.every(t => !t.pressed) && plain[0].title === 'Search state:critical')
+  const total = plain.reduce((n, t) => n + Number(/\d+$/.exec(t.words)[0]), 0)
+  assert.equal(total, seededAlerts(hour).rules.filter(r => r.managedBy?.kind !== 'slo').length, 'every rule in one state')
+  // A state search lights its tile, and the list is what the count says.
+  const html = page('?q=state:critical')
+  const lit = tiles(html).find(t => t.pressed)
+  assert.equal(lit?.words.replace(/ \d+$/, ''), 'Critical firing')
+  assert.equal(lit.title, 'Clear this search')
+  assert.equal(rowIds(html).length, Number(/\d+$/.exec(lit.words)[0]))
+})
+
 test('what a rule watches is in the body under its label, not on the row', () => {
   const html = page('?rule_id=501')
   const row = html.slice(html.indexOf('data-rule-id="501"'), html.indexOf('class="rtab-rule-actions"', html.indexOf('data-rule-id="501"')))
@@ -281,7 +316,8 @@ test('an alert on a host offers that host, beside the evidence its labels reach'
   const at = html.indexOf(`id="${attr(toggle, 'aria-controls')}"`)
   const panel = html.slice(at, html.indexOf('data-rule-id="', at))
   const alerts = [...panel.matchAll(/<div class="rtab-inst-row">([\s\S]*?)<div class="rtab-inst-links">([\s\S]*?)<\/div>/g)]
-  assert.equal(alerts.length, 3, 'one alert per host')
+  assert.match(panel, /<h4 class="rtab-inst-head">3 alerts<\/h4>/, 'one alert per host')
+  assert.equal(alerts.length, 2, 'the first two drawn; the third behind Show all')
   for (const [, row, links] of alerts) {
     const host = /title="host\.name: ([^"]+)"/.exec(row)?.[1]
     assert.ok(host, 'the alert names its host')
@@ -291,7 +327,7 @@ test('an alert on a host offers that host, beside the evidence its labels reach'
   }
 })
 
-test('rule_id of a paused rule opens the fold to show it', () => {
+test('rule_id of a paused rule opens its row', () => {
   const html = page('?rule_id=427')
   assert.match(html, /data-rule-id="427"/)
   assert.match(html, /aria-label="Synthetic down - Marketing Site: details"/)
@@ -340,7 +376,7 @@ test('the toolbar is Home\'s table search; a rule starts from the banners above;
   const html = page()
   const bar = html.slice(html.indexOf('<div class="rtab-toolbar">'), html.indexOf('<div class="rtab-rules"'))
   assert.match(bar, /<div class="pod-search-wrap"><div class="svc-search pod-search-field">/, 'the shared TableQuerySearch, as on Home')
-  assert.match(bar, /placeholder="Search name, group, service or label \( eg\. name:abc AND label\.tag:value \)"/)
+  assert.match(bar, /placeholder="Search name, group, service, label or state \( eg\. name:abc AND label\.tag:value \)"/)
   assert.doesNotMatch(bar, /qb-input|qb-chip/, 'no chip bar')
   assert.doesNotMatch(bar, /rtab-quick-chip/, 'no quick chips')
   assert.doesNotMatch(bar, /New rule/)
@@ -361,7 +397,7 @@ test('the toolbar is Home\'s table search; a rule starts from the banners above;
 test('the filter rail is the catalog: checkbox lists, tri-state toggles, text boxes and a section per tag key', () => {
   const html = page()
   const rail = html.slice(html.indexOf('class="logs-filters-scroll"'), html.indexOf('class="rtab-main"'))
-  for (const title of ['Group', 'State', 'Health', 'Source', 'Type', 'Receiver group']) {
+  for (const title of ['Group \\(Tags\\)', 'State', 'Health', 'Source', 'Type', 'Receiver group']) {
     assert.match(rail, new RegExp(`class="facet-title-btn"[^>]*>${title}<`), `checkbox list: ${title}`)
   }
   for (const label of ['Enabled', 'Has receiver', 'Muted now', 'Notification grouping']) {

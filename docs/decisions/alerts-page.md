@@ -89,9 +89,10 @@ not re-deriving.
   production's do (sign-off Q5); the name stays a link. The band's state pills and worst-incident banner were removed on
   2026-10-21, as was the Rules tab's "23 · 12 firing" count: the State facet and the first row
   already said the same.
-- **View, Edit, Snooze and an Actions menu per row**, in that order (the user's), replace
-  production's seven icon-only controls (R11). View, Edit and Snooze are icons, their names in
-  `title`/`aria-label`; Actions keeps its word. Snooze is on every rule (the user's call): a quiet
+- **View, Edit, Notification history, Snooze and an Actions menu per row**, in that order (the
+  user's), replace production's seven icon-only controls (R11). Every one is an icon, its name in
+  `title`/`aria-label`; Actions is a vertical ⋮ (2026-12-03; it carried its word until then), and
+  Notification history left it for its own button the same day. Snooze is on every rule (the user's call): a quiet
   one can be snoozed ahead of trouble; a paused or read-only one shows it disabled, saying why. *Revised 2026-12-02 (the user's call):* Pause/Resume, which stood beside
   Snooze from 2026-11-26, is back in Actions, and Edit left the menu for a button of its own, with
   View (the rule's page, an eye) beside it (an SLO rule has no Pause or Edit; its SLO configures it, D18).
