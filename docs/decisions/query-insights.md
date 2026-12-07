@@ -16,12 +16,12 @@ Each frame is the demo's, in the same place:
 
 | Query Insights | Built from |
 |---|---|
-| Instance strip, Database/User filters, one tab row, KPI row | the service page's frame |
+| Instance strip, one tab row | the service page's frame (its Host/Version-style filters and KPI row left out on review; Metrics keeps its scorecards) |
 | Load panel | the Detail tab's Latency Drilldown (`DrilldownPlot`) |
-| Top Queries | the DB tab's split (`SplitParts`) |
+| Top Queries | production's table, its first seven columns, in `SortableTable` with `TableQuerySearch` (Home's and Infra's Summary's), under the load panel; a row opens Query Detail |
 | Query Detail | the Detail tab's order |
 | Session details | the Logs/Traces record drawer |
-| Findings | Home's alert nudge (`Nudge`) |
+| Locks' worst-blocker note | Home's alert nudge (`Nudge`); Query Detail's findings note was left out on review |
 | Trees (plan, blocking) | `SortableTable` with `tree` |
 
 Production's toggle plus pills became one `ViewTabs` row, and Waits & Dimensions became the load legend, which carries the same two numbers.
@@ -41,7 +41,7 @@ Snapshots are every 10 s, one `pg_stat_activity` reading each. A click on the lo
 ## The services point at it, and it at them
 
 `order-service` and `shipment-service` run queries on `aurora-pg-insights` (`commerce`).
-- **Calling services** and **Called by** list them, with the untraced applications by `application_name`.
+- **Called by** on Query Detail lists them, with the untraced applications by `application_name`.
 - **Slow executions** lists the client spans.
 - On their DB tab, the PostgreSQL rows are appended from `postgres.js`, not added to `dbEndpoints`, whose shares and row order other modules depend on. A selected row offers `Open in Query Insights`.
 - payment-service's DB tab is unchanged.

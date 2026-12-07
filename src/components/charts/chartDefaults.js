@@ -182,7 +182,12 @@ export function timeAxisProps(length, { minTickGap = 44 } = {}) {
 export const VALUE_AXIS_MAX_WIDTH = 56
 
 export function valueAxisProps({ format = fmtCompact, domain, allowDecimals = true, maxValue } = {}) {
-  const widest = maxValue == null ? 4 : Math.max(String(format(maxValue)).length, 1)
+  // Sized by the widest label the axis is likely to print, not by its top
+  // alone: a top of 1 prints "1" while the ticks under it print "0.75", which
+  // a one-character axis clipped to ".75". The quarter ticks stand in for the
+  // ones Recharts picks; a whole-number axis has none to add.
+  const labels = maxValue == null ? [] : [maxValue, ...(allowDecimals ? [maxValue * 0.75, maxValue * 0.5, maxValue * 0.25] : [])]
+  const widest = maxValue == null ? 4 : Math.max(1, ...labels.map(v => String(format(v)).length))
   return {
     tick: AXIS_TICK,
     tickLine: false,

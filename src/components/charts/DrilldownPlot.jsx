@@ -62,11 +62,13 @@ function DrilldownTooltip({ active, payload, nowMs, hoverKey, colors, labels, fo
  * @param {(key:string) => string} [props.openLayerTitle]
  * @param {(key:string) => import('react').ReactNode} [props.rowExtra] after a row's figure
  * @param {string} [props.legendHead] a heading over the legend
+ * @param {number} [props.height] the plot's height (260, the panel's; a chart
+ *        card's is 200)
  */
 export default function DrilldownPlot({
   layers, layerSeries, total, renderValue, renderTotal, tooltipFormat, axisFormat, maxValue,
   ceiling, intervals, marker, onPick, search, setSearch, selected, setSelected,
-  searchNoun = 'layers', onOpenLayer, openLayerTitle, rowExtra, legendHead, syncId, win, onFocus,
+  searchNoun = 'layers', onOpenLayer, openLayerTitle, rowExtra, legendHead, height = 260, syncId, win, onFocus,
 }) {
   const q = (search ?? '').trim().toLowerCase()
   const shown = q ? layers.filter(l => l.label.toLowerCase().includes(q)) : layers
@@ -110,7 +112,7 @@ export default function DrilldownPlot({
   return (
     <div className="drill2">
       <div className="drill2-chart">
-        <TimeChart win={win} onFocus={onFocus} onPick={onPick} height={260}>
+        <TimeChart win={win} onFocus={onFocus} onPick={onPick} height={height}>
           {(axis, focus) => (
             <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} syncId={syncId} syncMethod="value" {...focus.chartProps}>
               <CartesianGrid {...GRID_PROPS} />

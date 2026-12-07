@@ -85,7 +85,7 @@ The phases that deliver [DESIGN.md](DESIGN.md). The design comes first: where th
 - **Fleet page** (D14): three `InfraCard`s and the Summary, sorted by severity.
 - **Instance page** (D1):
   - breadcrumbs;
-  - the instance strip with the Database and User filters;
+  - the instance strip (its Database and User filters later removed on review);
   - `ViewTabs`, with the Locks count;
   - the KPI row.
 - **URL** (D12): `parseRoute` and `routeUrl` learn `/infrastructure/postgresql/…`, including production's `dimensions` slug. Round-trip tests sit beside the existing route tests.
@@ -203,7 +203,7 @@ The phases that deliver [DESIGN.md](DESIGN.md). The design comes first: where th
 |---|---|---|
 | P1 | ✅ Data, extractions (drilldown, KPI row, split, nudge), tree rows, click-to-pick, SQL tokenizer and formatter, wait colours, PG thresholds | `data/postgres.js`, `components/charts/DrilldownPlot.jsx`, `components/shared/KpiCardRow.jsx`, `components/split/SplitParts.jsx`, `components/shared/Nudge.jsx`, `components/shared/SortableTable.jsx`, `components/charts/useTimeFocus.jsx`, `utils/sql/`, `utils/chartPalette.js`, `utils/status.js` |
 | P2 | ✅ Source on, fleet page, instance frame, production's paths, Metrics | `pages/PostgresView.jsx`, `utils/route.js`, `App.jsx`, `pages/InfraView.jsx` |
-| P3 | ✅ Top Queries: load panel, split, Called by, Calling services | `components/postgres/PgLoadPanel.jsx`, `PgTopQueries.jsx`, `PgCallingServices.jsx` |
+| P3 | ✅ Top Queries: load panel and production's table (first seven columns, its search); scorecards, the split's charts and callers, and Calling services removed on review | `components/postgres/PgLoadPanel.jsx`, `PgTopQueries.jsx`, `PgCallingServices.jsx` |
 | P4 | ✅ Query Detail: SQL, findings, KPIs, wait drilldown, charts, plan tree, samples, slow executions, Called by | `PgQueryDetail.jsx`, `PgPlan.jsx`, `PgSessionDrawer.jsx` |
 | P5 | ✅ Locks: shading, isolated Lock, nudge, By query, By snapshot, drawer | `PgLocks.jsx` |
 | P6 | ✅ Active Queries: chart pick (busiest snapshot), picker, context line, sessions, drawer | `PgActiveQueries.jsx` |

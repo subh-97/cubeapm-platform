@@ -1,66 +1,22 @@
 import { useMemo, useState } from 'react'
-import { Search, TriangleAlert, Copy, Check } from 'lucide-react'
+import { Search, Copy, Check } from 'lucide-react'
 import GeneratedQuery from '@/components/explore/GeneratedQuery'
 import CardChart from '@/components/charts/CardChart'
 import RequestTraceSplit from '@/components/trace/RequestTraceSplit'
 import { SortableTable } from '@/components/shared/SortableTable'
 import CardMenu from '@/components/CardMenu'
 import InfoTip from '@/components/shared/InfoTip'
-import Nudge from '@/components/shared/Nudge'
-import KpiCardRow from '@/components/shared/KpiCardRow'
-import { pgQueriesForWindow, pgQuerySeries, pgSamplesForQuery, pgBlockingForWindow } from '@/data/postgres'
-import { shiftWindow, noiseAt, spreadTimes } from '@/data/timeWindow'
+import { pgQueriesForWindow, pgQuerySeries, pgSamplesForQuery } from '@/data/postgres'
+import { noiseAt, spreadTimes } from '@/data/timeWindow'
 import { RESOURCE_COLORS } from '@/utils/chartPalette'
-import { STATUS, statusForIdleTxn, worstStatus } from '@/utils/status'
 import { tokenizeSql } from '@/utils/sql/tokenizeSql'
 import { formatSql } from '@/utils/sql/formatSql'
 import { copyText } from '@/utils/clipboard'
-import { changeText } from '@/utils/changeText'
 import { fmtAas, fmtDur, fmtNum, fmtTime, fmtWait } from './pgFormat'
 import PgLoadPanel from './PgLoadPanel'
 import PgPlan from './PgPlan'
 import PgCallingServices from './PgCallingServices'
 import PgSessionDrawer from './PgSessionDrawer'
-
-const QUERY_SLICES = ['wait_type', 'wait_event', 'user', 'application', 'client']
-
-/**
- * What is wrong with a query, failures only (docs/query-insights/DESIGN.md
- * D11): Datadog's five vitals and one more, said in the Home nudge's words.
- */
-function queryFindings(q, prev, blocking, { onOpenLocks, onSeePlan } = {}) {
-  const out = []
-  const lockShare = q.waits.Lock ?? 0
-  if (lockShare > 0.25 && q.load > 0) {
-    out.push({ key: 'lock', status: STATUS.warning, title: <><strong>Lock contention:</strong> {Math.round(lockShare * 100)}% of its time is spent waiting on locks</>, action: onOpenLocks && { label: 'Open Locks', onClick: onOpenLocks } })
-  }
-  const root = blocking.roots.find(r => r.queryId === q.id)
-  if (root) {
-    const idleSec = root.maxBlockMs / 1000
-    out.push({ key: 'idle', status: statusForIdleTxn(idleSec), title: <><strong>Idle in transaction:</strong> held a transaction open while idle, blocking others for up to {fmtDur(root.maxBlockMs)}</>, action: onOpenLocks && { label: 'Open Locks', onClick: onOpenLocks } })
-  }
-  if (prev && prev.avgMs > 0 && q.avgMs / prev.avgMs >= 2 && q.callsPerMin > 0) {
-    out.push({ key: 'regression', status: STATUS.warning, title: <><strong>Regression:</strong> average latency {changeText(q.avgMs, prev.avgMs, 'the previous period')}</> })
-  }
-  if (q.avgMs >= 1000 && q.callsPerMin > 0) {
-    out.push({ key: 'slow', status: STATUS.warning, title: <><strong>Slow:</strong> {fmtDur(q.avgMs)} on average</> })
-  }
-  const scan = q.plans[0] && findCostliest(q.plans[0])
-  if (scan?.type?.includes('Seq Scan') && scan.filter && scan.relationRows && scan.rows && scan.relationRows / scan.rows >= 1000) {
-    out.push({ key: 'rows', status: STATUS.warning, title: <><strong>Row volume:</strong> reads about {fmtNum(scan.relationRows / scan.rows)} rows for each row it returns</>, action: onSeePlan && { label: 'See plan', onClick: onSeePlan } })
-  }
-  if (q.temp > 0 && q.callsPerMin > 0) {
-    out.push({ key: 'spill', status: STATUS.warning, title: <><strong>Spills to temp files:</strong> about {fmtNum(q.temp)} temp blocks a call. Raise work_mem or add an index</> })
-  }
-  return out
-}
-
-function findCostliest(root) {
-  let best = null
-  const walk = n => { if (!best || n.self > best.self) best = n; n.children.forEach(walk) }
-  walk(root)
-  return best
-}
 
 // Client spans that ran this query, slowest first, for the Slow Requests list
 // (D5 panel 9). Only a query a traced service runs has any.
@@ -78,20 +34,15 @@ function slowExecutions(win, q) {
 }
 
 /**
- * Query Detail (docs/query-insights/DESIGN.md D5), in the service Detail tab's
- * order: what the query is, what is wrong with it, how much, where its time
- * goes and who runs it, how it behaves over time, its plan, what the server
- * saw, which requests waited on it, and who calls it.
+ * Query Detail (docs/query-insights/DESIGN.md D5, as reviewed): what the query
+ * is, production's six charts, its plan, what the server saw, which requests
+ * waited on it, and who calls it.
  */
-export default function PgQueryDetail({ win, instanceId, queryId, onOpenLocks, onOpenLink, onOpenTrace, onOpenService, syncId, onFocus }) {
-  const [slice, setSlice] = useState('wait_type')
+export default function PgQueryDetail({ win, instanceId, queryId, onOpenLink, onOpenTrace, onOpenService, syncId, onFocus }) {
   const [sampleKey, setSampleKey] = useState(null)
   const [copied, setCopied] = useState(false)
 
   const q = useMemo(() => pgQueriesForWindow(win, instanceId).find(r => r.id === queryId) ?? null, [win, instanceId, queryId])
-  const prevWin = useMemo(() => shiftWindow(win, win.spanSec), [win])
-  const prev = useMemo(() => pgQueriesForWindow(prevWin, instanceId).find(r => r.id === queryId) ?? null, [prevWin, instanceId, queryId])
-  const blocking = useMemo(() => pgBlockingForWindow(win, instanceId), [win, instanceId])
   const series = useMemo(() => (q ? pgQuerySeries(win, instanceId, q.id) : null), [win, instanceId, q])
   const samples = useMemo(() => (q ? pgSamplesForQuery(win, instanceId, q.id) : []), [win, instanceId, q])
   const slow = useMemo(() => (q ? slowExecutions(win, q) : []), [win, q])
@@ -99,28 +50,23 @@ export default function PgQueryDetail({ win, instanceId, queryId, onOpenLocks, o
 
   if (!q) return <div className="panel"><div className="err-empty">This query did not run on this instance in this range.</div></div>
 
-  const period = win.label ? 'previous period' : 'previous period'
-  const findings = queryFindings(q, prev, blocking, {
-    onOpenLocks,
-    onSeePlan: () => document.getElementById('pg-plan')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-  })
-  const cards = [
-    { lbl: 'Load', val: fmtAas(q.load), unit: 'AAE', status: STATUS.neutral, change: changeText(q.load, prev?.load, period) },
-    { lbl: 'Calls / min', val: fmtNum(q.callsPerMin), unit: '', status: STATUS.neutral, change: changeText(q.callsPerMin, prev?.callsPerMin, period) },
-    { lbl: 'Avg latency', val: fmtDur(q.avgMs).split(' ')[0], unit: fmtDur(q.avgMs).split(' ').slice(1).join(' '), status: STATUS.neutral, change: changeText(q.avgMs, prev?.avgMs, period) },
-    { lbl: 'Rows / call', val: fmtNum(q.rowsPerCall), unit: '', status: STATUS.neutral, change: null },
-  ]
-
-  const card = (title, metricSeries, color, fmt, key = 'value') => ({
+  // Production's six charts, in its order and its words
+  // (reference/production.md, "Query detail"): one line each in brand blue
+  // where production drew green (R4), hit and read under production's legend
+  // names, and the wait split in the load drilldown's frame, on the window's
+  // own buckets (R16).
+  const ONE = '#3B82F6'
+  const line = (title, pick, fmt, infoText) => ({
     title,
-    series: [{ key, label: title, color, rows: metricSeries }],
+    info: <InfoTip label={`About ${title}`}>{infoText}</InfoTip>,
     fmt,
-    forWindow: w => {
-      const s = pgQuerySeries(w, instanceId, q.id)
-      const pick = { 'Calls / min': s.callsPerMin, 'Avg latency': s.avgMs, 'Rows / call': s.rowsPerCall }[title]
-      return { series: [{ key, label: title, color, rows: pick }] }
-    },
+    series: [{ key: 'value', label: title, color: ONE, rows: pick(series) }],
+    forWindow: w => ({ series: [{ key: 'value', label: title, color: ONE, rows: pick(pgQuerySeries(w, instanceId, q.id)) }] }),
   })
+  const blocks = s => [
+    { key: 'hit', label: 'hit_per_call', color: RESOURCE_COLORS.used, rows: s.blocksHitPerCall },
+    { key: 'read', label: 'read_per_call', color: RESOURCE_COLORS.committed, rows: s.blocksReadPerCall },
+  ]
 
   const sampleCols = [
     { key: 'ms', label: 'Time', align: 'left', render: s => fmtTime(s.ms, { date: true }) },
@@ -165,46 +111,34 @@ export default function PgQueryDetail({ win, instanceId, queryId, onOpenLocks, o
         </div>
       </div>
 
-      {findings.length > 0 && (
-        <Nudge
-          status={worstStatus(...findings.map(f => f.status))}
-          icon={TriangleAlert}
-          label="Findings"
-          items={findings}
-        />
-      )}
-
-      <KpiCardRow cards={cards} />
-
-      <PgLoadPanel
-        win={win}
-        instanceId={instanceId}
-        slice={slice}
-        onSlice={setSlice}
-        slices={QUERY_SLICES}
-        filter={filter}
-        title="Load"
-        unit="AAE"
-        ceiling={false}
-        syncId={syncId}
-        onFocus={onFocus}
-        info={<>This query&apos;s average active executions: how many of its executions were running or waiting at once, on average, split by what they waited on or who ran them.</>}
-      />
-
       <div className="infra-card-grid">
-        <CardChart win={win} onFocus={onFocus} syncId={syncId} span="half" {...card('Calls / min', series.callsPerMin, '#3B82F6', v => fmtNum(v))} />
-        <CardChart win={win} onFocus={onFocus} syncId={syncId} span="half" {...card('Avg latency', series.avgMs, '#3B82F6', v => fmtDur(v))} />
-        <CardChart win={win} onFocus={onFocus} syncId={syncId} span="half" {...card('Rows / call', series.rowsPerCall, '#3B82F6', v => fmtNum(v))} />
+        <CardChart win={win} onFocus={onFocus} syncId={syncId} span="half"
+          {...line('Load (avg active executions)', x => x.load, v => fmtAas(v), 'How many executions of this query were running or waiting at once, on average: its calls a second times its average duration.')} />
+        <CardChart win={win} onFocus={onFocus} syncId={syncId} span="half"
+          {...line('Calls per Minute', x => x.callsPerMin, v => fmtNum(v), 'How many times the query ran each minute.')} />
+        <CardChart win={win} onFocus={onFocus} syncId={syncId} span="half"
+          {...line('Avg Latency', x => x.avgMs, v => fmtDur(v), 'The average execution time of one call, each minute.')} />
+        <CardChart win={win} onFocus={onFocus} syncId={syncId} span="half"
+          {...line('Rows per Call', x => x.rowsPerCall, v => fmtNum(v), 'Rows returned or affected by one call, on average.')} />
         <CardChart
-          win={win} onFocus={onFocus} syncId={syncId} span="half" title="Shared blocks / call" fmt={v => fmtNum(v)}
-          series={[
-            { key: 'hit', label: 'Hit', color: RESOURCE_COLORS.used, rows: series.blocksHitPerCall },
-            { key: 'read', label: 'Read', color: RESOURCE_COLORS.committed, rows: series.blocksReadPerCall },
-          ]}
-          forWindow={w => {
-            const s = pgQuerySeries(w, instanceId, q.id)
-            return { series: [{ key: 'hit', label: 'Hit', color: RESOURCE_COLORS.used, rows: s.blocksHitPerCall }, { key: 'read', label: 'Read', color: RESOURCE_COLORS.committed, rows: s.blocksReadPerCall }] }
-          }}
+          win={win} onFocus={onFocus} syncId={syncId} span="half" title="Shared Blocks per Call" fmt={v => fmtNum(v)}
+          info={<InfoTip label="About Shared Blocks per Call">Shared buffer blocks one call found in cache (hit) and had to read from disk or the OS cache (read).</InfoTip>}
+          series={blocks(series)}
+          forWindow={w => ({ series: blocks(pgQuerySeries(w, instanceId, q.id)) })}
+        />
+        <PgLoadPanel
+          card
+          cardTitle="Sessions Running It, by Wait Type"
+          win={win}
+          instanceId={instanceId}
+          slice="wait_type"
+          filter={filter}
+          title="Load"
+          unit="AAE"
+          ceiling={false}
+          syncId={syncId}
+          onFocus={onFocus}
+          info="Sessions running this query, by what they were waiting on: average active executions per wait type over the range, and each type's share."
         />
       </div>
 

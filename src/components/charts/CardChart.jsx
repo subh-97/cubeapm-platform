@@ -101,6 +101,9 @@ function CardTooltip({ active, payload, series, fmt, nowMs, hoverKey, suppressed
  *                           Show all"), in these words. `series` must then come
  *                           in the order to draw them. Left out, every series
  *                           is drawn, as on Runtime.
+ * @param {import('react').ReactNode} [info] an ⓘ (InfoTip) after the title,
+ *                           saying what the chart measures. Left out, the
+ *                           header is as it always was.
  * @param {Function} [forWindow] w → { series, value } — the card over another
  *                           window, by the same derivation that gave `series`
  *                           and `value` for `win`. It is what the card's
@@ -108,7 +111,7 @@ function CardTooltip({ active, payload, series, fmt, nowMs, hoverKey, suppressed
  *                           may be left out of what it returns. Left out, the
  *                           card can be expanded but offers no Compare.
  */
-export default function CardChart({ title, value, series, fmt, tipFmt, area = false, span = 'half', allowDecimals = true, legend = true, tooltipLimit, budgetNoun, syncId, win, onFocus, forWindow }) {
+export default function CardChart({ title, value, info, series, fmt, tipFmt, area = false, span = 'half', allowDecimals = true, legend = true, tooltipLimit, budgetNoun, syncId, win, onFocus, forWindow }) {
   const plot = { fmt, tipFmt, area, allowDecimals, legend, tooltipLimit, budgetNoun, syncId, onFocus }
   // The card over any window: its own props for the page's window, the
   // caller's derivation for any other. Each window's figures are worked out
@@ -133,7 +136,7 @@ export default function CardChart({ title, value, series, fmt, tipFmt, area = fa
   return (
     <div className={`runtime-chart-card rt-${span}`}>
       <div className="clbl">
-        <span className="clbl-text">{title}{value != null && <span className="cval">{value}</span>}</span>
+        <span className="clbl-text">{title}{info}{value != null && <span className="cval">{value}</span>}</span>
         <ChartActions title={title} view={view} />
       </div>
       <CardChartBody {...plot} series={series} win={win} />

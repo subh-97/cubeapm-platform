@@ -103,7 +103,7 @@ CubeAPM / Infrastructure / PostgreSQL / aurora-pg-insights          [⟳] [Last 
 ```
 
 - **The instance strip** is the Host strip of `HostDetail` and the service page's Service strip: `FilterSelect` with `is-endpoint`, sliding away on scroll through `useScrollReveal`.
-- **Database and User filters** sit on the strip's right, where the service page has Host and Version. Production's search already accepts `database:`, and GCP and Datadog both filter by user.
+- **Database and User filters** sit on the strip's right, where the service page has Host and Version. Production's search already accepts `database:`, and GCP and Datadog both filter by user. (Removed on review; see "As built".)
 - **One `ViewTabs` row** carries production's five views:
   - `Top Queries` (the default)
   - `Query Detail`
@@ -194,7 +194,7 @@ CubeAPM / Infrastructure / PostgreSQL / aurora-pg-insights          [⟳] [Last 
 - **List columns:** `Query` · `% of load` (the cell bar the DB tab draws for `Time %`) · `Calls / min` · `Avg` · `Rows / call`. Default sort: `% of load`, descending (R1).
 - **The row's chip,** which says `MYSQL` or `REDIS` on the DB tab, carries the database name (`appdb`), so production's Database column costs no width.
 - **Title dropdown:** `Application queries ▾ | All queries | System queries` (R2). It is the DB tab's kind filter in the same place, and system queries are hidden by default.
-- **Search** takes production's syntax (`query:… AND database:…`, plus `query_id:`) through `TableQuerySearch`, which Infra's Summary already uses. `SearchCount` sits under it. The id column goes, and the id is searchable and shown in Query Detail (R3).
+- **Search** takes production's syntax (`query:… AND database:…`, plus `query_id:`) through `TableQuerySearch`, which Infra's Summary already uses. `SearchCount` sits under it. The id is searchable and, in the table that replaced this list on review, a column on one line (R3; see "As built").
 - **Nothing selected:** each chart draws one line per query under the series budget, with the legend under the cards, exactly as on the DB tab.
 - **A query selected:**
   - each chart shows that query's area;
@@ -532,6 +532,35 @@ Everything else is a demo piece in a demo place.
 
 Each item is a decision's detail that changed once built. The reason follows each one.
 
+- **D2.** The instance's scorecards (DB load, Calls / s, Avg query latency, Peak blocked sessions) were removed from Top Queries, Locks and Active Queries at the user's request on review (2026-12-07). The load panel now leads each of those tabs. Query Detail's and Metrics' own scorecards stay, and the fleet's Summary still carries the instance figures.
+- **D4, D10 (review, 2026-12-07).** Top Queries is the load panel over production's table, at the user's request.
+  - The table is `SortableTable` in a panel like Home's services and Infra's Summary.
+  - It has production's first seven columns, in its order and with an ⓘ each: Query, Database, Query ID, % of load, Total time, Calls (over the range), Avg latency.
+  - Production's last four columns (rows, blocks hit and read per call, temp blocks written) are left out. The split's charts, legend and Called by, and the Calling services panel, were removed.
+  - Kept from the design: rows ranked by % of load (R1), system queries hidden behind the title's scope (R2), and the query id on one line (R3).
+  - A row opens the query in Query Detail, which keeps its charts, callers and Called by panel. The service DB tab's PostgreSQL rows still link there.
+- **D4, search (review, 2026-12-07).** The search is `TableQuerySearch`, the platform's table search (Home, Infra's Summary, Dashboards), with production's placeholder and dialect (`query:… AND database:…`, plus `query_id:` and `user:`), and matches highlighted.
+  - Inside the split list it had drawn as a box inside a box, because that list's search row styles any input put there. For a moment it was replaced by the list's plain search. In the table's stacked panel head it draws as it does on Home.
+- **D5, charts (review, 2026-12-07).** Query Detail's charts are production's six, in its order and its words, each with an ⓘ, at the user's request:
+  1. Load (avg active executions)
+  2. Calls per Minute
+  3. Avg Latency
+  4. Rows per Call
+  5. Shared Blocks per Call, with the legend `hit_per_call` / `read_per_call`
+  6. Sessions Running It, by Wait Type
+
+  The sixth is the load drilldown frame as a half-width card, with production's legend beside the plot (search, each wait type's figure). It is stacked over the window's own buckets rather than production's 20-minute bars (R16). Single series are brand blue, not production's green (R4).
+
+  The separate "Load by [Wait type ▾]" panel that preceded the grid was removed: the sixth chart is the same split. Slicing a query's load by wait event, user, application or client went with it. `CardChart` gained an optional `info` (the ⓘ after a title), and `DrilldownPlot` an optional `height`. The shared `valueAxisProps` now sizes an axis by the widest of its likely ticks, not its top alone. A top of `1` over ticks of `0.75` had clipped them to `.75` (Rows per Call); an axis widens only where a label had been cut.
+- **D1, filters (review, 2026-12-07).** The instance strip's Database and User filters were removed at the user's request; the strip holds the Instance picker alone.
+  - Neither filter is production's, and they applied unevenly across the tabs (Locks' grouping and Metrics ignored them).
+  - The load chart's Database and User slices still show load by database and by role, and Top Queries' search still takes `database:` and `user:`.
+- **D5, D11 (review, 2026-12-07).** Query Detail no longer shows the findings note or its four scorecards (Load, Calls / min, Avg latency, Rows / call), at the user's request. It reads as production's page: the query, the six charts, the plan, samples, slow executions and Called by.
+  - The plan's own Seq Scan hint remains.
+  - Locks keeps its nudge about the worst blocker.
+  - `KpiCardRow` is now used only by Metrics, and the query's comparison with the previous period went with the scorecards.
+- **D4, hidden count (review, 2026-12-07).** The "N system queries hidden" line under the search was removed at the user's request. The title's scope (`Application queries ▾`) says which queries are listed, and `System queries` lists the rest.
+- **D3, Total (review, 2026-12-07).** The load panel draws no dashed Total line and no Total row in its legend, at the user's request. In this panel the total is only the stack's own top (load adds up), so it repeated what the layers already draw. The service Detail tab's drilldown keeps its Total, which there is the caller's measured latency, not a sum.
 - **D3.** Lock shading is drawn on the Locks tab only. On Top Queries a stretch shaded in a severity tint over the whole chart competed with the wait layers. Locks also opens with the Lock layer isolated.
 - **D4.**
   - The split list's name cell clamps the SQL to two lines (`renderName`). On one line, the three lock UPDATEs read identically.
@@ -562,7 +591,6 @@ Each item is a decision's detail that changed once built. The reason follows eac
 
 - Slow executions' trace preview is a stand-in trace for the generated id (D5 above). Making a query's client spans decodable, as Slow Requests' ids are, is the fix.
 - The chart pick has no keyboard path on the chart itself. ‹ › and the picker reach every snapshot.
-- The Database and User filters narrow the KPIs, the load, Top Queries and Active Queries. Locks' grouping is over every query, because a blocking chain crosses users.
 - The `Max load` view, per-query latency percentiles, and sampled actual plans are not built (O5, O7 in PLAN.md's "Beyond production").
 - The drilldown frame's red and green layer colours on the service Detail tab (D13) are untouched.
 

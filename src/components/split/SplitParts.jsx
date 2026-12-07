@@ -16,12 +16,12 @@ import { useSortedRows } from '@/hooks/useSortedRows'
 import { useRevealRows } from '@/hooks/useRevealRows'
 import { statusForErrorRate } from '@/utils/status'
 
-// The service page's split (its External and DB tabs), shared with Query
-// Insights' Top Queries (docs/query-insights/DESIGN.md D4): a list beside three
+// The service page's split (its External and DB tabs): a list beside three
 // chart cards, where picking a row turns every chart into that row's and the
 // legend under them into the row's callers. Moved here from ServiceOverview
-// unchanged; the list's columns, row identity, search and head are props whose
-// defaults are the endpoint list the service page has always drawn.
+// unchanged (Query Insights first built its Top Queries on it, then moved to a
+// table on review); the list's columns, row identity, search and head are props
+// whose defaults are the endpoint list the service page has always drawn.
 
 /* ============ The charts ============ */
 
@@ -265,15 +265,13 @@ export const ENDPOINT_COLUMNS = [
  * - `searchNode`: a search of the caller's own in place of the plain one
  *   (Infra's TableQuerySearch), the rows then arriving already filtered;
  * - `headExtra`: buttons in the head beside Clear (Open in Query Detail);
- * - `renderName(row)`: the name cell's content, where one line is not enough
- *   (a query's SQL clamps to two);
  * - `defaultSort`, `noun`, `clearLabel`, `menuColumns`.
  */
 export function SplitEndpointList({
   title, endpoints, selectedIdx, onSelect, onClear,
   columns = ENDPOINT_COLUMNS, nameOf = e => e.endpoint, chipOf = e => e.kind,
   searchNode, headExtra, defaultSort = 'timeConsumedPct', noun = 'endpoints', clearLabel = 'Clear Endpoint',
-  menuColumns = ['Time %', 'RPM', 'Avg', 'Error %'], nameMono = false, renderName,
+  menuColumns = ['Time %', 'RPM', 'Avg', 'Error %'], nameMono = false,
 }) {
   const [search, setSearch] = useState('')
   const filtered = useMemo(() => (
@@ -319,9 +317,7 @@ export function SplitEndpointList({
           <div key={nameOf(e)} className={`split-ep-row${isSel ? ' selected' : ''}`} onClick={() => onSelect(originalIdx)}>
             <div className="split-ep-ep" title={nameOf(e)}>
               <span className="split-ep-kind">{chipOf(e)}</span>
-              {renderName
-                ? renderName(e)
-                : <span className={nameMono ? 'mono' : undefined} style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{nameOf(e)}</span>}
+              <span className={nameMono ? 'mono' : undefined} style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{nameOf(e)}</span>
             </div>
             {columns.slice(1).map(c => <Fragment key={c.key}>{c.cell(e)}</Fragment>)}
           </div>
