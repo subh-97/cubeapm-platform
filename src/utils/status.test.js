@@ -139,3 +139,30 @@ test('the exported thresholds are the ones the service badges use, and cannot be
 test('a delivery reads sent as healthy and failed as critical; held ones say nothing about health', () => {
   assert.deepEqual(['SUCCESS', 'ERROR', 'MUTE', 'SNOOZE', undefined].map(statusForDelivery), ['healthy', 'critical', 'neutral', 'neutral', 'neutral'])
 })
+
+// PostgreSQL Query Insights' three scales (docs/query-insights/DESIGN.md D13),
+// each inclusive at its threshold.
+test('database load per vCPU: 0.7 warns, 1 is critical, inclusive', async () => {
+  const { statusForDbLoad } = await import('./status.js')
+  assert.equal(statusForDbLoad(0.69), STATUS.healthy)
+  assert.equal(statusForDbLoad(0.7), STATUS.warning)
+  assert.equal(statusForDbLoad(0.99), STATUS.warning)
+  assert.equal(statusForDbLoad(1), STATUS.critical)
+  assert.equal(statusForDbLoad(null), STATUS.neutral)
+})
+
+test('blocked sessions: one warns, three is critical', async () => {
+  const { statusForBlocked } = await import('./status.js')
+  assert.equal(statusForBlocked(0), STATUS.healthy)
+  assert.equal(statusForBlocked(1), STATUS.warning)
+  assert.equal(statusForBlocked(2), STATUS.warning)
+  assert.equal(statusForBlocked(3), STATUS.critical)
+})
+
+test('idle in transaction: 5 s warns, 30 s is critical', async () => {
+  const { statusForIdleTxn } = await import('./status.js')
+  assert.equal(statusForIdleTxn(4.9), STATUS.healthy)
+  assert.equal(statusForIdleTxn(5), STATUS.warning)
+  assert.equal(statusForIdleTxn(30), STATUS.critical)
+  assert.equal(statusForIdleTxn(undefined), STATUS.neutral)
+})

@@ -308,7 +308,7 @@ export const INFRA_SOURCES = [
   { id: 'mongo-atlas', label: 'MongoDB Atlas', kind: 'store', enabled: false },
   { id: 'mysql', label: 'MySQL', kind: 'store', enabled: true, count: 1 },
   { id: 'nginx', label: 'Nginx', kind: 'runtime', enabled: false },
-  { id: 'postgres', label: 'PostgreSQL', kind: 'store', enabled: false },
+  { id: 'postgres', label: 'PostgreSQL', kind: 'store', enabled: true, count: 2 },
   { id: 'rabbit', label: 'RabbitMQ', kind: 'queue', enabled: false },
   { id: 'redis', label: 'Redis', kind: 'store', enabled: true, count: 1 },
   { id: 'sqlsvr', label: 'SQL Server', kind: 'store', enabled: false },

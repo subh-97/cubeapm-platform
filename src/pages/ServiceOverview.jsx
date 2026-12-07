@@ -9,6 +9,7 @@ import {
   FILTER_OPTS,
 } from '@/data/services'
 import { runtimeRoster } from '@/data/runtimeHosts'
+import { pgServiceDbCallsForWindow, pgServiceDbSeriesForWindow, pgServiceDbCallers } from '@/data/postgres'
 import RuntimeRail, { RuntimeScope } from '@/components/runtime/RuntimeRail'
 import { resolveWindow } from '@/data/timeWindow'
 import { statusForLatency, statusForErrorRate } from '@/utils/status'
@@ -35,12 +36,14 @@ import ErrorGroupsPanel from '@/components/errors/ErrorGroupsPanel'
 import BreakAtSlashes from '@/components/browser/BreakAtSlashes'
 import { errorGroupsForWindow, tracesFiltersFor } from '@/data/errors'
 import { Gauge, Crosshair, ChartLine, Globe, Database, TriangleAlert, Cpu, Maximize2 } from 'lucide-react'
-import { GRID_PROPS, NO_ANIM, AREA_PROPS, LINE_PROPS, LIMIT_DASH, valueAxisProps, maxOf, niceAxis, formatDecimals, fmtCompact, fmtBytes, fmtCount, fmtPct1, fmtRedMs, fmtRedRpm, fmtRedPct } from '@/components/charts/chartDefaults'
+import { GRID_PROPS, NO_ANIM, AREA_PROPS, LINE_PROPS, LIMIT_DASH, valueAxisProps, maxOf, fmtCompact, fmtBytes, fmtCount, fmtPct1, fmtRedMs, fmtRedRpm, fmtRedPct } from '@/components/charts/chartDefaults'
 import { buildTimeAxis, withX } from '@/components/charts/timeAxis'
 import { useMeasuredWidth } from '@/components/charts/useTimeFocus'
 import ChartTooltip from '@/components/charts/ChartTooltip'
 import { TimeChart, SvcTooltip, rowInstant } from '@/components/charts/TimeChart'
 import LegendLineChart from '@/components/charts/LegendLineChart'
+import DrilldownPlot from '@/components/charts/DrilldownPlot'
+import { SplitChartCard, SplitChartLegend, SplitEndpointList, EndpointBreakdownRows } from '@/components/split/SplitParts'
 import MiniChart from '@/components/charts/MiniChart'
 import CardChart from '@/components/charts/CardChart'
 import ChartActions from '@/components/charts/ChartActions'
@@ -52,10 +55,11 @@ import ChartModal from '@/components/charts/ChartModal'
 import '@/components/errors/errors.css'
 import { useSeriesBudget } from '@/components/charts/useSeriesBudget'
 import SeriesBudgetFooter from '@/components/charts/SeriesBudgetFooter'
-import { fixesAxis, TOOLTIP_ROWS } from '@/components/charts/seriesBudget'
+import { fixesAxis } from '@/components/charts/seriesBudget'
 import { epColor, RESOURCE_COLORS } from '@/utils/chartPalette'
 import { KpiCardsSkeleton, LatencyDrilldownSkeleton, TrendChartsSkeleton } from '@/pages/ServiceOverviewSkeleton'
 import ScoreFigure from '@/components/shared/ScoreFigure'
+import KpiCardRow from '@/components/shared/KpiCardRow'
 
 // Which tabs there are, and their order, is SERVICE_TABS in utils/route — the
 // list a ?tab= in the URL is checked against — so the strip cannot offer a tab
@@ -134,27 +138,6 @@ function HoverChartPopover({ anchor, title, series, win, color = '#3B82F6', form
   )
 }
 
-function DrilldownTooltip({ active, payload, nowMs, hoverKey, colors, suppressed }) {
-  if (!active || !payload?.length) return null
-  // No footer: the Total series is already a row here, and a footer summing the
-  // payload counted it a second time on top of the layers it is the sum of.
-  const items = [...payload].reverse().map(p => ({
-    key: p.dataKey,
-    label: p.dataKey,
-    value: `${Math.round(p.value)} ms`,
-    color: colors?.[p.dataKey] ?? p.fill,
-  }))
-  return (
-    <ChartTooltip
-      tMs={rowInstant(payload[0])}
-      nowMs={nowMs ?? Date.now()}
-      items={items}
-      hoverKey={hoverKey}
-      suppressed={suppressed}
-    />
-  )
-}
-
 function KpiCards({ svc }) {
   const latS = statusForLatency(svc.latencyP90)
   const errS = statusForErrorRate(svc.errorRatePct)
@@ -166,19 +149,7 @@ function KpiCards({ svc }) {
     { lbl: 'Error %', val: svc.errorRatePct, unit: '%', status: errS, threshold: 'Threshold 3%' },
   ]
 
-  return (
-    <div className="kpi-grid">
-      {cards.map(c => (
-        <div key={c.lbl} className={`kpi-card ${c.status}`}>
-          <div className="kpi-card-head">
-            <span className="lbl">{c.lbl}</span>
-            <CardMenu kind="metric" title={c.lbl} />
-          </div>
-          <ScoreFigure className="val" value={c.val} unit={c.unit} />
-        </div>
-      ))}
-    </div>
-  )
+  return <KpiCardRow cards={cards} />
 }
 
 // Figures for an endpoint the RED list does not carry. Derived from the name so
@@ -450,9 +421,10 @@ function LatencyP90Plot({ series, endpointLabel, syncId, win, onFocus }) {
 }
 
 // The stacked view under the card's header: the layers' plot and the upstream
-// legend beside it. Each copy — the card's, and the modal's over any window —
-// keeps its own hover; the search and the isolated upstream are the card's
-// (LatencyDrilldown), so every copy draws the same layers.
+// legend beside it, in the shared drilldown frame (DrilldownPlot). Each copy —
+// the card's, and the modal's over any window — keeps its own hover; the search
+// and the isolated upstream are the card's (LatencyDrilldown), so every copy
+// draws the same layers.
 function LatencyDrilldownPlot({ layers, layerSeries, callerTotal, search, setSearch, selected, setSelected, onOpenUpstream, syncId, win, onFocus }) {
   // Two different totals, on purpose. `consumed` is what the layers add up to —
   // the time spent across every call, which is the top of the stacked chart.
@@ -460,127 +432,29 @@ function LatencyDrilldownPlot({ layers, layerSeries, callerTotal, search, setSea
   // calls that overlap count once there and twice in `consumed`, which is why
   // the Total line runs below the top of the stack.
   const consumed = layers.reduce((a, b) => a + b.ms, 0)
-
-  const q = search.trim().toLowerCase()
-  const shown = q ? layers.filter(l => l.label.toLowerCase().includes(q)) : layers
-
-  const chartLayers = selected && shown.some(l => l.label === selected)
-    ? shown.filter(l => l.label === selected)
-    : shown
-
-  // The composite row keeps each source point's `t`, which `withX` turns into
-  // the instant the row plots at. Without it the stack would have a time axis
-  // and nothing to hang on it.
-  const data = useMemo(() => withX((layerSeries[0]?.series ?? []).map((pt, i) => {
-    const entry = { t: pt.t, label: pt.label, exactTime: pt.exactTime }
-    layerSeries.forEach((layer) => {
-      entry[layer.label] = layer.series[i]?.value ?? 0
-    })
-    entry.Total = callerTotal?.series[i]?.value ?? null
-    return entry
-  }), win), [layerSeries, callerTotal, win])
-
-  // Hover-dim: when the pointer is on one legend row, the other rows and the
-  // areas they draw fade out, so the one in focus reads as the only series.
-  const [hoverKey, setHoverKey] = useState(null)
-  const dimOpacityFor = (key) => (hoverKey == null || hoverKey === key ? 1 : 0.22)
-
-  // The swatch colour per stacked key. The Total line draws with no fill, so its
-  // tag has to come from here rather than off the payload.
-  const drillColors = useMemo(() => ({
-    ...Object.fromEntries(chartLayers.map(l => [l.label, l.color])),
-    Total: 'var(--text-primary)',
-  }), [chartLayers])
-
+  const rows = useMemo(() => layers.map(l => ({ key: l.label, label: l.label, color: l.color, value: l.ms })), [layers])
+  const series = useMemo(() => layerSeries.map(l => ({ key: l.label, series: l.series })), [layerSeries])
+  const total = useMemo(() => ({ label: 'Total', value: callerTotal?.ms ?? consumed, series: callerTotal?.series ?? [] }), [callerTotal, consumed])
   return (
-    <div className="drill2">
-      <div className="drill2-chart">
-        <TimeChart win={win} onFocus={onFocus} height={260}>
-          {(axis, focus) => (
-            <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} syncId={syncId} syncMethod="value" {...focus.chartProps}>
-              <CartesianGrid {...GRID_PROPS} />
-              <XAxis {...axis.props} />
-              <YAxis {...valueAxisProps({ maxValue: selected ? maxOf(data, [selected]) : consumed })} />
-              <Tooltip content={p => <DrilldownTooltip {...p} nowMs={win.end * 1000} hoverKey={hoverKey} colors={drillColors} suppressed={!focus.hovered} />} {...NO_ANIM} />
-              {chartLayers.map(layer => (
-                <Area key={layer.label} {...AREA_PROPS} dataKey={layer.label} stackId="stack"
-                  stroke={layer.color} fill={layer.color}
-                  fillOpacity={0.18 * dimOpacityFor(layer.label)}
-                  strokeOpacity={dimOpacityFor(layer.label)}
-                  strokeWidth={1.5}
-                  dot={false} activeDot={{ r: 3, strokeWidth: 0 }}
-                  onMouseEnter={() => setHoverKey(layer.label)}
-                  onMouseLeave={() => setHoverKey(null)} />
-              ))}
-              {/* Not stacked: Total plots at the caller's own latency, inside
-                  the stack rather than on its top edge. Dashed and in the text
-                  colour so it reads as a measure laid over the layers, not as
-                  one more of them. Drawn last so it sits over every layer. */}
-              {!selected && (
-                <Area {...AREA_PROPS} dataKey="Total" stroke="var(--text-primary)" fill="none"
-                  strokeOpacity={dimOpacityFor('Total')}
-                  strokeWidth={2} strokeDasharray="6 4" dot={false} activeDot={{ r: 3.5, strokeWidth: 0 }}
-                  onMouseEnter={() => setHoverKey('Total')}
-                  onMouseLeave={() => setHoverKey(null)} />
-              )}
-              {focus.overlay}
-            </AreaChart>
-          )}
-        </TimeChart>
-      </div>
-      <div className="drill2-legend">
-        <div className="drill2-search">
-          <SearchGlyph />
-          <input
-            type="search"
-            aria-label="Search upstreams"
-            placeholder="Search upstreams…"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-        </div>
-        {shown.map(d => {
-          const dimmed = selected && selected !== d.label
-          return (
-            <div
-              className={`drill2-item${dimmed ? ' dimmed' : ''}`}
-              key={d.label}
-              onClick={() => setSelected(s => s === d.label ? null : d.label)}
-              onMouseEnter={() => setHoverKey(d.label)}
-              onMouseLeave={() => setHoverKey(null)}
-            >
-              <div className="drill2-row">
-                <span className="drill2-swatch" style={{ background: d.color }} />
-                <span className="drill2-label">{d.label}</span>
-                <span className="drill2-val">{d.ms}<span className="drill2-unit"> ms</span></span>
-                <button
-                  type="button"
-                  className="drill2-go-btn"
-                  onClick={e => { e.stopPropagation(); onOpenUpstream?.(d.label) }}
-                  title={`${d.label} - open the External view`}
-                >
-                  <svg className="drill2-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-          )
-        })}
-        {shown.length === 0 && (
-          <div className="drill2-empty">No upstream matches "{search.trim()}"</div>
-        )}
-        <div
-          className="drill2-total"
-          onMouseEnter={() => setHoverKey('Total')}
-          onMouseLeave={() => setHoverKey(null)}
-        >
-          <span className="drill2-total-swatch" aria-hidden="true" />
-          <span className="drill2-total-lbl">Total</span>
-          <span className="drill2-total-val">{callerTotal?.ms ?? consumed} ms</span>
-        </div>
-      </div>
-    </div>
+    <DrilldownPlot
+      layers={rows}
+      layerSeries={series}
+      total={total}
+      renderValue={v => <>{v}<span className="drill2-unit"> ms</span></>}
+      renderTotal={v => `${v} ms`}
+      tooltipFormat={v => `${Math.round(v)} ms`}
+      maxValue={consumed}
+      search={search}
+      setSearch={setSearch}
+      selected={selected}
+      setSelected={setSelected}
+      searchNoun="upstreams"
+      onOpenLayer={onOpenUpstream ? key => onOpenUpstream(key) : () => {}}
+      openLayerTitle={key => `${key} - open the External view`}
+      syncId={syncId}
+      win={win}
+      onFocus={onFocus}
+    />
   )
 }
 
@@ -1029,162 +903,6 @@ function RedEndpointsTable({ rows: input }) {
   )
 }
 
-// Multi-line chart used by the External and DB tabs when nothing is selected:
-// one line per endpoint, series identity carried by colour. Shares the time
-// cursor with the rest of the page via syncId. hoverKey is lifted so that
-// hovering a line here or a swatch in the shared legend dims the same series
-// across every chart in the group.
-//
-// The tab owns the series budget, because its three charts and one legend have
-// to agree on what is drawn: it passes the full list plus `drawCount`, and
-// `onWidth` to hear how wide the plot is. With every series in hand, the axis
-// can span all of them while the budget is holding some back (`fixAxis`).
-function MultiLineChart({ seriesList, drawCount = seriesList.length, fixAxis = false, onWidth, unit = '', formatVal, height = 182, syncId, hoverKey, setHoverKey, win, onFocus }) {
-  const data = useMemo(() => {
-    const base = seriesList[0]?.data || []
-    return withX(base.map((p, i) => {
-      const row = { t: p.t, label: p.label, exactTime: p.exactTime }
-      seriesList.forEach(s => { row[s.key] = s.data[i]?.value })
-      return row
-    }), win)
-  }, [seriesList, win])
-  const drawn = seriesList.slice(0, drawCount)
-  const allMax = useMemo(() => maxOf(data, seriesList.map(s => s.key)), [data, seriesList])
-  const y = useMemo(() => (
-    fixAxis ? niceAxis(allMax, 4, { decimals: formatVal ? formatDecimals(formatVal) : Infinity }) : null
-  ), [fixAxis, allMax, formatVal])
-  const opacityFor = key => (hoverKey == null || hoverKey === key ? 1 : 0.18)
-  return (
-    <TimeChart win={win} onFocus={onFocus} height={height} onWidth={onWidth}>
-      {(axis, focus) => (
-        <LineChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: 0 }} syncId={syncId} syncMethod="value" {...focus.chartProps}>
-          <CartesianGrid {...GRID_PROPS} />
-          <XAxis {...axis.props} />
-          <YAxis {...valueAxisProps({ maxValue: y?.top ?? maxOf(data, drawn.map(s => s.key)), format: formatVal, domain: y ? [0, y.top] : undefined })} ticks={y?.ticks} />
-          <Tooltip content={p => <MultiSeriesTooltip {...p} seriesList={seriesList} unit={unit} formatVal={formatVal} hoverKey={hoverKey} nowMs={win.end * 1000} suppressed={!focus.hovered} />} {...NO_ANIM} />
-          {drawn.map(s => (
-            <Line key={s.key} {...LINE_PROPS} dataKey={s.key} stroke={s.color}
-              strokeWidth={1.5} strokeOpacity={opacityFor(s.key)}
-              dot={false} activeDot={{ r: 3, strokeWidth: 0 }}
-              onMouseEnter={() => setHoverKey?.(s.key)}
-              onMouseLeave={() => setHoverKey?.(null)} />
-          ))}
-          {focus.overlay}
-        </LineChart>
-      )}
-    </TimeChart>
-  )
-}
-
-function MultiSeriesTooltip({ active, payload, seriesList, unit, formatVal, hoverKey, nowMs, suppressed }) {
-  if (!active || !payload?.length) return null
-  const byKey = Object.fromEntries(seriesList.map(s => [s.key, s]))
-  // Every line stays listed and the pointed-at one is emphasised. Filtering down
-  // to the hovered series threw away the comparison the reader hovered FOR —
-  // one number on its own says nothing about whether it is the high line.
-  const items = payload.flatMap(p => {
-    const s = byKey[p.dataKey]
-    if (!s) return []
-    const val = formatVal ? formatVal(p.value) : (p.value != null ? String(Math.round(p.value * 100) / 100) : '')
-    const short = s.label.length > 28 ? s.label.slice(0, 26) + '…' : s.label
-    return [{ key: p.dataKey, label: short, value: `${val}${unit}`, color: s.color }]
-  })
-  if (!items.length) return null
-  return (
-    <ChartTooltip
-      tMs={rowInstant(payload[0])}
-      nowMs={nowMs ?? Date.now()}
-      items={items}
-      hoverKey={hoverKey}
-      suppressed={suppressed}
-      limit={TOOLTIP_ROWS}
-    />
-  )
-}
-
-function SplitEndpointList({ title, endpoints, selectedIdx, onSelect, onClear }) {
-  const [search, setSearch] = useState('')
-  const filtered = useMemo(() => (
-    search ? endpoints.filter(e => e.endpoint.toLowerCase().includes(search.toLowerCase())) : endpoints
-  ), [search, endpoints])
-  const { rows: sorted, sort, toggle } = useSortedRows(filtered, 'timeConsumedPct', 'desc')
-  const hasSelection = selectedIdx != null && endpoints[selectedIdx]
-  const selectedEndpoint = hasSelection ? endpoints[selectedIdx].endpoint : null
-  // The picked endpoint stays drawn however far a sort moves it: the charts
-  // beside the list are showing it.
-  const { rows, sentinel } = useRevealRows(sorted, sorted.findIndex(e => e.endpoint === selectedEndpoint))
-
-  const SortLbl = ({ sortKey, children }) => {
-    const active = sort?.key === sortKey
-    const dir = active ? sort.dir : null
-    return (
-      <span className="split-ep-head-cell" onClick={() => toggle(sortKey)}>
-        <span>{children}</span>
-        <svg className={`sortable-th-arrow${active ? ' active' : ''}${dir === 'asc' ? ' asc' : ''}`}
-          viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor"
-          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" /><path d="M12 8v8M9 13l3 3 3-3" />
-        </svg>
-      </span>
-    )
-  }
-
-  return (
-    <div className="panel split-endpoints">
-      <div className="panel-head">
-        <div className="panel-head-left">{title}</div>
-        <div className="panel-head-right">
-          {hasSelection && onClear && (
-            <button type="button" className="split-ep-clear" onClick={onClear}>Clear Endpoint</button>
-          )}
-          <CardMenu kind="table" title={title} columns={['Time %', 'RPM', 'Avg', 'Error %']} />
-        </div>
-      </div>
-      <div className="split-endpoints-search">
-        <div className="search-with-icon">
-          <SearchGlyph />
-          <input placeholder="Search endpoints…" aria-label="Search endpoints" value={search} onChange={e => setSearch(e.target.value)} />
-        </div>
-        <SearchCount active={!!search} shown={filtered.length} total={endpoints.length} noun="endpoints" />
-      </div>
-      <div className="split-ep-head is-sortable">
-        <SortLbl sortKey="endpoint">Endpoint</SortLbl>
-        <SortLbl sortKey="timeConsumedPct">Time %</SortLbl>
-        <SortLbl sortKey="rpm">RPM</SortLbl>
-        <SortLbl sortKey="avg">Avg</SortLbl>
-        <SortLbl sortKey="errPct">Error %</SortLbl>
-      </div>
-      {rows.map(e => {
-        const errS = statusForErrorRate(e.errPct)
-        const isSel = e.endpoint === selectedEndpoint
-        const originalIdx = endpoints.indexOf(e)
-        return (
-          <div key={e.endpoint} className={`split-ep-row${isSel ? ' selected' : ''}`} onClick={() => onSelect(originalIdx)}>
-            <div className="split-ep-ep" title={e.endpoint}>
-              <span className="split-ep-kind">{e.kind}</span>
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{e.endpoint}</span>
-            </div>
-            <div className="split-ep-bar">
-              <span className="split-ep-cell dim">{e.timeConsumedPct}%</span>
-              <span className="track"><span className="fill" style={{ width: `${e.timeConsumedPct}%` }} /></span>
-            </div>
-            <div className="split-ep-cell">{e.rpm >= 1000 ? (e.rpm / 1000).toFixed(1) + 'K' : e.rpm.toFixed(1)}</div>
-            <div className="split-ep-cell dim">{e.avg}ms</div>
-            <div className="split-ep-bar">
-              <span className={`split-ep-cell ${errS === 'critical' ? 'val-critical' : errS === 'warning' ? 'val-warning' : 'dim'}`}>{e.errPct}%</span>
-              <span className="track"><span className="fill" style={{ width: `${Math.min(100, e.errPct * 12)}%` }} /></span>
-            </div>
-          </div>
-        )
-      })}
-      {sentinel}
-      {rows.length === 0 && (
-        <div className="err-empty">No endpoints match "{search}"</div>
-      )}
-    </div>
-  )
-}
-
 // Shortened label for the external-call legend/tooltip. Drops the HTTP verb and
 // path and keeps just "HTTP <host>" so stacked lines stay readable.
 function externalShortLabel(endpoint) {
@@ -1236,109 +954,6 @@ const SPLIT_CHARTS = [
   { title: 'RPM', metric: 'rpm', color: '#A78BFA', unit: ' rpm', formatVal: v => Math.round(v) },
   { title: 'Error %', metric: 'errPct', color: '#F472B6', unit: '%', formatVal: v => v.toFixed(2) },
 ]
-
-/**
- * One chart card beside the External or DB list.
- *
- * On the page it is one of the tab's three: the selected row's area, or a
- * line per row drawn under the tab's one budget and hover (`group`), whose
- * legend sits under all three cards. Its Expand and Compare draw it alone,
- * over any window `at` holds, so there it keeps a budget, a hover and a
- * legend of its own (SplitLinesChart): the page's are shared by three cards,
- * and none of them is in the modal.
- *
- * The selected row's area is named on the page by the highlighted row of the
- * list beside it, which is not in the modal either, so there it carries the
- * row's name under it, as the Detail tab's p90 view does (LatencyP90Plot).
- * Without it a Compare of one operation's Error % reads like any other's.
- */
-function SplitChartCard({ chart, ep, at, group, noun, syncId, win, onFocus }) {
-  const { title, metric, color, unit, formatVal } = chart
-  // The selected row by name, so an earlier window's chart is the same row's.
-  const single = (w, rowSeries) => (
-    <MiniChart syncId={syncId} win={w} onFocus={onFocus} series={(rowSeries.get(ep.endpoint) ?? {})[metric] ?? []} color={color} unit={unit} formatVal={formatVal} />
-  )
-  const view = {
-    win,
-    render: w => {
-      const d = at(w)
-      return ep
-        ? (
-          <>
-            {single(w, d.rowSeries)}
-            <div className="drill2-single-legend">
-              <span className="drill2-swatch" style={{ background: color }} />
-              <span className="mono">{ep.endpoint}</span>
-            </div>
-          </>
-        )
-        : <SplitLinesChart lines={d.multi[metric]} noun={noun} unit={unit} formatVal={formatVal} syncId={syncId} win={w} onFocus={onFocus} />
-    },
-  }
-  const own = at(win)
-  return (
-    <div className="split-chart-card">
-      <div className="clbl"><span className="clbl-text">{title}</span><ChartActions title={title} view={view} /></div>
-      <div className="chart-host">
-        {ep
-          ? single(win, own.rowSeries)
-          : <MultiLineChart {...group} syncId={syncId} win={win} onFocus={onFocus} seriesList={own.multi[metric]} unit={unit} formatVal={formatVal} />}
-      </div>
-    </div>
-  )
-}
-
-// A tab's line chart alone, in its card's modal: a budget sized by the modal's
-// own plot (the page's, handed a wider width, would change the cap on the
-// page), a hover that dims only its own lines, and a legend of the lines it
-// draws, since the page's legend under the three cards is not in the modal.
-function SplitLinesChart({ lines, noun, unit, formatVal, syncId, win, onFocus }) {
-  const [hoverKey, setHoverKey] = useState(null)
-  const [plotWidth, setPlotWidth] = useState(0)
-  const budget = useSeriesBudget(lines.length, plotWidth)
-  return (
-    <>
-      <MultiLineChart
-        seriesList={lines}
-        drawCount={budget.count}
-        fixAxis={fixesAxis(budget.status)}
-        onWidth={setPlotWidth}
-        unit={unit}
-        formatVal={formatVal}
-        hoverKey={hoverKey}
-        setHoverKey={setHoverKey}
-        syncId={syncId}
-        win={win}
-        onFocus={onFocus}
-      />
-      <SplitChartLegend lines={lines.slice(0, budget.count)} hoverKey={hoverKey} setHoverKey={setHoverKey} />
-      <SeriesBudgetFooter budget={budget} noun={noun} />
-    </>
-  )
-}
-
-// The legend under a tab's line charts: a swatch per line drawn, and hovering
-// one dims the rest, in the legend and in the charts alike.
-function SplitChartLegend({ lines, hoverKey, setHoverKey }) {
-  return (
-    <div className="split-chart-legend">
-      {lines.map(s => {
-        const dim = hoverKey != null && hoverKey !== s.key
-        return (
-          <span
-            key={s.key}
-            className={`split-chart-legend-item${dim ? ' dim' : ''}`}
-            onMouseEnter={() => setHoverKey(s.key)}
-            onMouseLeave={() => setHoverKey(null)}
-          >
-            <span className="split-chart-legend-swatch" style={{ background: s.color }} />
-            <span>{s.label}</span>
-          </span>
-        )
-      })}
-    </div>
-  )
-}
 
 function ExternalTab({ svc, data, syncId, win, onFocus }) {
   const [sel, setSel] = useState(null)
@@ -1394,72 +1009,26 @@ function ExternalTab({ svc, data, syncId, win, onFocus }) {
   )
 }
 
-// Rows block that sits inside .split-charts below the Error % chart. No panel
-// chrome and no title - the preceding "Clear Endpoint" button in the sibling
-// list already names the context, so a second header would just repeat it.
-function EndpointBreakdownRows({ rows }) {
-  const { rows: sorted, sort, toggle } = useSortedRows(rows, 'timeConsumedPct', 'desc')
-  const SortLbl = ({ sortKey, children }) => {
-    const active = sort?.key === sortKey
-    const dir = active ? sort.dir : null
-    return (
-      <span className="split-ep-head-cell" onClick={() => toggle(sortKey)}>
-        <span>{children}</span>
-        <svg className={`sortable-th-arrow${active ? ' active' : ''}${dir === 'asc' ? ' asc' : ''}`}
-          viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor"
-          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" /><path d="M12 8v8M9 13l3 3 3-3" />
-        </svg>
-      </span>
-    )
-  }
-  return (
-    <div className="split-breakdown">
-      <div className="split-ep-head is-sortable">
-        <SortLbl sortKey="endpoint">Endpoint</SortLbl>
-        <SortLbl sortKey="timeConsumedPct">Time %</SortLbl>
-        <SortLbl sortKey="rpm">RPM</SortLbl>
-        <SortLbl sortKey="avg">Avg</SortLbl>
-        <SortLbl sortKey="errPct">Error %</SortLbl>
-      </div>
-      {sorted.map(r => {
-        const errS = statusForErrorRate(r.errPct)
-        return (
-          <div key={r.endpoint} className="split-ep-row no-hover">
-            <div className="split-ep-ep" title={r.endpoint}>
-              <span className="split-ep-kind">{r.kind}</span>
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.endpoint}</span>
-            </div>
-            <div className="split-ep-bar">
-              <span className="split-ep-cell dim">{r.timeConsumedPct}%</span>
-              <span className="track"><span className="fill" style={{ width: `${r.timeConsumedPct}%` }} /></span>
-            </div>
-            <div className="split-ep-cell">{r.rpm >= 1000 ? (r.rpm / 1000).toFixed(1) + 'K' : r.rpm.toFixed(1)}</div>
-            <div className="split-ep-cell dim">{r.avg}ms</div>
-            <div className="split-ep-bar">
-              <span className={`split-ep-cell ${errS === 'critical' ? 'val-critical' : errS === 'warning' ? 'val-warning' : 'dim'}`}>{r.errPct}%</span>
-              <span className="track"><span className="fill" style={{ width: `${Math.min(100, r.errPct * 12)}%` }} /></span>
-            </div>
-          </div>
-        )
-      })}
-      {sorted.length === 0 && (
-        <div className="err-empty">No endpoints call this external endpoint</div>
-      )}
-    </div>
-  )
-}
-
 const DB_FILTER_OPTIONS = ['All Database Calls', 'MySQL', 'Redis']
-const DB_KIND_FOR_FILTER = { 'MySQL': 'mysql', 'Redis': 'redis' }
+const DB_KIND_FOR_FILTER = { 'MySQL': 'mysql', 'Redis': 'redis', 'PostgreSQL': 'postgres' }
 
-// The operations the kind filter leaves, in the list's own order.
 function dbOfKind(all, filter) {
   const kind = DB_KIND_FOR_FILTER[filter]
   return kind ? all.filter(e => e.kind === kind) : all
 }
 
-function DbTab({ svc, data, syncId, win, onFocus, onOpenTrace }) {
+// Every DB call's series: the shared MySQL and Redis calls, and this service's
+// own PostgreSQL calls, which Query Insights holds (docs/query-insights/
+// DESIGN.md O3). One map by name, as the tab has always read.
+function dbRowSeriesFor(w, serviceId) {
+  const map = rowSeriesFor(w, dbEndpointSeriesForWindow)
+  const pg = rowSeriesFor(w, (ww, key) => pgServiceDbSeriesForWindow(ww, serviceId, key))
+  for (const [k, v] of pg) map.set(k, v)
+  return map
+}
+const dbRowsFor = (w, serviceId) => [...dbEndpointsForWindow(w), ...pgServiceDbCallsForWindow(w, serviceId)]
+
+function DbTab({ svc, data, syncId, win, onFocus, onOpenTrace, onOpenLink }) {
   const [sel, setSel] = useState(null)
   const [hoverKey, setHoverKey] = useState(null)
   const [filter, setFilter] = useState('All Database Calls')
@@ -1468,23 +1037,27 @@ function DbTab({ svc, data, syncId, win, onFocus, onOpenTrace }) {
   // only "selected" position the row IDs ever refer to. Clearing filter after a
   // selection could leave `sel` pointing past the end - the ep? pattern below
   // falls back cleanly, and we also reset the selection on filter change.
-  const allEndpoints = data.db
+  // A service with PostgreSQL calls lists them after the shared ones, and the
+  // kind filter offers PostgreSQL only where there are some.
+  const pgCalls = useMemo(() => pgServiceDbCallsForWindow(win, svc.id), [win, svc.id])
+  const allEndpoints = useMemo(() => (pgCalls.length ? [...data.db, ...pgCalls] : data.db), [data.db, pgCalls])
+  const filterOptions = pgCalls.length ? [...DB_FILTER_OPTIONS, 'PostgreSQL'] : DB_FILTER_OPTIONS
   const endpoints = useMemo(() => dbOfKind(allEndpoints, filter), [allEndpoints, filter])
   const ep = sel != null ? endpoints[sel] : null
 
   // Each operation's own series, sampled from the profile its row is reduced
   // from (see dbEndpointSeriesForWindow). A MySQL statement with no errors draws
   // a flat zero, and a Redis call's error rate stays a percentage.
-  const rowSeries = useRowSeries(win, dbEndpointSeriesForWindow)
+  const rowSeries = useMemo(() => dbRowSeriesFor(win, svc.id), [win, svc.id])
   const perEp = useMemo(() => splitLines(endpoints, rowSeries, dbShortLabel), [endpoints, rowSeries])
   const multi = useMemo(() => splitMulti(perEp), [perEp])
 
   // Every chart over any window, as on the External tab: the window's
   // operations, narrowed by the kind the list shows now, and their series.
   const at = useMemo(() => perWindow(win, { rowSeries, multi }, w => {
-    const rs = rowSeriesFor(w, dbEndpointSeriesForWindow)
-    return { rowSeries: rs, multi: splitMulti(splitLines(dbOfKind(dbEndpointsForWindow(w), filter), rs, dbShortLabel)) }
-  }), [win, rowSeries, multi, filter])
+    const rs = dbRowSeriesFor(w, svc.id)
+    return { rowSeries: rs, multi: splitMulti(splitLines(dbOfKind(dbRowsFor(w, svc.id), filter), rs, dbShortLabel)) }
+  }), [win, rowSeries, multi, filter, svc.id])
 
   // One budget for the three charts and the legend, as on the External tab. It
   // counts the operations the kind filter leaves, so narrowing to MySQL or
@@ -1493,12 +1066,14 @@ function DbTab({ svc, data, syncId, win, onFocus, onOpenTrace }) {
   const budget = useSeriesBudget(perEp.length, plotWidth)
   const group = { drawCount: budget.count, fixAxis: fixesAxis(budget.status), onWidth: setPlotWidth, hoverKey, setHoverKey }
 
-  const callers = ep ? (dbEndpointCallers[ep.endpoint] || []) : []
+  const callers = ep
+    ? (ep.kind === 'postgres' ? pgServiceDbCallers(win, svc.id, ep.endpoint) : (dbEndpointCallers[ep.endpoint] || []))
+    : []
 
   const titleNode = (
     <TitleDropdown
       value={filter}
-      options={DB_FILTER_OPTIONS}
+      options={filterOptions}
       onChange={v => { setFilter(v); setSel(null); setHoverKey(null); budget.showFewer() }}
     />
   )
@@ -1513,6 +1088,17 @@ function DbTab({ svc, data, syncId, win, onFocus, onOpenTrace }) {
           selectedIdx={sel}
           onSelect={setSel}
           onClear={() => setSel(null)}
+          // A PostgreSQL call is a query Query Insights knows: its page there
+          // says why it is slow (docs/query-insights/DESIGN.md, journey J8).
+          headExtra={ep?.kind === 'postgres' && (
+            <button
+              type="button"
+              className="split-ep-clear"
+              onClick={() => onOpenLink?.({ view: 'infra', source: 'postgres', resource: ep.pgInstance, tab: 'query', queryId: ep.pgQueryId })}
+            >
+              Open in Query Insights
+            </button>
+          )}
         />
         <div className="split-charts">
           {SPLIT_CHARTS.map(c => (
@@ -1996,7 +1582,7 @@ export default function ServiceOverview({ serviceId, onSelectService, onOpenTrac
   } else if (serviceSubTab === 'external') {
     body = <ExternalTab svc={svc} data={data} syncId={syncId} win={win} onFocus={setTimeRange} />
   } else if (serviceSubTab === 'db') {
-    body = <DbTab svc={svc} data={data} syncId={syncId} win={win} onFocus={setTimeRange} onOpenTrace={onOpenTrace} />
+    body = <DbTab svc={svc} data={data} syncId={syncId} win={win} onFocus={setTimeRange} onOpenTrace={onOpenTrace} onOpenLink={onOpenLink} />
   } else if (serviceSubTab === 'errors') {
     body = <ErrorsTab win={win} serviceId={svc.id} onFocus={setTimeRange} syncId={syncId} onOpenLink={onOpenLink} side={errorsSide} onSide={onErrorsSide} />
   } else if (serviceSubTab === 'runtime') {

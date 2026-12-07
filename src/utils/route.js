@@ -74,6 +74,10 @@ function traceDatasource(search) {
 export function parseRoute(pathname, search = '') {
   const page = VIEW_FOR_PATH.get(pathname)
   if (page) return { view: page }
+  // Production's Query Insights paths (docs/query-insights/DESIGN.md D12):
+  // the PostgreSQL fleet, an instance's Metrics, and its Query Insights with
+  // production's slugs. Infra's other sources keep their state in App.
+  if (pathname === PG_BASE || pathname.startsWith(`${PG_BASE}/`)) return { view: 'infra', pg: parsePgPath(pathname) }
   if (pathname.startsWith('/trace/')) {
     const traceId = segmentAfter(pathname, '/trace/')
     const datasource = traceDatasource(search)
@@ -137,8 +141,52 @@ export const dashboardEditUrl = id => `${dashboardUrl(id)}/edit`
 export const DASHBOARD_NEW_URL = '/dashboards/new'
 export const DASHBOARDS_URL = '/dashboards'
 
+/* ============ PostgreSQL Query Insights ============ */
+
+const PG_BASE = '/infrastructure/postgresql'
+
+/** The instance page's tabs, in their order (DESIGN.md D1). */
+export const PG_TABS = ['top-queries', 'query', 'locks', 'active', 'metrics']
+export const DEFAULT_PG_TAB = 'top-queries'
+
+const decodeSeg = seg => {
+  try {
+    return decodeURIComponent(seg)
+  } catch {
+    return seg
+  }
+}
+
+// `…/<instance>` and `…/<instance>/insights` are Top Queries; `dimensions`
+// (production's Waits & Dimensions) lands there too, its table being Top
+// Queries' legend now. `top-queries/<id>` is a query; `active-queries` is ours,
+// production's slug for that tab not having been captured.
+function parsePgPath(pathname) {
+  const [instance, area, section, sub] = pathname.slice(PG_BASE.length).split('/').filter(Boolean).map(decodeSeg)
+  if (!instance) return { instance: null, tab: DEFAULT_PG_TAB, queryId: null }
+  if (area === 'metrics') return { instance, tab: 'metrics', queryId: null }
+  if (area === 'insights') {
+    if (section === 'top-queries' && sub) return { instance, tab: 'query', queryId: sub }
+    if (section === 'locks') return { instance, tab: 'locks', queryId: null }
+    if (section === 'active-queries') return { instance, tab: 'active', queryId: null }
+  }
+  return { instance, tab: DEFAULT_PG_TAB, queryId: null }
+}
+
+/** The one URL a PostgreSQL route is spelled as. */
+export function pgUrl({ instance = null, tab = DEFAULT_PG_TAB, queryId = null } = {}) {
+  if (!instance) return PG_BASE
+  const base = `${PG_BASE}/${encodeURIComponent(instance)}`
+  if (tab === 'metrics') return `${base}/metrics`
+  if (tab === 'locks') return `${base}/insights/locks`
+  if (tab === 'active') return `${base}/insights/active-queries`
+  if (tab === 'query') return queryId ? `${base}/insights/top-queries/${encodeURIComponent(queryId)}` : `${base}/insights`
+  return `${base}/insights`
+}
+
 // The one URL a route is spelled as.
 export function routeUrl(route) {
+  if (route.view === 'infra' && route.pg) return pgUrl(route.pg)
   if (route.view === 'service') return serviceUrl(route.serviceId, route.serviceSubTab)
   if (route.view === 'trace') return traceUrl(route.traceId, route.datasource)
   if (route.view === 'alertRule') return alertRuleUrl(route.ruleId)

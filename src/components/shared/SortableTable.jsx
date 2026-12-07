@@ -106,15 +106,76 @@ function thStyle(c) {
 // picked; left out, no row is. A long table draws twenty rows, then twenty
 // more as its end scrolls near (useRevealRows); a picked row is drawn wherever
 // it sorts.
-export function SortableTable({ columns, rows, rowKey, defaultSort = null, defaultDir = 'desc', onRowClick, empty, sortable = true, className, selectedKey }) {
+//
+// `tree` turns the table into a tree of rows, opened and closed in place:
+//   { childrenOf: row => row[] | undefined, expanded: Set<rowKey>, onToggle: key => void }
+// `rows` are then the roots. A header click orders the roots alone; a row's
+// children keep the order childrenOf gives and always sit under it, at any
+// depth. Which rows are open is the page's (`expanded`, changed through
+// `onToggle`), so it can open one from elsewhere or keep it across a reload.
+// The first column draws a guide per level (the trace waterfall's), then a
+// chevron for a row with children or a blank its width for one without, then
+// its content. The table is a treegrid: each row says its level, and a row
+// with children whether it is open. Without `tree` nothing here changes: the
+// same table, row for row and attribute for attribute.
+export function SortableTable({ columns, rows, rowKey, defaultSort = null, defaultDir = 'desc', onRowClick, empty, sortable = true, className, selectedKey, tree }) {
   const { rows: sorted, sort, toggle } = useSortedRows(rows, defaultSort, defaultDir)
-  const { rows: drawn, sentinel } = useRevealRows(sorted, selectedKey == null ? -1 : sorted.findIndex(r => rowKey(r) === selectedKey))
+  // What is on screen, in order: the sorted rows, or in a tree the roots each
+  // followed by whatever of theirs is open.
+  const visible = tree ? flattenTree(sorted, tree.childrenOf, tree.expanded, rowKey) : sorted
+  const rowOf = tree ? n => n.row : r => r
+  // A new list starts again at twenty when the roots change (a search); a
+  // row opened or closed keeps what is drawn, so opening one far down does
+  // not cut the list short under the reader.
+  const { rows: drawn, sentinel } = useRevealRows(
+    visible,
+    selectedKey == null ? -1 : visible.findIndex(v => rowKey(rowOf(v)) === selectedKey),
+    sorted.length,
+  )
   const infoOf = c => (c.info != null
     ? <span className="sortable-th-info" style={TH_INFO_STYLE} onClick={stopClick}>{c.info}</span>
     : null)
+  const contentOf = (c, r) => (c.render ? c.render(r) : r[c.key])
+  const cellOf = (c, r, content = contentOf(c, r)) => (c.clip
+    ? <span className="cell-clip" style={{ maxWidth: c.clip }} title={c.title?.(r)}>{content}</span>
+    : content)
+  const tdStyle = c => (c.align === 'left' ? { textAlign: 'left' } : undefined)
+  const trClass = r => (selectedKey != null && rowKey(r) === selectedKey ? 'selected' : undefined)
+
+  const flatRow = r => (
+    <tr key={rowKey(r)} className={trClass(r)} onClick={onRowClick ? () => onRowClick(r) : undefined}>
+      {columns.map(c => (
+        <td key={c.key} className={c.mono ? 'mono' : undefined} style={tdStyle(c)}>
+          {cellOf(c, r)}
+        </td>
+      ))}
+    </tr>
+  )
+
+  const treeRow = ({ row: r, depth, hasChildren, isExpanded }) => {
+    const key = rowKey(r)
+    return (
+      <tr key={key} className={trClass(r)} onClick={onRowClick ? () => onRowClick(r) : undefined}
+        aria-level={depth + 1} aria-expanded={hasChildren ? isExpanded : undefined}>
+        {columns.map((c, i) => {
+          if (i > 0) return <td key={c.key} className={c.mono ? 'mono' : undefined} style={tdStyle(c)}>{cellOf(c, r)}</td>
+          const content = contentOf(c, r)
+          const label = typeof content === 'string' ? content : (typeof r[c.key] === 'string' ? r[c.key] : null)
+          return (
+            <td key={c.key} className={c.mono ? 'mono st-tree-td' : 'st-tree-td'} style={tdStyle(c)}>
+              <TreeCell depth={depth} hasChildren={hasChildren} isExpanded={isExpanded} label={label} onToggle={() => tree.onToggle(key)}>
+                {cellOf(c, r, content)}
+              </TreeCell>
+            </td>
+          )
+        })}
+      </tr>
+    )
+  }
+
   return (
     <div className={`table-scroll${className ? ` ${className}` : ''}`}>
-      <table>
+      <table role={tree ? 'treegrid' : undefined}>
         <thead>
           <tr>
             {columns.map(c => (sortable && c.sortable !== false
@@ -124,17 +185,7 @@ export function SortableTable({ columns, rows, rowKey, defaultSort = null, defau
           </tr>
         </thead>
         <tbody>
-          {drawn.map(r => (
-            <tr key={rowKey(r)} className={selectedKey != null && rowKey(r) === selectedKey ? 'selected' : undefined} onClick={onRowClick ? () => onRowClick(r) : undefined}>
-              {columns.map(c => (
-                <td key={c.key} className={c.mono ? 'mono' : undefined} style={c.align === 'left' ? { textAlign: 'left' } : undefined}>
-                  {c.clip
-                    ? <span className="cell-clip" style={{ maxWidth: c.clip }} title={c.title?.(r)}>{c.render ? c.render(r) : r[c.key]}</span>
-                    : (c.render ? c.render(r) : r[c.key])}
-                </td>
-              ))}
-            </tr>
-          ))}
+          {drawn.map(tree ? treeRow : flatRow)}
           {sorted.length === 0 && (
             <tr className="svc-empty-row"><td colSpan={columns.length}>{empty}</td></tr>
           )}
@@ -142,5 +193,70 @@ export function SortableTable({ columns, rows, rowKey, defaultSort = null, defau
       </table>
       {sentinel}
     </div>
+  )
+}
+
+// A tree's rows as they stand on screen: each root, then - when it is open -
+// its children in the order childrenOf gives them, each followed in turn by
+// its own open children, so a row's whole open subtree sits under it. A row
+// is open only when its key is in `expanded` and it has children; a closed row
+// hides everything below it, however much of that is itself marked open.
+// `expanded` may be left out (nothing open). A row that turns up again under
+// itself is listed but not walked into, so a cycle in the data ends.
+//
+// Returns [{ row, depth, hasChildren, isExpanded }], depth 0 for a root.
+// eslint-disable-next-line react-refresh/only-export-components -- shared with the tests and any page that counts the tree's rows
+export function flattenTree(roots, childrenOf, expanded, rowKey) {
+  const out = []
+  const path = new Set()
+  const walk = (row, depth) => {
+    const key = rowKey(row)
+    const kids = childrenOf(row)
+    const hasChildren = Array.isArray(kids) && kids.length > 0
+    const isExpanded = hasChildren && !!expanded?.has(key)
+    out.push({ row, depth, hasChildren, isExpanded })
+    if (!isExpanded || path.has(key)) return
+    path.add(key)
+    for (const kid of kids) walk(kid, depth + 1)
+    path.delete(key)
+  }
+  for (const root of roots) walk(root, 0)
+  return out
+}
+
+// A tree row's first cell: a guide per level above it (sortable-table.css
+// draws them the height of the row, as the trace waterfall's run down its
+// rows), then the chevron that opens and closes the row, or a blank its width
+// on a row with nothing under it so every name at one depth starts in line.
+// The chevron's click is its own: it never reaches the row, so opening a row
+// does not also pick it. From the keyboard, Enter and Space press it, Right
+// opens the row and Left closes it; both arrows stop there, so they do not
+// also scroll the table sideways.
+function TreeCell({ depth, hasChildren, isExpanded, label, onToggle, children }) {
+  const verb = isExpanded ? 'Collapse' : 'Expand'
+  const onKeyDown = e => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+    e.preventDefault()
+    if ((e.key === 'ArrowRight') !== isExpanded) onToggle()
+  }
+  return (
+    <span className="st-tree-cell">
+      <span className="st-indent" aria-hidden="true">
+        {Array.from({ length: depth }, (_, i) => <span key={i} className="st-guide" />)}
+      </span>
+      {hasChildren ? (
+        <button
+          type="button"
+          className={`st-chev${isExpanded ? ' is-open' : ''}`}
+          aria-expanded={isExpanded}
+          aria-label={label ? `${verb} ${label}` : verb}
+          onClick={e => { e.stopPropagation(); onToggle() }}
+          onKeyDown={onKeyDown}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        </button>
+      ) : <span className="st-chev-space" aria-hidden="true" />}
+      {children}
+    </span>
   )
 }
