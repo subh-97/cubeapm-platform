@@ -1,0 +1,109 @@
+/* PostgreSQL Query Insights (docs/query-insights/DESIGN.md). Almost everything
+   on the page is the service page's and Infra's own classes; this file holds
+   only what a database adds: SQL in cells, small chips for databases, tables
+   and roles, the snapshot bar, the plan's details, and the drawer's host. */
+
+/* The body and the drawer's host: the drawer sits over the scrolling content,
+   beside it rather than in it, so it stays while the tables scroll. */
+.pg-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pg-drawer-host { position: absolute; inset: 0 -16px -8px -16px; pointer-events: none; z-index: 20; overflow: hidden; }
+.pg-drawer-host > * { pointer-events: auto; }
+
+.pg-muted { color: var(--text-muted); font-size: 11.5px; }
+.pg-load-title { font-weight: 500; }
+.pg-load-panel .panel-head-left { display: inline-flex; align-items: center; gap: 6px; }
+
+/* SQL in a cell: two lines at most, never broken mid-token (R12). */
+.pg-sql-clamp {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  white-space: normal; word-break: normal; overflow-wrap: normal; font-size: 11px; line-height: 1.45; max-width: 520px; text-align: left;
+}
+.pg-sql-btn { all: unset; cursor: pointer; display: block; }
+.pg-sql-btn:hover .pg-sql-clamp { color: var(--brand); }
+.pg-sql-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 3px; }
+.pg-nudge-sql { font-size: 12px; font-weight: 600; max-width: 520px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Chips: a database, a table, an application, a role in a chain. Neutral, as
+   the service page's kind chip is; the Root blocker chip is the one that is a
+   severity, and goes through the status tint. */
+.pg-table-chip, .pg-app-chip, .pg-role-chip {
+  display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 3px; margin-right: 4px;
+  border: 1px solid var(--border-panel); color: var(--text-secondary); background: var(--panel); white-space: nowrap; vertical-align: middle;
+}
+.pg-app-chip { font-family: var(--font-mono); }
+.pg-role-chip { text-transform: uppercase; letter-spacing: .3px; font-size: 9px; font-weight: 600; color: var(--text-muted); }
+.pg-root-chip {
+  display: inline-block; margin-left: 8px; font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 99px;
+  background: var(--critical-tint); color: var(--critical-fg); font-family: var(--font-sans); vertical-align: middle;
+}
+.pg-cost-chip {
+  display: inline-block; margin-left: 8px; font-size: 9.5px; font-weight: 600; padding: 1px 6px; border-radius: 99px;
+  border: 1px solid var(--border-strong); color: var(--text-primary); background: var(--panel-2);
+}
+.pg-blocking-q { display: inline-flex; align-items: flex-start; gap: 6px; }
+.pg-caller-name { display: inline-flex; align-items: center; gap: 7px; }
+
+/* An idle-in-transaction age carries its severity in its text colour. */
+.pg-idle.warning { color: var(--warning-fg); }
+.pg-idle.critical { color: var(--critical-fg); }
+
+.pg-link { all: unset; cursor: pointer; color: var(--brand); font-size: 11.5px; margin-right: 6px; }
+.pg-link:hover { text-decoration: underline; }
+.pg-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 3px; }
+
+/* Top Queries' split. */
+.pg-open-detail { display: inline-flex; align-items: center; gap: 4px; }
+.pg-open-detail svg { width: 12px; height: 12px; }
+.pg-search-status { display: inline-flex; align-items: center; gap: 10px; }
+.pg-hidden-note { color: var(--text-muted); font-size: 11px; }
+.split-breakdown-title { padding: 10px 14px 2px; font-size: 11px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .4px; }
+
+/* The snapshot bar: ‹ picker › and its note. */
+.pg-snap-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border-subtle); }
+.panel-head.is-stacked .pg-snap-bar { padding: 8px 0 0; border-bottom: 0; }
+.pg-snap-bar .hbtn.icon-only { padding: 5px 6px; }
+.pg-snap-bar .hbtn svg { width: 14px; height: 14px; }
+.pg-filter-chip {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-secondary);
+  border: 1px solid var(--border-panel); border-radius: 99px; padding: 2px 4px 2px 9px; background: var(--panel);
+}
+.pg-filter-chip button { all: unset; cursor: pointer; padding: 0 5px; color: var(--text-muted); }
+.pg-filter-chip button:hover { color: var(--text-primary); }
+.pg-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); cursor: pointer; }
+.pg-context-line { margin: 8px 0 0; font-size: 12px; color: var(--text-secondary); }
+.pg-context-line strong { color: var(--text-primary); font-weight: 600; }
+
+.pg-tree-tools { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border-subtle); }
+.pg-tree-tools .pg-muted { margin-right: auto; }
+
+/* Query Detail. */
+.pg-sql-panel { padding: 12px 14px; }
+.pg-sql-panel .generated-query, .pg-sql-panel > div:first-child { margin: 0; }
+.pg-sql-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 10px; font-size: 12px; color: var(--text-secondary); }
+.pg-sql-meta .hbtn.icon-only { padding: 4px 5px; }
+.pg-sql-meta .hbtn svg { width: 13px; height: 13px; }
+.pg-slow-panel { padding: 0; }
+.pg-plan-node { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 12px; }
+.pg-plan-node strong { font-weight: 600; color: var(--text-primary); }
+.pg-plan-hint { margin: 0; padding: 10px 14px; font-size: 12px; color: var(--text-secondary); border-top: 1px solid var(--border-subtle); }
+.pg-plan-attrs { margin: 0; padding: 10px 14px 14px; border-top: 1px solid var(--border-subtle); display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 18px; }
+.pg-plan-attrs-head { grid-column: 1 / -1; font-size: 11px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .4px; margin-bottom: 4px; }
+.pg-plan-attr { display: flex; justify-content: space-between; gap: 10px; font-size: 11.5px; border-bottom: 1px dashed var(--border-subtle); padding: 3px 0; }
+.pg-plan-attr dt { color: var(--text-muted); }
+.pg-plan-attr dd { margin: 0; color: var(--text-primary); text-align: right; }
+.pg-plan-json { margin: 12px 14px 14px; }
+
+.pg-drawer-query { padding: 14px; font-size: 12.5px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+
+/* The Instance picker in the tab strip: the Endpoint strip's picker, at the
+   service picker's place and width. */
+.subtab-left .filter-select.pg-instance-select {
+  flex: 0 1 auto; width: 300px; min-width: 0; height: 30px; justify-content: flex-start; gap: 10px;
+  background: none; border: 1px solid var(--border-panel);
+}
+.subtab-left .filter-select.pg-instance-select .filter-value { justify-content: space-between; }
+.subtab-left .filter-select.pg-instance-select:hover,
+.subtab-left .filter-select.pg-instance-select.dd-open { background: none; border-color: var(--border-strong); }
+.pg-split .split-ep-ep { align-items: flex-start; }
+.pg-split .pg-split-sql { max-width: none; font-size: 11px; }
+.pg-snap-bar .filter-select { min-width: 210px; }

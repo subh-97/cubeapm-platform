@@ -1,6 +1,8 @@
-/* Alerts on Home (docs/alerts/DESIGN.md D13): a nudge about the worst firing
-   alert. A card filled with the panel tint, no outline or shadow; severity
-   lives in the icon's tint and the words, not in a coloured bar. */
+/* The nudge (Nudge.jsx): Home's word about the worst firing alert
+   (docs/alerts/DESIGN.md D13), and Query Insights' findings
+   (docs/query-insights/DESIGN.md D11). A card filled with the panel tint, no
+   outline or shadow; severity lives in the icon's tint and the words, not in a
+   coloured bar. The class names keep Home's, where the nudge began. */
 
 .home-nudge {
   display: flex; align-items: center; gap: 14px;
@@ -29,3 +31,13 @@
 
 .home-nudge-action { flex: none; text-decoration: none; }
 .home-nudge-action svg { width: 13px; height: 13px; }
+
+/* Several findings in one nudge: one line each, the facts after it. */
+.home-nudge-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.home-nudge-list .home-nudge-title { font-size: 12.5px; }
+.home-nudge-inline {
+  display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 0; border: 0; background: none;
+  font: inherit; font-size: 12px; color: var(--brand); cursor: pointer; text-decoration: none;
+}
+.home-nudge-inline:hover { text-decoration: underline; }
+.home-nudge-inline svg { width: 12px; height: 12px; }

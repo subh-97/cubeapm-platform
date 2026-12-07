@@ -131,3 +131,25 @@ export function colorForName(name, names) {
   const i = names.indexOf(name)
   return paletteColor(i === -1 ? 0 : i)
 }
+
+/**
+ * PostgreSQL wait types (docs/query-insights/DESIGN.md D13): one colour per
+ * type, the same on every chart, so CPU reads as CPU on the instance's load
+ * and on one query's. Series identity only: none of them is a status hue (the
+ * production chart drew IPC red, R4). A wait type this list does not name, and
+ * every other slice (query, database, user…), takes `sliceColor` instead.
+ */
+export const WAIT_COLORS = {
+  Lock: '#8B5CF6',
+  CPU: '#3B82F6',
+  IO: '#14B8A6',
+  IPC: '#F472B6',
+  LWLock: '#06B6D4',
+  Client: '#818CF8',
+}
+
+/** A slice's layer colour: its wait type's, or its place in the infra palette. */
+export function sliceColor(key, i) {
+  const type = String(key).split(':')[0]
+  return WAIT_COLORS[type] ?? infraColor(i)
+}

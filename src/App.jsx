@@ -24,7 +24,7 @@ import { BROWSER_APPS, BROWSER_SOURCE_MAP_SEED } from '@/data/browser'
 import { TIME_PRESETS, DEFAULT_PRESET, rangeLabel } from '@/utils/timeRange'
 import { filtersToChips } from '@/utils/tracesHandoff'
 import { useTheme } from '@/hooks/useTheme'
-import { parseRoute, canonicalUrl, routeUrl, serviceUrl, traceUrl, alertEditorUrl, DEFAULT_SERVICE_TAB } from '@/utils/route'
+import { parseRoute, canonicalUrl, routeUrl, serviceUrl, traceUrl, alertEditorUrl, pgUrl, DEFAULT_SERVICE_TAB } from '@/utils/route'
 import { requestLeave } from '@/utils/leaveGuard'
 import { ServiceAlertsPanel } from '@/components/alerts/service/ServiceAlerts'
 import { traceViewFor } from '@/data/traceResolvers'
@@ -128,6 +128,11 @@ export default function App() {
   // What a link asked for, whatever kind of resource that source drills into.
   const [infraResource, setInfraResource] = useState(null)
   const [infraExpanded, setInfraExpanded] = useState({})
+  // PostgreSQL is the one Infra source whose place is in the URL
+  // (docs/query-insights/DESIGN.md D12): on its paths it is the source, and
+  // its instance, tab and query come from the path.
+  const pgRoute = route.view === 'infra' ? route.pg ?? null : null
+  const activeInfraSource = pgRoute ? 'postgres' : infraSource
   const [hiddenNavItems, setHiddenNavItems] = useState(() => new Set())
   // The Browser page's settings, held here because the drawer that edits them
   // is unmounted whenever it closes. Path patterns start empty, as production's
@@ -296,6 +301,11 @@ export default function App() {
       setSettingsOpen(false)
       return
     }
+    if (link.view === 'infra' && link.source === 'postgres') {
+      go(pgUrl({ instance: link.resource ?? null, tab: link.tab, queryId: link.queryId }))
+      setSettingsOpen(false)
+      return
+    }
     if (link.view === 'infra') {
       setInfraSource(link.source)
       // A record names its resource the way its agent spelled it, which is not
@@ -452,8 +462,8 @@ export default function App() {
                           {s.children.filter(c => !hiddenNavItems.has(c.id)).map(c => (
                             <div
                               key={c.id}
-                              className={`svc-sidebar-item svc-sidebar-child${infraSource === c.id ? ' active' : ''}`}
-                              onClick={() => { setInfraSource(c.id); setInfraHost(null); setInfraResource(null) }}
+                              className={`svc-sidebar-item svc-sidebar-child${activeInfraSource === c.id ? ' active' : ''}`}
+                              onClick={() => { setInfraSource(c.id); setInfraHost(null); setInfraResource(null); if (pgRoute) showView('infra') }}
                             >
                               <span className="svc-sidebar-name">{c.label}</span>
                             </div>
@@ -464,13 +474,18 @@ export default function App() {
                   )
                 }
                 if (hiddenNavItems.has(s.id)) return null
-                const isActive = infraSource === s.id
+                const isActive = activeInfraSource === s.id
                 const count = s.id === 'host' ? infraHosts.length : s.count
+                // PostgreSQL opens on its own path; leaving it for another
+                // source leaves that path for Infrastructure's.
+                const pick = s.id === 'postgres'
+                  ? () => go(pgUrl())
+                  : () => { setInfraSource(s.id); setInfraHost(null); setInfraResource(null); if (pgRoute) showView('infra') }
                 return (
                   <div
                     key={s.id}
                     className={`svc-sidebar-item${isActive ? ' active' : ''}${s.enabled ? '' : ' disabled'}`}
-                    onClick={s.enabled ? () => { setInfraSource(s.id); setInfraHost(null); setInfraResource(null) } : undefined}
+                    onClick={s.enabled ? pick : undefined}
                     title={s.enabled ? s.label : `${s.label} - no data connected yet`}
                   >
                     <InfraIcon id={s.id} />
@@ -581,9 +596,11 @@ export default function App() {
               />
             ) : isInfra ? (
               <InfraView
-                key={`${infraSource}:${infraResource ?? ''}`}
+                key={`${activeInfraSource}:${pgRoute ? '' : infraResource ?? ''}`}
                 goHome={goHome}
-                source={infraSource}
+                source={activeInfraSource}
+                pg={pgRoute}
+                onOpenTrace={openTrace}
                 resource={infraResource}
                 selectedHost={infraHost}
                 setSelectedHost={setInfraHost}

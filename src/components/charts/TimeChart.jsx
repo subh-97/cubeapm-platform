@@ -76,7 +76,7 @@ export function SvcTooltip({ active, payload, color, unit, formatVal, nowMs, sup
  * drawn in the modal leaves the page's charts behind the overlay alone without
  * having been told where it is.
  */
-export function TimeChart({ win, onFocus, height, className, onWidth, children }) {
+export function TimeChart({ win, onFocus, onPick, height, className, onWidth, children }) {
   const frame = useContext(ChartFrameContext)
   const [wrapRef, width] = useMeasuredWidth()
   // A series budget sizes its cap from the plot it draws into, and only the
@@ -84,7 +84,7 @@ export function TimeChart({ win, onFocus, height, className, onWidth, children }
   // width, so the owner settles on one value.
   useEffect(() => { if (width > 0) onWidth?.(width) }, [width, onWidth])
   const axis = useMemo(() => buildTimeAxis(win, { width }), [win, width])
-  const focus = useTimeFocus(win, { onFocus, brush: frame?.brush !== false })
+  const focus = useTimeFocus(win, { onFocus, onPick, brush: frame?.brush !== false })
   const framed = frame
     ? { ...focus, chartProps: { ...focus.chartProps, syncId: frame.syncId, syncMethod: frame.syncMethod } }
     : focus

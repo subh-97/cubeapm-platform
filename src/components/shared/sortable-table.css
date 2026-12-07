@@ -14,3 +14,33 @@
    the pointer too, so hovering it does not read as un-picking it. */
 .table-scroll tbody tr.selected,
 .table-scroll tbody tr.selected:hover { background: var(--brand-muted); }
+
+/* Tree mode (SortableTable's `tree`): the first cell of every row.
+
+   The look is the trace waterfall's (.tw-guide, .tw-chev in index.css), kept
+   apart so neither moves with the other. A guide is one level's 13px step with
+   a line down its left edge; the line is drawn against the cell, not the
+   content, so it runs the full height of the row and the guides of a subtree
+   join into one rule from row to row. The chevron points right while the row
+   is closed and down once it is open; a row with nothing under it keeps a
+   blank the chevron's width, so every name at one depth starts in line. */
+.table-scroll td.st-tree-td { position: relative; }
+.st-tree-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.st-indent { display: flex; flex-shrink: 0; align-self: stretch; }
+.st-guide { width: 13px; flex-shrink: 0; }
+.st-guide::before {
+  content: ''; position: absolute; top: 0; bottom: 0;
+  border-left: 1px solid var(--border-panel);
+}
+
+.st-chev {
+  width: 16px; height: 16px; flex-shrink: 0; padding: 0; border: 0; border-radius: 3px;
+  background: none; color: var(--text-muted); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.st-chev svg { width: 11px; height: 11px; transform: rotate(-90deg); transition: transform .12s; }
+.st-chev.is-open svg { transform: rotate(0deg); }
+/* A hovered row is already --panel-2, so the chevron's own hover steps past it. */
+.st-chev:hover { background: var(--border-subtle); color: var(--text-primary); }
+.st-chev:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.st-chev-space { width: 16px; flex-shrink: 0; }

@@ -129,3 +129,13 @@ test('Infra colours a fleet from the Browser palette, so no host wears a status 
     assert.ok(h >= 180 && h <= 285, `${infraColor(i)} has hue ${h?.toFixed(0)}°`)
   }
 })
+
+test('wait-type colours never spend a status hue, and are distinct', async () => {
+  const { WAIT_COLORS, sliceColor } = await import('./chartPalette.js')
+  const STATUS_HEX = /^#(22C55E|F59E0B|EF4444|34D399|EAB308|F97316|FB7185)$/i
+  const colors = Object.values(WAIT_COLORS)
+  for (const c of colors) assert.ok(!STATUS_HEX.test(c), c)
+  assert.equal(new Set(colors).size, colors.length)
+  assert.equal(sliceColor('Lock: tuple', 4), WAIT_COLORS.Lock)
+  assert.ok(!STATUS_HEX.test(sliceColor('appdb', 3).slice(0, 7)))
+})

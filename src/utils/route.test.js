@@ -207,3 +207,26 @@ test('dashboard paths: the list, a dashboard, the builder new and edit', () => {
   assert.equal(routeUrl({ view: 'dashboardEditor', dashboardId: '7' }), '/dashboards/7/edit')
   assert.equal(canonicalUrl('/dashboards/101', '?var-service=a'), '/dashboards/101?var-service=a', 'the variables stay in the URL')
 })
+
+// Query Insights speaks production's paths (docs/query-insights/DESIGN.md D12).
+test('PostgreSQL Query Insights paths round-trip, production slugs included', async () => {
+  const { pgUrl } = await import('./route.js')
+  const pg = p => parseRoute(p).pg
+  assert.deepEqual(pg('/infrastructure/postgresql'), { instance: null, tab: 'top-queries', queryId: null })
+  assert.deepEqual(pg('/infrastructure/postgresql/aurora-pg-insights/insights'), { instance: 'aurora-pg-insights', tab: 'top-queries', queryId: null })
+  assert.deepEqual(pg('/infrastructure/postgresql/aurora-pg-insights/insights/dimensions'), { instance: 'aurora-pg-insights', tab: 'top-queries', queryId: null })
+  assert.deepEqual(pg('/infrastructure/postgresql/aurora-pg-insights/insights/top-queries/6866536492582542706'), { instance: 'aurora-pg-insights', tab: 'query', queryId: '6866536492582542706' })
+  assert.deepEqual(pg('/infrastructure/postgresql/aurora-pg-insights/insights/locks'), { instance: 'aurora-pg-insights', tab: 'locks', queryId: null })
+  assert.deepEqual(pg('/infrastructure/postgresql/aurora-pg-insights/metrics'), { instance: 'aurora-pg-insights', tab: 'metrics', queryId: null })
+  assert.equal(parseRoute('/infrastructure/postgresql/x').view, 'infra')
+  for (const r of [
+    { instance: 'aurora-pg-insights', tab: 'top-queries', queryId: null },
+    { instance: 'aurora-pg-insights', tab: 'query', queryId: '6866536492582542706' },
+    { instance: 'aurora-pg-insights', tab: 'locks', queryId: null },
+    { instance: 'aurora-pg-insights', tab: 'active', queryId: null },
+    { instance: 'aurora-pg-insights', tab: 'metrics', queryId: null },
+  ]) assert.deepEqual(parseRoute(pgUrl(r)).pg, r, pgUrl(r))
+  // The page's own query string (slice, view, snapshot) rides along untouched.
+  assert.equal(canonicalUrl('/infrastructure/postgresql/aurora-pg-insights/insights/dimensions', '?slice=user'), '/infrastructure/postgresql/aurora-pg-insights/insights?slice=user')
+  assert.equal(canonicalUrl('/infrastructure', ''), '/infrastructure')
+})

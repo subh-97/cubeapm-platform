@@ -34,6 +34,17 @@ export const THRESHOLDS = Object.freeze({
   errorRatePct: Object.freeze({ warn: 1, critical: 3 }),
 })
 
+// PostgreSQL Query Insights (docs/query-insights/DESIGN.md D13), kept apart
+// from the service badges' THRESHOLDS so those stay exactly as pinned. Load per
+// vCPU: sessions wanting a core per core the host has. Blocked: the most
+// sessions waiting behind one blocker at once. Idle in transaction: seconds a
+// session held a transaction open while doing nothing.
+export const PG_THRESHOLDS = Object.freeze({
+  dbLoadPerVcpu: Object.freeze({ warn: 0.7, critical: 1 }),
+  blockedSessions: Object.freeze({ warn: 1, critical: 3 }),
+  idleTxnSec: Object.freeze({ warn: 5, critical: 30 }),
+})
+
 export function statusForLatency(ms) {
   if (ms == null) return STATUS.neutral
   if (ms >= THRESHOLDS.latencyP90Ms.critical) return STATUS.critical
@@ -47,6 +58,18 @@ export function statusForErrorRate(pct) {
   if (pct >= THRESHOLDS.errorRatePct.warn) return STATUS.warning
   return STATUS.healthy
 }
+
+// The three PostgreSQL scales, each inclusive at its threshold, as the latency
+// and error scales are. Null or not a number says nothing.
+const atLeast = (v, t) => {
+  if (typeof v !== 'number' || Number.isNaN(v)) return STATUS.neutral
+  if (v >= t.critical) return STATUS.critical
+  if (v >= t.warn) return STATUS.warning
+  return STATUS.healthy
+}
+export const statusForDbLoad = loadPerVcpu => atLeast(loadPerVcpu, PG_THRESHOLDS.dbLoadPerVcpu)
+export const statusForBlocked = peakBlocked => atLeast(peakBlocked, PG_THRESHOLDS.blockedSessions)
+export const statusForIdleTxn = seconds => atLeast(seconds, PG_THRESHOLDS.idleTxnSec)
 
 /**
  * Google's Core Web Vitals bands, in the units the Browser page reads them in:

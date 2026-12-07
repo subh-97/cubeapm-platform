@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, createContext, useContext } from 'react'
+import { useState, useMemo, useCallback, createContext, useContext, lazy, Suspense } from 'react'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts'
 import {
   INFRA_SOURCE_INDEX, infraHostsForWindow, HOST_PROCESSES,
@@ -45,6 +45,10 @@ import '@/components/charts/legend-line-chart.css'
 // component on the page to tell them all the same thing. The page publishes
 // them once instead, and a chart asks for them where it is drawn.
 const InfraTime = createContext({ win: null, setTimeRange: () => {}, syncId: undefined })
+
+// PostgreSQL's Query Insights is a page of its own (docs/query-insights/), and
+// loads apart from the main bundle as Alerts and Dashboards do.
+const PostgresView = lazy(() => import('@/pages/PostgresView'))
 
 /* ============ Tables ============ */
 
@@ -1342,7 +1346,7 @@ const K8S_EMPTY_COLUMNS = {
   'k8s-statefulset': ['StatefulSet', 'Namespace', 'Desired', 'Ready'],
 }
 
-export default function InfraView({ goHome, source, resource, selectedHost, setSelectedHost, timeRange, setTimeRange, settingsOpen, setSettingsOpen, setToast, onOpenLink }) {
+export default function InfraView({ goHome, source, resource, pg, selectedHost, setSelectedHost, timeRange, setTimeRange, settingsOpen, setSettingsOpen, setToast, onOpenLink, onOpenTrace }) {
   const win = useMemo(() => resolveWindow(timeRange), [timeRange])
 
   // Every row on this page is "what the selected window held", so the lists are
@@ -1449,6 +1453,24 @@ export default function InfraView({ goHome, source, resource, selectedHost, setS
           <div>{sourceLabel} - connect an integration to start ingesting metrics.</div>
         </div>
       </div>
+    )
+  }
+
+  if (source === 'postgres') {
+    return (
+      <Suspense fallback={<div className="svc-main infra-main" aria-busy="true" />}>
+        <PostgresView
+          goHome={goHome}
+          pg={pg}
+          timeRange={timeRange}
+          setTimeRange={setTimeRange}
+          settingsOpen={settingsOpen}
+          setSettingsOpen={setSettingsOpen}
+          setToast={setToast}
+          onOpenLink={onOpenLink}
+          onOpenTrace={onOpenTrace}
+        />
+      </Suspense>
     )
   }
 

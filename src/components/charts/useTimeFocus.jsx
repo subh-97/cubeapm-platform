@@ -60,8 +60,12 @@ function bucketFrom(win, activeLabel) {
  * @param {boolean} [opts.brush] false keeps the hover (and so the tooltip) but
  *        takes the drag away: the earlier chart of a Compare, where a drag
  *        would zoom the page into the past
+ * @param {(ms: number) => void} [opts.onPick] called with the middle of the
+ *        bucket a reader CLICKED (pressed and released below the drag slop),
+ *        for a page that reads a chart as an index of moments (Query
+ *        Insights' snapshots). Without it a click does nothing, as before.
  */
-export function useTimeFocus(win, { onFocus, kind = 'time', enabled = true, brush = true } = {}) {
+export function useTimeFocus(win, { onFocus, kind = 'time', enabled = true, brush = true, onPick } = {}) {
   const [sel, setSel] = useState(null) // { fromMs, toMs, x1, x2 } while dragging
   // Which chart the pointer is actually in. Charts that share a syncId all go
   // active together — that is the point of syncing — but only one of them is
@@ -105,6 +109,12 @@ export function useTimeFocus(win, { onFocus, kind = 'time', enabled = true, brus
       const s = sel
       anchor.current = null
       setSel(null)
+      // A click, not a drag: the range stays, and a page that picks moments
+      // off the chart hears which one.
+      if (a && !a.moved) {
+        onPick?.(a.bucket.ms + (win.step * 1000) / 2)
+        return
+      }
       if (!a || !s || !a.moved) return
       const stepMs = win.step * 1000
       const lo = Math.min(s.fromMs, s.toMs)
@@ -123,7 +133,7 @@ export function useTimeFocus(win, { onFocus, kind = 'time', enabled = true, brus
     }
     document.addEventListener('mouseup', onUp)
     return () => document.removeEventListener('mouseup', onUp)
-  }, [enabled, sel, win, onFocus])
+  }, [enabled, sel, win, onFocus, onPick])
 
   const onMouseDown = useCallback((state, ev) => {
     if (!enabled || !brush) return
