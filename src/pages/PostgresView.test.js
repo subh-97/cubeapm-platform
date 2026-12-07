@@ -120,3 +120,21 @@ test('one duration formatter and one wait wording (R8, R18, C3)', () => {
   assert.equal(fmtWait(null, null), 'CPU')
   assert.equal(fmtWait('Lock', 'tuple'), 'Lock: tuple')
 })
+
+test('Query Detail\'s Blocking section, under the plan: both directions in one small table, or one line', () => {
+  const pg = id => render({ instance: PG_INSTANCES[0].id, tab: 'query', queryId: id })
+  const section = html => html.slice(html.indexOf('class="panel pg-query-blocking"'), html.indexOf('</table>', html.indexOf('class="panel pg-query-blocking"')) + 8)
+  // transfer waits behind the lock-holder, and holds payout up when it holds the row itself.
+  const transfer = pg('9400689230595851307')
+  assert.ok(transfer.indexOf('Execution plan (estimated)') < transfer.indexOf('class="panel pg-query-blocking"'), 'under the plan')
+  const t = section(transfer)
+  assert.match(t, />Blocked by</)
+  assert.match(t, />Blocking</)
+  assert.match(t, /FOR UPDATE/, 'the lock-holder is its root blocker')
+  assert.match(t, /balance - \?/, 'payout waits on it')
+  assert.match(t, /Open in Locks/)
+  // The missing-index lookup never waited on a lock: one muted line, no table.
+  const lookup = pg('6866536492582542706')
+  assert.match(lookup, /No lock waits involved this query in this range\./)
+  assert.doesNotMatch(lookup.slice(lookup.indexOf('class="panel pg-query-blocking"'), lookup.indexOf('class="panel pg-query-blocking"') + 1500), /<table>/)
+})

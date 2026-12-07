@@ -116,3 +116,10 @@
 .pg-load-card .drill2-chart { padding: 6px 8px 0 0; }
 .pg-load-card .drill2-legend { padding: 6px 0 6px 12px; gap: 8px; }
 .runtime-chart-card .clbl-text .infotip-btn { margin-left: 4px; vertical-align: middle; }
+
+/* Query Detail's Blocking section: one small table, or one muted line. */
+.pg-query-blocking .pg-sql-line { display: inline-block; max-width: 520px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; font-size: 11px; }
+.pg-query-blocking tbody tr { cursor: pointer; }
+.pg-query-blocking .pg-open-locks { display: inline-flex; align-items: center; gap: 3px; margin-right: 0; }
+.pg-query-blocking .pg-open-locks svg { width: 12px; height: 12px; }
+.pg-blocking-none { margin: 0; padding: 12px 14px; font-size: 12px; color: var(--text-muted); }

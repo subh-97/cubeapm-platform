@@ -555,6 +555,12 @@ Each item is a decision's detail that changed once built. The reason follows eac
 - **D1, filters (review, 2026-12-07).** The instance strip's Database and User filters were removed at the user's request; the strip holds the Instance picker alone.
   - Neither filter is production's, and they applied unevenly across the tabs (Locks' grouping and Metrics ignored them).
   - The load chart's Database and User slices still show load by database and by role, and Top Queries' search still takes `database:` and `user:`.
+- **D5, Blocking (review, 2026-12-07).** Query Detail has a small **Blocking** section under the plan, at the user's request. It is Locks' By query grouping narrowed to this one query, in a single `SortableTable`:
+  - "Blocking" rows are the queries it held up; "Blocked by" rows are the root blockers that held it up.
+  - Each row shows max wait, occurrences and last seen, and a row opens the other query.
+  - The head links to Locks.
+  - A query that never took part in a lock wait shows one muted line instead of an empty state, so the section stays small.
+  - Opening another query (from a row, the picker or a link) scrolls the page back to the top. Kept at the old scroll, a click far down read as the table reshuffling, not as a new query.
 - **D5, D11 (review, 2026-12-07).** Query Detail no longer shows the findings note or its four scorecards (Load, Calls / min, Avg latency, Rows / call), at the user's request. It reads as production's page: the query, the six charts, the plan, samples, slow executions and Called by.
   - The plan's own Seq Scan hint remains.
   - Locks keeps its nudge about the worst blocker.
