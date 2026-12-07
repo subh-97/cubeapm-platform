@@ -54,8 +54,6 @@
 /* Top Queries' split. */
 .pg-open-detail { display: inline-flex; align-items: center; gap: 4px; }
 .pg-open-detail svg { width: 12px; height: 12px; }
-.pg-search-status { display: inline-flex; align-items: center; gap: 10px; }
-.pg-hidden-note { color: var(--text-muted); font-size: 11px; }
 .split-breakdown-title { padding: 10px 14px 2px; font-size: 11px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .4px; }
 
 /* The snapshot bar: ‹ picker › and its note. */
@@ -104,6 +102,17 @@
 .subtab-left .filter-select.pg-instance-select .filter-value { justify-content: space-between; }
 .subtab-left .filter-select.pg-instance-select:hover,
 .subtab-left .filter-select.pg-instance-select.dd-open { background: none; border-color: var(--border-strong); }
-.pg-split .split-ep-ep { align-items: flex-start; }
-.pg-split .pg-split-sql { max-width: none; font-size: 11px; }
 .pg-snap-bar .filter-select { min-width: 210px; }
+/* Top Queries: production's table in the platform's. A query id stays on one
+   line (production wrapped it over three, R3); SQL clamps to two lines. */
+.pg-top-queries .pg-query-id { white-space: nowrap; font-size: 11px; color: var(--text-secondary); }
+.pg-top-queries tbody tr { cursor: pointer; }
+/* Seven columns in the instance's width: the SQL wraps to its two lines
+   sooner, and cells sit a little closer than the default table's. */
+.pg-top-queries .pg-sql-clamp { max-width: 300px; }
+.pg-top-queries th, .pg-top-queries td { padding-left: 10px; padding-right: 10px; }
+/* The load drilldown as a chart card (Query Detail's sixth chart): the card
+   already pads, so the frame's own padding goes, and the legend narrows. */
+.pg-load-card .drill2-chart { padding: 6px 8px 0 0; }
+.pg-load-card .drill2-legend { padding: 6px 0 6px 12px; gap: 8px; }
+.runtime-chart-card .clbl-text .infotip-btn { margin-left: 4px; vertical-align: middle; }

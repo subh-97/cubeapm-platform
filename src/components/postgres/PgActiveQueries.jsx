@@ -17,7 +17,7 @@ import PgSessionDrawer from './PgSessionDrawer'
  * one; ‹ › step through them, and the picker lists them all. The line over the
  * table is production's context line, carrying GCP's summary.
  */
-export default function PgActiveQueries({ win, instanceId, snapMs, onSnap, onOpenQuery, onOpenLocks, filter }) {
+export default function PgActiveQueries({ win, instanceId, snapMs, onSnap, onOpenQuery, onOpenLocks }) {
   const [onlyBlocking, setOnlyBlocking] = useState(false)
   const [drawerKey, setDrawerKey] = useState(null)
 
@@ -25,7 +25,7 @@ export default function PgActiveQueries({ win, instanceId, snapMs, onSnap, onOpe
   const cur = times.includes(snapMs) ? snapMs : (snapMs != null && !onlyBlocking ? snapMs : times[0] ?? null)
   const snap = useMemo(() => (cur != null ? pgSnapshotAt(instanceId, cur, win.nowSec) : null), [instanceId, cur, win.nowSec])
 
-  const sessions = useMemo(() => (snap ? snap.sessions.filter(s => !filter || filter({ database: s.database, user: s.user })) : []), [snap, filter])
+  const sessions = useMemo(() => snap?.sessions ?? [], [snap])
   const active = useMemo(() => sessions
     .filter(s => s.state !== 'idle')
     .map(s => ({ ...s, key: String(s.pid), queryAgeMs: s.queryStartMs != null ? cur - s.queryStartMs : null, xactAgeMs: s.xactStartMs != null ? cur - s.xactStartMs : null }))

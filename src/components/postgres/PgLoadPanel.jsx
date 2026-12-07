@@ -24,6 +24,7 @@ const SLICE_BY_LABEL = Object.fromEntries(PG_SLICES.map(s => [s.label, s.id]))
 export default function PgLoadPanel({
   win, instanceId, slice, onSlice, slices = PG_SLICES.map(s => s.id), filter, title = 'DB load', unit = 'AAS',
   selected, setSelected, defaultSelected = null, intervals, marker, onPick, ceiling = true, syncId, onFocus, info,
+  card = false, cardTitle,
 }) {
   const [search, setSearch] = useState('')
   // Locks opens with the Lock layer isolated (D7); a reader clears it like any.
@@ -48,7 +49,9 @@ export default function PgLoadPanel({
           pct: l.pct,
         })),
         layerSeries: d.layers.map(l => ({ key: l.key, series: l.series })),
-        total: { label: 'Total', value: d.total.aas, series: d.total.series },
+        // No Total row or line: here it is only the stack's own top, which the
+        // layers already draw. The axis still has to reach it.
+        stackTop: Math.max(0, ...d.total.series.map(p => p.value ?? 0)),
       }
       cache.set(w, out)
       return out
@@ -62,11 +65,10 @@ export default function PgLoadPanel({
       <DrilldownPlot
         layers={d.layers}
         layerSeries={d.layerSeries}
-        total={d.total}
+        maxValue={d.stackTop}
         renderValue={(v, row) => (
           <>{fmtAas(v)}<span className="drill2-unit"> {unit}{row ? ` · ${fmtPct(row.pct)}` : ''}</span></>
         )}
-        renderTotal={v => `${fmtAas(v)} ${unit}`}
         tooltipFormat={v => `${fmtAas(v)} ${unit}`}
         axisFormat={v => fmtAas(v)}
         ceiling={ceiling && d.vcpus ? { value: d.vcpus, label: `${d.vcpus} vCPUs` } : null}
@@ -78,6 +80,7 @@ export default function PgLoadPanel({
         selected={sel}
         setSelected={setSel}
         searchNoun={slice === 'wait_type' ? 'wait types' : slice === 'query' ? 'queries' : `${SLICE_LABEL[slice].toLowerCase()}s`}
+        height={card ? 200 : 260}
         syncId={syncId}
         win={w}
         onFocus={onFocus}
@@ -88,6 +91,21 @@ export default function PgLoadPanel({
   const chartTitle = `${title} by ${SLICE_LABEL[slice]}`
   const view = { win, comparable: true, render: plot }
   const options = slices.map(id => SLICE_LABEL[id])
+
+  // As one chart card in a grid of them (Query Detail's "Sessions Running It,
+  // by Wait Type", production's sixth chart): the card's header and height,
+  // a fixed slice, the legend beside the plot as production draws it.
+  if (card) {
+    return (
+      <div className="runtime-chart-card rt-half pg-load-card">
+        <div className="clbl">
+          <span className="clbl-text">{cardTitle}{info && <InfoTip label={`About ${cardTitle}`}>{info}</InfoTip>}</span>
+          <ChartActions title={cardTitle} view={{ win, comparable: true, render: plot }} />
+        </div>
+        {plot(win)}
+      </div>
+    )
+  }
 
   return (
     <div className="panel pg-load-panel">
@@ -107,7 +125,7 @@ export default function PgLoadPanel({
             )}
           </InfoTip>
         </div>
-        <ChartActions title={chartTitle} total="Total" view={view} />
+        <ChartActions title={chartTitle} view={view} />
       </div>
       {plot(win)}
     </div>

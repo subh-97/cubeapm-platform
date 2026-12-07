@@ -52,34 +52,45 @@ test('the fleet and every tab of both instances render on every window, with no 
   }
 })
 
-test('the frame: an Instance strip with Database and User, five tabs, Locks counting its roots', () => {
+test('the frame: an Instance strip and no other filter, five tabs, Locks counting its roots, no scorecards', () => {
   const html = render({ instance: PG_INSTANCES[0].id, tab: 'top-queries' })
   for (const label of ['Top Queries', 'Query Detail', 'Locks', 'Active Queries', 'Metrics']) assert.match(html, new RegExp(`>${label}<`))
-  assert.match(html, /Instance/)
-  assert.match(html, /Database/)
-  assert.match(html, /User/)
+  assert.match(html, /title="Instance: aurora-pg-insights"/)
+  assert.doesNotMatch(html, /title="Database: ALL"/, 'no Database filter')
+  assert.doesNotMatch(html, /title="User: ALL"/, 'no User filter')
   assert.match(html, /view-tab-count">2</, 'two root blocking queries in the hour')
-  assert.match(html, /class="kpi-grid"/, 'the KPI row')
-  assert.match(html, /vs previous period/, 'every KPI compares (rule 6)')
+  // No scorecard row over the instance's tabs: the load panel leads.
+  assert.doesNotMatch(html, /class="kpi-grid"/, 'no instance scorecards')
 })
 
-test('Top Queries ranks by load and hides the system queries (R1, R2)', () => {
+test('Top Queries is production\'s table, its first seven columns, ranked by load, system queries hidden (R1, R2, R3)', () => {
   const html = render({ instance: PG_INSTANCES[0].id, tab: 'top-queries' })
+  const table = html.slice(html.indexOf('class="panel pg-top-queries"'))
+  const head = table.slice(table.indexOf('<thead>'), table.indexOf('</thead>'))
+  const labels = [...head.matchAll(/class="sortable-th-btn">([^<]+)</g)].map(m => m[1])
+  assert.deepEqual(labels, ['Query', 'Database', 'Query ID', '% of load', 'Total time', 'Calls', 'Avg latency'])
+  for (const gone of ['Rows', 'Blocks hit', 'Blocks read', 'Temp blocks']) assert.ok(!head.includes(gone), `no ${gone} column`)
+  assert.match(table, /Search by query, database or query_id \(e\.g\. query:abc AND database:value\)/, "production's search")
   const top = pgQueriesForWindow(REFERENCE_WINDOW, PG_INSTANCES[0].id).filter(q => !q.system).sort((a, b) => b.load - a.load)[0]
-  const first = html.indexOf('class="split-ep-row')
-  assert.ok(first > 0)
-  // The first row's name is the top query's text.
-  assert.ok(html.slice(first, first + 1200).includes(top.text.slice(0, 30).replace(/'/g, '&#x27;')), 'top query leads')
-  assert.doesNotMatch(html.slice(first), /pg_stat_activity WHERE pid/, 'the collector\'s own query is not listed')
-  assert.match(html, /system queries hidden/)
+  const firstRow = table.slice(table.indexOf('<tbody>'), table.indexOf('</tr>', table.indexOf('<tbody>')))
+  assert.ok(firstRow.includes(top.id), 'the query with the most load leads, its id whole on its row')
+  assert.doesNotMatch(table, /pg_stat_activity WHERE pid/, 'the collector\'s own query is not listed')
+  assert.doesNotMatch(table, /system queries hidden/, 'the title\'s scope says which queries are listed')
 })
 
-test('Query Detail opens on the top query when none is named, with its plan and findings', () => {
+test('Query Detail opens on the top query when none is named: its charts and plan, no findings or scorecards', () => {
   const html = render({ instance: PG_INSTANCES[0].id, tab: 'query', queryId: '6866536492582542706' })
   assert.match(html, /Execution plan \(estimated\)/)
   assert.match(html, /Highest cost/)
-  assert.match(html, /Row volume:/, 'the Seq Scan finding')
+  assert.doesNotMatch(html, /aria-label="Findings"/, 'no findings note')
+  assert.doesNotMatch(html, /class="kpi-grid"/, 'no scorecards')
+  assert.doesNotMatch(html, /class="panel pg-load-panel"/, 'no separate load panel')
   assert.match(html, /role="treegrid"/, 'the plan is a tree')
+  // Production's six charts, in its order and its words.
+  const titles = [...html.matchAll(/<span class="clbl-text">([^<]+)/g)].map(m => m[1])
+  assert.deepEqual(titles, ['Load (avg active executions)', 'Calls per Minute', 'Avg Latency', 'Rows per Call', 'Shared Blocks per Call', 'Sessions Running It, by Wait Type'])
+  assert.match(html, />hit_per_call</)
+  assert.match(html, />read_per_call</)
   // A Query Detail with no query named (the tab clicked before any query was).
   const unnamed = render({ instance: PG_INSTANCES[0].id, tab: 'query' }, '1h', '', { asIs: true })
   assert.match(unnamed, /Query ID/)

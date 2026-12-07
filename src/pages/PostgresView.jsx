@@ -12,7 +12,7 @@ import CardMenu, { CardActionContext } from '@/components/CardMenu'
 import { useScrollReveal, revealClass } from '@/hooks/useScrollReveal'
 import { resolveWindow, shiftWindow } from '@/data/timeWindow'
 import {
-  PG_INSTANCES, PG_SLICE_IDS, pgInstance, pgQueriesForWindow, pgKpisForWindow, pgBlockingForWindow,
+  PG_INSTANCES, PG_SLICE_IDS, pgInstance, pgQueriesForWindow, pgBlockingForWindow,
   pgFleetForWindow, pgMetricsForWindow, pgNearestSnapshot, pgBusiestSnapshotIn, lockEpisodeIn,
 } from '@/data/postgres'
 import { pgUrl, PG_TABS } from '@/utils/route'
@@ -25,9 +25,8 @@ import PgTopQueries from '@/components/postgres/PgTopQueries'
 import PgQueryDetail from '@/components/postgres/PgQueryDetail'
 import PgLocks from '@/components/postgres/PgLocks'
 import PgActiveQueries from '@/components/postgres/PgActiveQueries'
-import PgCallingServices from '@/components/postgres/PgCallingServices'
 import { PgDrawerHost } from '@/components/postgres/pgDrawerHost'
-import { fmtAas, fmtDur, fmtNum, fmtTime } from '@/components/postgres/pgFormat'
+import { fmtAas, fmtNum, fmtTime } from '@/components/postgres/pgFormat'
 import '@/components/postgres/postgres.css'
 
 // The instance page's tabs (docs/query-insights/DESIGN.md D1): production's
@@ -41,13 +40,11 @@ const TAB_META = {
   metrics: { label: 'Metrics', Icon: ChartLine },
 }
 
-const ALL = 'ALL'
-
 /**
  * PostgreSQL in Infrastructure: the fleet of instances, and an instance's
  * Query Insights (docs/query-insights/DESIGN.md). The service page's frame,
  * turned to face the database: an instance strip with Database and User
- * filters, one row of tabs, a KPI row, and the tab's body. The path is the
+ * one row of tabs, and the tab's body. The path is the
  * place (D12); the query string holds the slice, the Locks view and the
  * snapshot, so a moment can be pasted into an incident channel.
  */
@@ -170,8 +167,6 @@ function Fleet({ win, syncId, setTimeRange, onOpen }) {
 
 function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTimeRange, reveal, onScroll, onOpenLink, onOpenTrace, drawerHost, setDrawerHost, setToast }) {
   const drawerCtx = useMemo(() => ({ host: drawerHost, onOpenLink, setToast }), [drawerHost, onOpenLink, setToast])
-  const db = params.get('db') || ALL
-  const user = params.get('user') || ALL
   const slice = PG_SLICE_IDS.includes(params.get('slice')) ? params.get('slice') : 'wait_type'
   const lockView = params.get('view') === 'by-snapshot' ? 'by-snapshot' : 'by-query'
   const snapParam = Number(params.get('snap'))
@@ -179,15 +174,12 @@ function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTim
   const rootFilter = params.get('root') || null
 
   const queries = useMemo(() => pgQueriesForWindow(win, inst.id), [win, inst.id])
-  const databases = useMemo(() => [...new Set(queries.filter(q => !q.system).map(q => q.database))].sort(), [queries])
-  const users = useMemo(() => [...new Set(queries.filter(q => !q.system).map(q => q.user))].sort(), [queries])
-  const filter = useMemo(() => (db === ALL && user === ALL ? null : (q => (db === ALL || q.database === db) && (user === ALL || q.user === user))), [db, user])
 
   const blocking = useMemo(() => pgBlockingForWindow(win, inst.id), [win, inst.id])
   const tabs = PG_TABS.map(id => ({ id, ...TAB_META[id], ...(id === 'locks' && blocking.roots.length ? { count: blocking.roots.length } : null) }))
 
   // Query Detail opens on the query asked for, else the one with the most load.
-  const appQueries = queries.filter(q => !q.system && (!filter || filter(q))).sort((a, b) => b.load - a.load)
+  const appQueries = queries.filter(q => !q.system).sort((a, b) => b.load - a.load)
   const queryId = pg?.queryId && queries.some(q => q.id === pg.queryId) ? pg.queryId : appQueries[0]?.id ?? null
   const openQuery = id => go({ tab: 'query', queryId: id })
   const openLocksAt = ms => go({ tab: 'locks', queryId: null }, { view: 'by-snapshot', snap: ms, root: null })
@@ -210,15 +202,13 @@ function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTim
   if (tab === 'top-queries') {
     body = (
       <>
-        <InstanceKpis win={win} inst={inst} filter={filter} />
-        <PgLoadPanel win={win} instanceId={inst.id} slice={slice} onSlice={s => setParam('slice', s === 'wait_type' ? null : s)} filter={filter} syncId={syncId} onFocus={setTimeRange} />
-        <PgTopQueries win={win} instanceId={inst.id} filter={filter} onOpenQuery={openQuery} syncId={syncId} onFocus={setTimeRange} />
-        <PgCallingServices win={win} instanceId={inst.id} onOpenService={onOpenService} />
+        <PgLoadPanel win={win} instanceId={inst.id} slice={slice} onSlice={s => setParam('slice', s === 'wait_type' ? null : s)} syncId={syncId} onFocus={setTimeRange} />
+        <PgTopQueries win={win} instanceId={inst.id} onOpenQuery={openQuery} />
       </>
     )
   } else if (tab === 'query') {
     body = queryId
-      ? <PgQueryDetail key={queryId} win={win} instanceId={inst.id} queryId={queryId} onOpenLocks={() => go({ tab: 'locks', queryId: null })} onOpenLink={onOpenLink} onOpenTrace={onOpenTrace} onOpenService={onOpenService} syncId={syncId} onFocus={setTimeRange} />
+      ? <PgQueryDetail key={queryId} win={win} instanceId={inst.id} queryId={queryId} onOpenLink={onOpenLink} onOpenTrace={onOpenTrace} onOpenService={onOpenService} syncId={syncId} onFocus={setTimeRange} />
       : <div className="panel"><div className="err-empty">No query ran on this instance in this range.</div></div>
   } else if (tab === 'locks') {
     // With no snapshot asked for, By snapshot opens on production's first:
@@ -228,9 +218,8 @@ function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTim
       .sort((a, b) => b.waiters - a.waiters || b.ms - a.ms)[0]?.ms ?? null
     body = (
       <>
-        <InstanceKpis win={win} inst={inst} filter={filter} />
         <PgLoadPanel
-          win={win} instanceId={inst.id} slice={slice} onSlice={s => setParam('slice', s === 'wait_type' ? null : s)} filter={filter}
+          win={win} instanceId={inst.id} slice={slice} onSlice={s => setParam('slice', s === 'wait_type' ? null : s)}
           syncId={syncId} onFocus={setTimeRange} intervals={shade}
           marker={lockView === 'by-snapshot' && lockSnap ? { ms: lockSnap, label: fmtTime(lockSnap) } : null}
           defaultSelected="Lock"
@@ -250,13 +239,12 @@ function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTim
     const cur = snapMs ?? latest
     body = (
       <>
-        <InstanceKpis win={win} inst={inst} filter={filter} />
         <PgLoadPanel
-          win={win} instanceId={inst.id} slice={slice} onSlice={s => setParam('slice', s === 'wait_type' ? null : s)} filter={filter}
+          win={win} instanceId={inst.id} slice={slice} onSlice={s => setParam('slice', s === 'wait_type' ? null : s)}
           syncId={syncId} onFocus={setTimeRange} marker={{ ms: cur, label: fmtTime(cur) }} onPick={pickSnap}
           info={<>Average active sessions by wait. Click the chart to see the sessions at that moment; the dashed line marks the snapshot below.</>}
         />
-        <PgActiveQueries win={win} instanceId={inst.id} snapMs={cur} onSnap={ms => setParam('snap', ms)} onOpenQuery={openQuery} onOpenLocks={openLocksAt} filter={filter} />
+        <PgActiveQueries win={win} instanceId={inst.id} snapMs={cur} onSnap={ms => setParam('snap', ms)} onOpenQuery={openQuery} onOpenLocks={openLocksAt} />
       </>
     )
   } else {
@@ -272,10 +260,6 @@ function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTim
         <div className="subtab-row">
           <div className="subtab-left">
             <FilterSelect className="is-endpoint pg-instance-select" label="Instance" value={inst.id} options={PG_INSTANCES.map(i => i.id)} onSelect={id => id && go({ instance: id, queryId: null }, { snap: null, root: null })} />
-          </div>
-          <div className="subtab-filters">
-            <FilterSelect label="Database" value={db} options={[ALL, ...databases]} onSelect={v => setParam('db', v === ALL ? null : v)} />
-            <FilterSelect label="User" value={user} options={[ALL, ...users]} onSelect={v => setParam('user', v === ALL ? null : v)} />
           </div>
         </div>
         <ViewTabs tabs={tabs} active={tab} onSelect={id => go({ tab: id, queryId: id === 'query' ? queryId : null })} ariaLabel="Instance views" />
@@ -301,23 +285,6 @@ function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTim
       </PgDrawerHost.Provider>
     </>
   )
-}
-
-/* ============ The KPI row (D2) ============ */
-
-function InstanceKpis({ win, inst, filter }) {
-  const prevWin = useMemo(() => shiftWindow(win, win.spanSec), [win])
-  const k = useMemo(() => pgKpisForWindow(win, inst.id, filter), [win, inst.id, filter])
-  const p = useMemo(() => pgKpisForWindow(prevWin, inst.id, filter), [prevWin, inst.id, filter])
-  const period = 'previous period'
-  const lat = fmtDur(k.avgLatencyMs)
-  const cards = [
-    { lbl: 'DB load', val: fmtAas(k.load), unit: `AAS of ${inst.vcpus} vCPUs`, status: statusForDbLoad(k.loadPerVcpu), change: changeText(k.load, p.load, period), title: `${fmtAas(k.loadPerVcpu)} sessions per vCPU` },
-    { lbl: 'Calls / s', val: fmtNum(k.callsPerSec), unit: '', status: STATUS.neutral, change: changeText(k.callsPerSec, p.callsPerSec, period) },
-    { lbl: 'Avg query latency', val: lat.split(' ')[0], unit: lat.split(' ').slice(1).join(' '), status: STATUS.neutral, change: changeText(k.avgLatencyMs, p.avgLatencyMs, period) },
-    { lbl: 'Peak blocked sessions', val: String(k.peakBlocked), unit: '', status: statusForBlocked(k.peakBlocked), change: changeText(k.peakBlocked, p.peakBlocked, period) },
-  ]
-  return <KpiCardRow cards={cards} />
 }
 
 /* ============ Metrics (production's other view) ============ */
