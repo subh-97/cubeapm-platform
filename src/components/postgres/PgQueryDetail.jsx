@@ -15,6 +15,7 @@ import { copyText } from '@/utils/clipboard'
 import { fmtAas, fmtDur, fmtNum, fmtTime, fmtWait } from './pgFormat'
 import PgLoadPanel from './PgLoadPanel'
 import PgPlan from './PgPlan'
+import PgQueryBlocking from './PgQueryBlocking'
 import PgCallingServices from './PgCallingServices'
 import PgSessionDrawer from './PgSessionDrawer'
 
@@ -35,10 +36,10 @@ function slowExecutions(win, q) {
 
 /**
  * Query Detail (docs/query-insights/DESIGN.md D5, as reviewed): what the query
- * is, production's six charts, its plan, what the server saw, which requests
- * waited on it, and who calls it.
+ * is, production's six charts, its plan, the blocking it took part in, what
+ * the server saw, which requests waited on it, and who calls it.
  */
-export default function PgQueryDetail({ win, instanceId, queryId, onOpenLink, onOpenTrace, onOpenService, syncId, onFocus }) {
+export default function PgQueryDetail({ win, instanceId, queryId, onOpenLink, onOpenTrace, onOpenService, onOpenQuery, onOpenLocks, syncId, onFocus }) {
   const [sampleKey, setSampleKey] = useState(null)
   const [copied, setCopied] = useState(false)
 
@@ -107,7 +108,6 @@ export default function PgQueryDetail({ win, instanceId, queryId, onOpenLink, on
             onClick={async () => { if (await copyText(q.id)) { setCopied(true); setTimeout(() => setCopied(false), 1400) } }}>
             {copied ? <Check /> : <Copy />}
           </button>
-          <span className="pg-muted">{q.plans.length} {q.plans.length === 1 ? 'plan' : 'plans'} · user {q.user} · application {q.app}</span>
         </div>
       </div>
 
@@ -143,6 +143,8 @@ export default function PgQueryDetail({ win, instanceId, queryId, onOpenLink, on
       </div>
 
       <PgPlan key={q.id} plans={q.plans} />
+
+      <PgQueryBlocking win={win} instanceId={instanceId} queryId={q.id} onOpenQuery={onOpenQuery} onOpenLocks={onOpenLocks} />
 
       <div className="panel">
         <div className="panel-head">

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Gauge, ScanSearch, Lock, Activity, ChartLine } from 'lucide-react'
 import PageBar from '@/components/layout/PageBar'
@@ -181,6 +181,14 @@ function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTim
   // Query Detail opens on the query asked for, else the one with the most load.
   const appQueries = queries.filter(q => !q.system).sort((a, b) => b.load - a.load)
   const queryId = pg?.queryId && queries.some(q => q.id === pg.queryId) ? pg.queryId : appQueries[0]?.id ?? null
+
+  // A new query or tab is a new page: open it at the top, not at the scroll
+  // the last one was left at. A Blocking row far down Query Detail opens the
+  // other query, and kept where it was it read as the table reshuffling.
+  const mainRef = useRef(null)
+  useLayoutEffect(() => {
+    if (mainRef.current) mainRef.current.scrollTop = 0
+  }, [tab, queryId])
   const openQuery = id => go({ tab: 'query', queryId: id })
   const openLocksAt = ms => go({ tab: 'locks', queryId: null }, { view: 'by-snapshot', snap: ms, root: null })
   const onOpenService = serviceId => onOpenLink?.({ view: 'service', serviceId, subTab: 'db' })
@@ -208,7 +216,7 @@ function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTim
     )
   } else if (tab === 'query') {
     body = queryId
-      ? <PgQueryDetail key={queryId} win={win} instanceId={inst.id} queryId={queryId} onOpenLink={onOpenLink} onOpenTrace={onOpenTrace} onOpenService={onOpenService} syncId={syncId} onFocus={setTimeRange} />
+      ? <PgQueryDetail key={queryId} win={win} instanceId={inst.id} queryId={queryId} onOpenLink={onOpenLink} onOpenTrace={onOpenTrace} onOpenService={onOpenService} onOpenQuery={openQuery} onOpenLocks={() => go({ tab: 'locks', queryId: null }, { view: null, snap: null, root: null })} syncId={syncId} onFocus={setTimeRange} />
       : <div className="panel"><div className="err-empty">No query ran on this instance in this range.</div></div>
   } else if (tab === 'locks') {
     // With no snapshot asked for, By snapshot opens on production's first:
@@ -266,7 +274,7 @@ function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTim
       </div>
       <PgDrawerHost.Provider value={drawerCtx}>
         <div className="pg-body">
-          <div className="svc-main infra-main" onScroll={onScroll}>
+          <div className="svc-main infra-main" ref={mainRef} onScroll={onScroll}>
             {tab === 'query' && current && (
               <div className={`endpoint-strip is-sticky${revealClass(reveal)}`}>
                 <FilterSelect
