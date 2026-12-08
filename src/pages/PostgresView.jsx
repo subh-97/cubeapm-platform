@@ -9,7 +9,6 @@ import { SortableTable, CellBar } from '@/components/shared/SortableTable'
 import StatusDot from '@/components/shared/StatusDot'
 import CardChart from '@/components/charts/CardChart'
 import CardMenu, { CardActionContext } from '@/components/CardMenu'
-import { useScrollReveal, revealClass } from '@/hooks/useScrollReveal'
 import { resolveWindow, shiftWindow } from '@/data/timeWindow'
 import {
   PG_INSTANCES, PG_SLICE_IDS, pgInstance, pgQueriesForWindow, pgBlockingForWindow,
@@ -19,7 +18,6 @@ import { pgUrl, PG_TABS } from '@/utils/route'
 import { infraColor } from '@/utils/chartPalette'
 import { statusForDbLoad, statusForBlocked, STATUS } from '@/utils/status'
 import { changeText } from '@/utils/changeText'
-import { collapseSpacing } from '@/utils/sql/formatSql'
 import PgLoadPanel from '@/components/postgres/PgLoadPanel'
 import PgTopQueries from '@/components/postgres/PgTopQueries'
 import PgQueryDetail from '@/components/postgres/PgQueryDetail'
@@ -77,7 +75,6 @@ export default function PostgresView({ goHome, pg, timeRange, setTimeRange, sett
   }, [setToast])
 
   const syncId = `pg~${inst?.id ?? 'fleet'}~${tab}`
-  const { reveal, onScroll } = useScrollReveal(syncId)
   const [drawerHost, setDrawerHost] = useState(null)
 
   const crumbs = (
@@ -110,7 +107,7 @@ export default function PostgresView({ goHome, pg, timeRange, setTimeRange, sett
       {inst ? (
         <InstancePage
           inst={inst} tab={tab} win={win} pg={pg} params={params} setParam={setParam} go={go} syncId={syncId}
-          setTimeRange={setTimeRange} reveal={reveal} onScroll={onScroll} onOpenLink={onOpenLink} onOpenTrace={onOpenTrace}
+          setTimeRange={setTimeRange} onOpenLink={onOpenLink} onOpenTrace={onOpenTrace}
           drawerHost={drawerHost} setDrawerHost={setDrawerHost} setToast={setToast}
         />
       ) : (
@@ -165,7 +162,7 @@ function Fleet({ win, syncId, setTimeRange, onOpen }) {
 
 /* ============ An instance (D1) ============ */
 
-function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTimeRange, reveal, onScroll, onOpenLink, onOpenTrace, drawerHost, setDrawerHost, setToast }) {
+function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTimeRange, onOpenLink, onOpenTrace, drawerHost, setDrawerHost, setToast }) {
   const drawerCtx = useMemo(() => ({ host: drawerHost, onOpenLink, setToast }), [drawerHost, onOpenLink, setToast])
   const slice = PG_SLICE_IDS.includes(params.get('slice')) ? params.get('slice') : 'wait_type'
   const lockView = params.get('view') === 'by-snapshot' ? 'by-snapshot' : 'by-query'
@@ -259,9 +256,6 @@ function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTim
     body = <PgMetrics win={win} inst={inst} syncId={syncId} setTimeRange={setTimeRange} />
   }
 
-  const queryOptions = appQueries.map(q => collapseSpacing(q.text))
-  const current = queries.find(q => q.id === queryId)
-
   return (
     <>
       <div className="card-tab-strip">
@@ -274,18 +268,7 @@ function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTim
       </div>
       <PgDrawerHost.Provider value={drawerCtx}>
         <div className="pg-body">
-          <div className="svc-main infra-main" ref={mainRef} onScroll={onScroll}>
-            {tab === 'query' && current && (
-              <div className={`endpoint-strip is-sticky${revealClass(reveal)}`}>
-                <FilterSelect
-                  className="is-endpoint"
-                  label="Query"
-                  value={collapseSpacing(current.text)}
-                  options={queryOptions.includes(collapseSpacing(current.text)) ? queryOptions : [collapseSpacing(current.text), ...queryOptions]}
-                  onSelect={v => { const q = queries.find(x => collapseSpacing(x.text) === v); if (q) openQuery(q.id) }}
-                />
-              </div>
-            )}
+          <div className="svc-main infra-main" ref={mainRef}>
             {body}
           </div>
           <div className="pg-drawer-host" ref={setDrawerHost} />

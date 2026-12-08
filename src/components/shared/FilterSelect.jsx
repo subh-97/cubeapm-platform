@@ -29,8 +29,11 @@ const PLACEHOLDER_STYLE = { color: 'var(--text-muted)', fontFamily: 'inherit', f
 // row ("All endpoints") that chooses nothing, by calling onSelect('').
 // `hideLabel` draws the value alone, for a value that says what it is ("10
 // results"); the label still names the control in its title and to a screen
-// reader.
-export default function FilterSelect({ label, value, options, onSelect, className, placeholder, clearLabel, hideLabel = false }) {
+// reader. `display` draws a fixed action in place of the value ("Switch
+// query"), for a value the page already shows in full beside the control
+// (Query Detail's SQL panel), without the label; the list still marks the
+// value as chosen, and the title and a screen reader still hear both.
+export default function FilterSelect({ label, value, options, onSelect, className, placeholder, clearLabel, hideLabel = false, display }) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   // The row the keyboard is on: an index into `rows` below, or -1 for none.
@@ -210,7 +213,7 @@ export default function FilterSelect({ label, value, options, onSelect, classNam
         ref={btnRef}
         className={`filter-select${className ? ` ${className}` : ''}${open ? ' dd-open' : ''}`}
         title={`${label}: ${showPlaceholder ? placeholder : value}`}
-        aria-label={hideLabel ? `${label}: ${showPlaceholder ? placeholder : value}` : undefined}
+        aria-label={display != null ? `${display} (${label}: ${value})` : hideLabel ? `${label}: ${showPlaceholder ? placeholder : value}` : undefined}
         role="button"
         tabIndex={0}
         aria-haspopup="listbox"
@@ -218,11 +221,13 @@ export default function FilterSelect({ label, value, options, onSelect, classNam
         onClick={(e) => { e.stopPropagation(); if (open) close(); else openPanel(false) }}
         onKeyDown={onTriggerKeyDown}
       >
-        {!hideLabel && <span className="filter-label">{label}</span>}
+        {!hideLabel && display == null && <span className="filter-label">{label}</span>}
         <span className="filter-value">
-          {showPlaceholder
-            ? <span className="filter-placeholder" style={PLACEHOLDER_STYLE}>{placeholder}</span>
-            : <span>{value}</span>}
+          {display != null
+            ? <span>{display}</span>
+            : showPlaceholder
+              ? <span className="filter-placeholder" style={PLACEHOLDER_STYLE}>{placeholder}</span>
+              : <span>{value}</span>}
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
         </span>
       </div>
