@@ -11,12 +11,15 @@ import './explore-controls.css'
 // rows they are already filling in — and the Copy button is how they take it to
 // the Code tab, an alert, or a terminal.
 
+// `actions` are a page's own controls for the query, drawn in the head before
+// Copy (Query Detail's "Switch query").
 export default function GeneratedQuery({
   query = '',
   tokenize,
   title = 'Generated Query',
   empty = 'Nothing to run yet',
   className,
+  actions,
 }) {
   const [copied, setCopied] = useState(false)
   const timer = useRef(null)
@@ -44,22 +47,26 @@ export default function GeneratedQuery({
     timer.current = setTimeout(() => setCopied(false), 1600)
   }
 
+  const copyButton = () => (
+    <button
+      type="button"
+      className={clsx('ex-genq-copy', { 'is-done': copied })}
+      onClick={copy}
+      disabled={!query}
+      aria-label={`Copy ${title.toLowerCase()}`}
+    >
+      {copied
+        ? <Check size={12} strokeWidth={2.4} aria-hidden="true" />
+        : <Copy size={12} strokeWidth={2} aria-hidden="true" />}
+      {copied ? 'Copied' : 'Copy'}
+    </button>
+  )
+
   return (
     <div className={clsx('ex-genq', className)}>
       <div className="ex-genq-head">
         <span className="ex-genq-title">{title}</span>
-        <button
-          type="button"
-          className={clsx('ex-genq-copy', { 'is-done': copied })}
-          onClick={copy}
-          disabled={!query}
-          aria-label={`Copy ${title.toLowerCase()}`}
-        >
-          {copied
-            ? <Check size={12} strokeWidth={2.4} aria-hidden="true" />
-            : <Copy size={12} strokeWidth={2} aria-hidden="true" />}
-          {copied ? 'Copied' : 'Copy'}
-        </button>
+        {actions != null ? <span className="ex-genq-actions">{actions}{copyButton()}</span> : copyButton()}
       </div>
       {/* A live region: the query is rebuilt as the rows above change, and a
           screen reader should hear the result rather than only the controls. */}

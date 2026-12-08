@@ -552,6 +552,11 @@ Each item is a decision's detail that changed once built. The reason follows eac
   The sixth is the load drilldown frame as a half-width card, with production's legend beside the plot (search, each wait type's figure). It is stacked over the window's own buckets rather than production's 20-minute bars (R16). Single series are brand blue, not production's green (R4).
 
   The separate "Load by [Wait type ▾]" panel that preceded the grid was removed: the sixth chart is the same split. Slicing a query's load by wait event, user, application or client went with it. `CardChart` gained an optional `info` (the ⓘ after a title), and `DrilldownPlot` an optional `height`. The shared `valueAxisProps` now sizes an axis by the widest of its likely ticks, not its top alone. A top of `1` over ticks of `0.75` had clipped them to `.75` (Rows per Call); an axis widens only where a label had been cut.
+- **D5, load panel back (review, 2026-12-08).** The query's own "Load by [Wait type ▾]" panel is back between the SQL and the six charts, at the user's request. It splits the query's load (AAE) by wait type, wait event, user, application or client, with no vCPU line. It overlaps the first chart (the same total) and the sixth (the same wait-type split), and is kept for its slices and its larger plot.
+- **D5, one query header (review, 2026-12-08).** The sticky Query strip over Query Detail was removed at the user's request, because it repeated the SQL the panel under it shows. Its picker moved into that panel's head as **Switch query ▾**, beside Copy.
+  - It is the same `FilterSelect` (searchable, the application queries ranked by load), drawn as Copy's small bordered button through a new `display` prop that shows a fixed action in place of the value.
+  - `GeneratedQuery` gained an `actions` slot for it.
+  - What was lost: the query's name no longer rides along while the page scrolls. Switching scrolls the page back to the top, where the SQL is.
 - **D1, filters (review, 2026-12-07).** The instance strip's Database and User filters were removed at the user's request; the strip holds the Instance picker alone.
   - Neither filter is production's, and they applied unevenly across the tabs (Locks' grouping and Metrics ignored them).
   - The load chart's Database and User slices still show load by database and by role, and Top Queries' search still takes `database:` and `user:`.
@@ -561,6 +566,9 @@ Each item is a decision's detail that changed once built. The reason follows eac
   - The head links to Locks.
   - A query that never took part in a lock wait shows one muted line instead of an empty state, so the section stays small.
   - Opening another query (from a row, the picker or a link) scrolls the page back to the top. Kept at the old scroll, a click far down read as the table reshuffling, not as a new query.
+- **D5, Samples (review, 2026-12-08).** Query Detail's Samples list is capped at about eight rows (8½, so the cut row says there is more), at the user's request. Its rows scroll inside the panel, under the panel head and the column header, which stay put.
+  - The list draws its table rules cell by cell, because under `border-collapse` a stuck header's rules scroll away from it.
+  - When the session drawer's ‹ › moves to a sample out of sight, the list scrolls to it; the page does not move.
 - **D5, D11 (review, 2026-12-07).** Query Detail no longer shows the findings note or its four scorecards (Load, Calls / min, Avg latency, Rows / call), at the user's request. It reads as production's page: the query, the six charts, the plan, samples, slow executions and Called by.
   - The plan's own Seq Scan hint remains.
   - Locks keeps its nudge about the worst blocker.

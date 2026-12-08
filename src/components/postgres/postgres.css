@@ -123,3 +123,26 @@
 .pg-query-blocking .pg-open-locks { display: inline-flex; align-items: center; gap: 3px; margin-right: 0; }
 .pg-query-blocking .pg-open-locks svg { width: 12px; height: 12px; }
 .pg-blocking-none { margin: 0; padding: 12px 14px; font-size: 12px; color: var(--text-muted); }
+
+/* Query Detail's Samples: about eight rows tall, the rows scrolling under the
+   panel head and the table's own header. 8½ rows (a 34px header, 41px rows),
+   so the cut-off row says there is more. The table draws its rules cell by
+   cell (separate, no spacing), because under border-collapse a stuck header's
+   rules belong to the table and scroll away from it. The rule under the
+   header is the header's own, and the first row drops its top rule so the
+   line is not doubled. */
+.pg-samples-scroll { max-height: calc(34px + 8.5 * 41px); overflow: auto; }
+.pg-samples-scroll > table { border-collapse: separate; border-spacing: 0; }
+.pg-samples-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--card); border-bottom: 1px solid var(--border-subtle); }
+.pg-samples-scroll tbody tr:first-child td { border-top: 0; }
+
+/* Query Detail's "Switch query" (FilterSelect), beside Copy in the SQL panel's
+   head: Copy's own small bordered button, with the query list under it. It
+   replaced a sticky Query strip that repeated the SQL the panel shows. */
+.ex-genq-head .filter-select.pg-query-switch {
+  width: auto; padding: 3px 6px 3px 8px; background: none; border: 1px solid var(--border-subtle);
+  border-radius: 4px; color: var(--text-secondary); line-height: 16px;
+}
+.ex-genq-head .filter-select.pg-query-switch .filter-value > span { font-size: 11px; font-weight: 400; color: inherit; }
+.ex-genq-head .filter-select.pg-query-switch:hover,
+.ex-genq-head .filter-select.pg-query-switch.dd-open { background: var(--panel); color: var(--text-primary); }

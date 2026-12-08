@@ -78,13 +78,23 @@ test('Top Queries is production\'s table, its first seven columns, ranked by loa
   assert.doesNotMatch(table, /system queries hidden/, 'the title\'s scope says which queries are listed')
 })
 
-test('Query Detail opens on the top query when none is named: its charts and plan, no findings or scorecards', () => {
+test('Query Detail opens on the top query when none is named: its load, charts and plan, no findings or scorecards', () => {
   const html = render({ instance: PG_INSTANCES[0].id, tab: 'query', queryId: '6866536492582542706' })
   assert.match(html, /Execution plan \(estimated\)/)
   assert.match(html, /Highest cost/)
   assert.doesNotMatch(html, /aria-label="Findings"/, 'no findings note')
   assert.doesNotMatch(html, /class="kpi-grid"/, 'no scorecards')
-  assert.doesNotMatch(html, /class="panel pg-load-panel"/, 'no separate load panel')
+  // One place says which query this is: the SQL panel, whose head switches it.
+  assert.doesNotMatch(html, /class="endpoint-strip/, 'no Query strip over the SQL')
+  const sqlHead = html.slice(html.indexOf('class="ex-genq-head"'), html.indexOf('class="ex-genq-body'))
+  assert.match(sqlHead, /class="filter-select pg-query-switch"/)
+  assert.match(sqlHead, /aria-label="Switch query \(Query: SELECT count\(\*\), sum\(amount\) FROM orders WHERE customer_id = \?\)"/)
+  assert.match(sqlHead, /aria-expanded="false"><span class="filter-value"><span>Switch query<\/span>/, 'the action alone, no "Query" label')
+  assert.ok(sqlHead.indexOf('pg-query-switch') < sqlHead.indexOf('ex-genq-copy'), 'before Copy')
+  // The query's own load panel, sliced by wait type, between the SQL and the charts.
+  assert.ok(html.indexOf('class="panel pg-sql-panel"') < html.indexOf('class="panel pg-load-panel"'), 'under the SQL')
+  assert.ok(html.indexOf('class="panel pg-load-panel"') < html.indexOf('class="infra-card-grid"'), 'over the charts')
+  assert.match(html, /aria-label="Slice Load by"/)
   assert.match(html, /role="treegrid"/, 'the plan is a tree')
   // Production's six charts, in its order and its words.
   const titles = [...html.matchAll(/<span class="clbl-text">([^<]+)/g)].map(m => m[1])
@@ -94,6 +104,8 @@ test('Query Detail opens on the top query when none is named: its charts and pla
   // A Query Detail with no query named (the tab clicked before any query was).
   const unnamed = render({ instance: PG_INSTANCES[0].id, tab: 'query' }, '1h', '', { asIs: true })
   assert.match(unnamed, /Query ID/)
+  // Samples scrolls inside its own panel, under its head and column header.
+  assert.match(html, /class="panel pg-samples"><div class="panel-head">[\s\S]*?class="table-scroll pg-samples-scroll"><table><thead>/)
 })
 
 test('Locks opens grouped by query, and By snapshot is production\'s tree, fixed', () => {

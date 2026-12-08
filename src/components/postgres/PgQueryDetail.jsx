@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, Copy, Check } from 'lucide-react'
 import GeneratedQuery from '@/components/explore/GeneratedQuery'
 import CardChart from '@/components/charts/CardChart'
@@ -6,11 +6,12 @@ import RequestTraceSplit from '@/components/trace/RequestTraceSplit'
 import { SortableTable } from '@/components/shared/SortableTable'
 import CardMenu from '@/components/CardMenu'
 import InfoTip from '@/components/shared/InfoTip'
+import FilterSelect from '@/components/shared/FilterSelect'
 import { pgQueriesForWindow, pgQuerySeries, pgSamplesForQuery } from '@/data/postgres'
 import { noiseAt, spreadTimes } from '@/data/timeWindow'
 import { RESOURCE_COLORS } from '@/utils/chartPalette'
 import { tokenizeSql } from '@/utils/sql/tokenizeSql'
-import { formatSql } from '@/utils/sql/formatSql'
+import { collapseSpacing, formatSql } from '@/utils/sql/formatSql'
 import { copyText } from '@/utils/clipboard'
 import { fmtAas, fmtDur, fmtNum, fmtTime, fmtWait } from './pgFormat'
 import PgLoadPanel from './PgLoadPanel'
@@ -18,6 +19,10 @@ import PgPlan from './PgPlan'
 import PgQueryBlocking from './PgQueryBlocking'
 import PgCallingServices from './PgCallingServices'
 import PgSessionDrawer from './PgSessionDrawer'
+
+// What the query's own load panel can split it by: who ran it and what it
+// waited on. Query and Database are left out, since both are this one query's.
+const QUERY_SLICES = ['wait_type', 'wait_event', 'user', 'application', 'client']
 
 // Client spans that ran this query, slowest first, for the Slow Requests list
 // (D5 panel 9). Only a query a traced service runs has any.
@@ -36,18 +41,45 @@ function slowExecutions(win, q) {
 
 /**
  * Query Detail (docs/query-insights/DESIGN.md D5, as reviewed): what the query
- * is, production's six charts, its plan, the blocking it took part in, what
- * the server saw, which requests waited on it, and who calls it.
+ * is, its load by a slice, production's six charts, its plan, the blocking it
+ * took part in, what the server saw, which requests waited on it, and who
+ * calls it.
  */
 export default function PgQueryDetail({ win, instanceId, queryId, onOpenLink, onOpenTrace, onOpenService, onOpenQuery, onOpenLocks, syncId, onFocus }) {
   const [sampleKey, setSampleKey] = useState(null)
   const [copied, setCopied] = useState(false)
+  const [slice, setSlice] = useState('wait_type')
+  const samplesRef = useRef(null)
 
-  const q = useMemo(() => pgQueriesForWindow(win, instanceId).find(r => r.id === queryId) ?? null, [win, instanceId, queryId])
+  const queries = useMemo(() => pgQueriesForWindow(win, instanceId), [win, instanceId])
+  const q = useMemo(() => queries.find(r => r.id === queryId) ?? null, [queries, queryId])
+  // The SQL panel's switcher lists the application queries by load, as Top
+  // Queries ranks them, each as its SQL on one line. A system query opened
+  // from a link heads the list, so the one on screen is always in it.
+  const switchOptions = useMemo(() => {
+    const ranked = queries.filter(r => !r.system).sort((a, b) => b.load - a.load)
+    const list = (q && q.system ? [q, ...ranked] : ranked).map(r => ({ id: r.id, label: collapseSpacing(r.text) }))
+    const seen = new Set()
+    return list.filter(o => !seen.has(o.label) && seen.add(o.label))
+  }, [queries, q])
   const series = useMemo(() => (q ? pgQuerySeries(win, instanceId, q.id) : null), [win, instanceId, q])
   const samples = useMemo(() => (q ? pgSamplesForQuery(win, instanceId, q.id) : []), [win, instanceId, q])
   const slow = useMemo(() => (q ? slowExecutions(win, q) : []), [win, q])
   const filter = useMemo(() => (r => r.id === queryId), [queryId])
+
+  // Samples scrolls inside its panel, so a sample the drawer's ‹ › moved to
+  // could sit out of sight behind the list's edge or its stuck header. Bring
+  // it into the list's view, moving the list alone and never the page.
+  useEffect(() => {
+    const box = samplesRef.current?.querySelector('.pg-samples-scroll')
+    const row = box?.querySelector('tbody tr.selected')
+    if (!row) return
+    const b = box.getBoundingClientRect()
+    const r = row.getBoundingClientRect()
+    const top = b.top + (box.querySelector('thead')?.getBoundingClientRect().height ?? 0)
+    if (r.top < top) box.scrollTop -= top - r.top
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom
+  }, [sampleKey])
 
   if (!q) return <div className="panel"><div className="err-empty">This query did not run on this instance in this range.</div></div>
 
@@ -100,7 +132,21 @@ export default function PgQueryDetail({ win, instanceId, queryId, onOpenLink, on
   return (
     <>
       <div className="panel pg-sql-panel">
-        <GeneratedQuery query={formatSql(q.text)} tokenize={tokenizeSql} title="Query" />
+        <GeneratedQuery
+          query={formatSql(q.text)}
+          tokenize={tokenizeSql}
+          title="Query"
+          actions={(
+            <FilterSelect
+              className="pg-query-switch"
+              label="Query"
+              display="Switch query"
+              value={collapseSpacing(q.text)}
+              options={switchOptions.map(o => o.label)}
+              onSelect={label => { const o = switchOptions.find(x => x.label === label); if (o && o.id !== q.id) onOpenQuery?.(o.id) }}
+            />
+          )}
+        />
         <div className="pg-sql-meta">
           <span className="pg-table-chip mono">{q.database}</span>
           <span>Query ID <span className="mono">{q.id}</span></span>
@@ -110,6 +156,21 @@ export default function PgQueryDetail({ win, instanceId, queryId, onOpenLink, on
           </button>
         </div>
       </div>
+
+      <PgLoadPanel
+        win={win}
+        instanceId={instanceId}
+        slice={slice}
+        onSlice={setSlice}
+        slices={QUERY_SLICES}
+        filter={filter}
+        title="Load"
+        unit="AAE"
+        ceiling={false}
+        syncId={syncId}
+        onFocus={onFocus}
+        info={<>This query&apos;s average active executions: how many of its executions were running or waiting at once, on average, split by what they waited on or who ran them.</>}
+      />
 
       <div className="infra-card-grid">
         <CardChart win={win} onFocus={onFocus} syncId={syncId} span="half"
@@ -146,7 +207,7 @@ export default function PgQueryDetail({ win, instanceId, queryId, onOpenLink, on
 
       <PgQueryBlocking win={win} instanceId={instanceId} queryId={q.id} onOpenQuery={onOpenQuery} onOpenLocks={onOpenLocks} />
 
-      <div className="panel">
+      <div className="panel pg-samples" ref={samplesRef}>
         <div className="panel-head">
           <div className="panel-head-left">
             Samples
@@ -161,6 +222,7 @@ export default function PgQueryDetail({ win, instanceId, queryId, onOpenLink, on
           </div>
         </div>
         <SortableTable
+          className="pg-samples-scroll"
           columns={sampleCols}
           rows={samples}
           rowKey={s => s.id}
