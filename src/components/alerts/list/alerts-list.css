@@ -429,37 +429,3 @@
   .rtab-frame > .logs-filters { position: static; max-height: 280px; }
   .rtab-tl-grid { grid-template-columns: minmax(110px, 150px) minmax(0, 1fr); }
 }
-
-/* ── State counts (StateCounts), above the list (2026-12-03) ───────────────
-   A tile per state — its dot (status.js), its name, its count — edge to edge
-   in one container: the dividers are the container's colour showing through
-   a 1px gap, so they stay right however the tiles wrap. A tile is the search
-   for its state; the pressed one wears the brand. Counts are black, as every
-   scorecard's. */
-.rtab-counts-tiles {
-  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px;
-  border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); overflow: hidden;
-  background: var(--border-subtle);
-}
-/* One row per tile: the dot and name at the left, the count at the right
-   (2026-12-03; it sat under the name at 18px before). */
-.rtab-count {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0;
-  padding: 9px 12px; border: 0; border-radius: 0;
-  background: var(--card); font: inherit; text-align: left; cursor: pointer;
-}
-.rtab-count:hover { background: var(--panel); }
-.rtab-count:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
-.rtab-count.is-on { background: var(--brand-muted); box-shadow: inset 0 -2px 0 var(--brand); }
-.rtab-count-label {
-  display: inline-flex; align-items: center; gap: 6px; min-width: 0;
-  font-size: 11px; font-weight: 500; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.rtab-count-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
-.rtab-count-num { flex-shrink: 0; font-size: 14px; font-weight: 600; line-height: 1; color: var(--text-primary); font-variant-numeric: tabular-nums; }
-.rtab-count.is-zero .rtab-count-num { color: var(--text-muted); }
-/* Narrow: four to a row; the seventh spans the second row's last two. */
-@media (max-width: 960px) {
-  .rtab-counts-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .rtab-count:last-child { grid-column: span 2; }
-}

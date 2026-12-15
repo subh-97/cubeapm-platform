@@ -246,13 +246,10 @@ the fields above — `name:`, `group:`, `service:`, `label:` / `label.<key>:` an
 URL's `q`; the count ("4 of 21 rules") sits under it while anything filters, as on Home. The chip
 bar's pieces went with it (`AlertsQueryBuilder`, `useRecentSearches`, the chip ↔ selection bridge, the
 bar's field catalog and examples).
-**State counts** (2026-12-03, the user's call) sit between the timeline and the list: a tile per state, edge to edge in
-one container, each a dot, a name and its count at the right (a share-of-rules bar above them went the same day) — Critical firing, Warning firing, Pending, Rule
-error, No data, Normal, Off — with its dot (status.js) and its count (black). A tile is a search:
-pressing it puts `state:<word>` in the bar (critical, warning, pending, error, nodata, normal, off),
-pressing it again clears it, and the pressed tile wears the brand. `state:` is a search field read
-only when named, so a plain "error" still searches names; `ruleStateWord` gives both the count and
-the search their word, so a count is what its search keeps. Counts are over every rule.
+**State counts** (2026-12-03, the user's call) sat between the timeline and the list, a tile per state
+that searched for it; they were removed on 2026-12-14, again the user's call. What stays is the search
+they set: `state:<word>` (critical, warning, pending, error, nodata, normal, off) is a search field read
+only when named, so a plain "error" still searches names, and `ruleStateWord` gives it its word.
 The bar and the rail are **two filters, applied together**: the list is the rules the rail's
 selection keeps that the search also matches. A rail tick writes the search back unchanged, so it
 never clears the bar; Clear all (and the empty state's Clear filters) clears both. The empty state
