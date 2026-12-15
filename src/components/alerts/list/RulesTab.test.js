@@ -248,21 +248,10 @@ test('a rule\'s alerts fold past two: the first two, and Show all at the head\'s
   assert.doesNotMatch(own.slice(own.indexOf('class="rtab-inst"')), /rtab-inst-toggle/)
 })
 
-test('state counts sit above the list; each is the search for its state, pressed while it is the search', () => {
-  const strip = html => html.slice(html.indexOf('class="rtab-counts"'), html.indexOf('class="rtab-frame"'))
-  const tiles = html => [...strip(html).matchAll(/<button type="button" class="rtab-count([^"]*)" aria-pressed="(true|false)" title="([^"]*)">([\s\S]*?)<\/button>/g)]
-    .map(([, cls, pressed, title, inner]) => ({ cls, pressed: pressed === 'true', title, words: text(inner) }))
-  const plain = tiles(page())
-  assert.deepEqual(plain.map(t => t.words.replace(/ \d+$/, '')), ['Critical firing', 'Warning firing', 'Pending', 'Rule error', 'No data', 'Normal', 'Off'])
-  assert.ok(plain.every(t => !t.pressed) && plain[0].title === 'Search state:critical')
-  const total = plain.reduce((n, t) => n + Number(/\d+$/.exec(t.words)[0]), 0)
-  assert.equal(total, seededAlerts(hour).rules.filter(r => r.managedBy?.kind !== 'slo').length, 'every rule in one state')
-  // A state search lights its tile, and the list is what the count says.
+test('no state counts between the timeline and the list (removed 2026-12-14); state: still searches', () => {
+  assert.doesNotMatch(page(), /rtab-counts|aria-label="Rules by state"/)
   const html = page('?q=state:critical')
-  const lit = tiles(html).find(t => t.pressed)
-  assert.equal(lit?.words.replace(/ \d+$/, ''), 'Critical firing')
-  assert.equal(lit.title, 'Clear this search')
-  assert.equal(rowIds(html).length, Number(/\d+$/.exec(lit.words)[0]))
+  assert.ok(rowIds(html).length > 0, 'a state search still keeps its rules')
 })
 
 test('what a rule watches is in the body under its label, not on the row', () => {
