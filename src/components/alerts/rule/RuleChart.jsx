@@ -38,11 +38,11 @@ const COMPARE_LABELS = COMPARE_CHOICES.map(o => o.label)
  * compare with, so there is no Compare control; it says "would have fired"
  * where a saved rule says "was firing"; and a draft with no name yet is "this
  * rule" rather than an empty name. It never reads the rule's id. Its plot
- * takes the rail's full width, with no legend beside it: a series is named on
- * hover, and Expand draws the legend.
+ * takes the full width of the editor's preview layer, with no legend beside
+ * it: a series is named on hover, and Expand draws the legend.
  *
  * It brings its own styles and status tones (`.alr-tones`), so it draws the
- * same outside the rule page, as the editor's preview rail draws it.
+ * same outside the rule page, as the editor's preview draws it.
  */
 export default function RuleChart({
   view, series, compareSeries, compare, onCompare, timeline, lane = [], segments, win, nowSec, onFocus, selected, onSelect,

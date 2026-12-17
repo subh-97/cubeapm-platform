@@ -27,6 +27,11 @@ const MOBILE_DEFERRED = 'Mobile alerts aren\'t available yet'
  * A Logs or Traces rule only works if its query ends in a stats or math pipe,
  * and production never says so (R31). The Builder starts with `stats count()`,
  * and the section says so the moment the pipe goes missing.
+ *
+ * In order: the query, what is wrong with it if anything, then the type
+ * (Static / Anomaly) just above Warning and Critical, the thresholds it decides
+ * (D6 as revised 2026-12-16, the user's call; production puts the type first,
+ * above the query).
  */
 export default function QuerySection({ draft, onDraft, view, range, problems }) {
   const editor = draft.editors[draft.datasource]
@@ -42,29 +47,6 @@ export default function QuerySection({ draft, onDraft, view, range, problems }) 
 
   return (
     <div className="ae-query" id="ae-field-query" tabIndex={-1}>
-      <div className="ae-row">
-        <div className="seg-toggle" role="radiogroup" aria-label="Alert type" id="ae-field-kind" onKeyDown={radioGroupKeyDown}>
-          {[['static', 'Static'], ['anomaly', 'Anomaly']].map(([k, label]) => {
-            const blocked = k === 'anomaly' && draft.datasource !== 'prometheus'
-            return (
-              <button
-                key={k}
-                type="button"
-                role="radio"
-                aria-checked={draft.kind === k}
-                aria-disabled={blocked || undefined}
-                title={blocked ? ANOMALY_ONLY_METRICS : undefined}
-                className={`seg${draft.kind === k ? ' active' : ''}${blocked ? ' is-disabled' : ''}`}
-                tabIndex={draft.kind === k ? 0 : -1}
-                onClick={blocked ? undefined : () => onDraft(setKind(draft, k))}
-              >
-                {label}
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
       <div className="ex-card ae-query-card">
         <div className="ex-card-head">
           <div className="tabbar" role="tablist" aria-label="Datasource">
@@ -130,6 +112,31 @@ export default function QuerySection({ draft, onDraft, view, range, problems }) 
           add <code>| stats count()</code> to count the matching records.
         </p>
       )}
+
+      {/* The type, with the thresholds it decides: a value against a
+          threshold, or deviations from the expected band. */}
+      <div className="ae-row">
+        <div className="seg-toggle" role="radiogroup" aria-label="Alert type" id="ae-field-kind" onKeyDown={radioGroupKeyDown}>
+          {[['static', 'Static'], ['anomaly', 'Anomaly']].map(([k, label]) => {
+            const blocked = k === 'anomaly' && draft.datasource !== 'prometheus'
+            return (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={draft.kind === k}
+                aria-disabled={blocked || undefined}
+                title={blocked ? ANOMALY_ONLY_METRICS : undefined}
+                className={`seg${draft.kind === k ? ' active' : ''}${blocked ? ' is-disabled' : ''}`}
+                tabIndex={draft.kind === k ? 0 : -1}
+                onClick={blocked ? undefined : () => onDraft(setKind(draft, k))}
+              >
+                {label}
+              </button>
+            )
+          })}
+        </div>
+      </div>
 
       <TierRows
         kind={draft.kind}

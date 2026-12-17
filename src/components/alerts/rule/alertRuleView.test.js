@@ -338,7 +338,7 @@ test('a saved rule\'s chart keeps Compare, and a templated name reads as its dis
 })
 
 test('the chart draws its state strip in colour away from the rule page: its own styles and tones', () => {
-  // The editor's preview rail draws RuleChart with no .alr-rule-page around it.
+  // The editor's preview draws RuleChart with no .alr-rule-page around it.
   const v = view(501)
   const lane = alerts.timeline.find(t => t.ruleId === 501)?.intervals ?? []
   const html = quietly(() => renderToStaticMarkup(

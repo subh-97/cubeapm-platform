@@ -4,9 +4,7 @@ import RuleChart from '@/components/alerts/rule/RuleChart'
 import { stripSegments } from '@/components/alerts/rule/rulePage'
 import { formatElapsed, formatThreshold, formatValue } from '@/utils/alerts/describe'
 import { renderTemplate } from '@/utils/alerts/template'
-
-// "once", "twice", "5 times".
-const times = n => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`)
+import { firingNowText, previewVerdict, suggestionText, times } from '@/components/alerts/editor/previewVerdict'
 
 // The labels every series shares, as production's "Common:" line reads them,
 // and how many series there are beside it.
@@ -20,7 +18,11 @@ function commonLabels(series) {
  * The preview (docs/alerts/DESIGN.md D6, D7): the draft's query over the
  * picked range, its tiers drawn as bands, and where it would have fired —
  * answered before saving, which production cannot do (its preview draws only
- * on "Generate Graph" and never backtests).
+ * on "Generate Graph" and never backtests). Since 2026-12-16 it is what the
+ * head's folded preview (HeadPreview) opens; the box says the verdict while
+ * this is out of sight, and says it aloud, so this sentence is not live too.
+ * Its firing stretch and its offer come from `previewVerdict`, as the box's
+ * do, so the two never say different things.
  *
  * It runs by itself a moment after the draft stops changing (R25), through
  * `previewRule` — the evaluator a saved rule's page reads — so saving changes
@@ -31,17 +33,16 @@ function commonLabels(series) {
  * cross; production's own demo rule fires 98.8% of its week, which is how a
  * list fills with noise nobody reads.
  */
-export default function PreviewRail({ result, stale, rule, view, win, nowSec, onFocus, onUseThreshold, destinationsText }) {
+export default function PreviewPanel({ result, stale, rule, view, win, nowSec, onFocus, onUseThreshold, destinationsText }) {
   const segments = useMemo(() => (result ? stripSegments(result.lane, win, nowSec) : []), [result, win, nowSec])
-  const lead = view.tiers.warning ?? view.tiers.critical
-  const unitText = t => formatThreshold(view, t)
+  const verdict = previewVerdict(result, view, win)
 
   let body
   if (!result) {
     body = <div className="ae-preview-empty" aria-busy="true">Working out where this rule would have fired…</div>
   } else if (result.error) {
     body = (
-      <div className="ae-preview-empty error" role="alert">
+      <div className="ae-preview-empty error">
         <AlertTriangle aria-hidden="true" />
         <span>The preview can&apos;t run this query: {result.error}</span>
       </div>
@@ -54,7 +55,6 @@ export default function PreviewRail({ result, stale, rule, view, win, nowSec, on
       </div>
     )
   } else {
-    const firing = result.lane.find(iv => iv.state === 'firing' && iv.end == null)
     const share = Math.round(result.share * 1000) / 10
     body = (
       <>
@@ -70,7 +70,7 @@ export default function PreviewRail({ result, stale, rule, view, win, nowSec, on
           nowSec={nowSec}
           onFocus={onFocus}
         />
-        <p className="ae-preview-summary" aria-live="polite">
+        <p className="ae-preview-summary">
           {result.incidents === 0
             ? <>Wouldn&apos;t have fired over {win.label?.toLowerCase() ?? 'this range'}.</>
             : (
@@ -79,17 +79,14 @@ export default function PreviewRail({ result, stale, rule, view, win, nowSec, on
                 for <strong>{formatElapsed(result.firingSec)}</strong> ({share}% of it).
               </>
             )}
-          {firing && <> It would be firing now{firing.severity === 'critical' ? ', critical' : ''}.</>}
+          {verdict.firingNow && <> {firingNowText(verdict.severity)}</>}
         </p>
-        {result.suggestion != null && lead && result.suggestion !== lead.threshold && (
+        {verdict.suggestion && (
           <div className="ae-suggest">
             <Lightbulb aria-hidden="true" />
-            <span>
-              This would fire most of the time. {unitText(result.suggestion)} is about where the query sits 95% of the
-              range.
-            </span>
+            <span>{suggestionText(verdict.suggestion)}</span>
             <button type="button" className="hbtn" onClick={() => onUseThreshold(result.suggestion)}>
-              Use {unitText(result.suggestion)}
+              Use {verdict.suggestion}
             </button>
           </div>
         )}
@@ -108,9 +105,9 @@ export default function PreviewRail({ result, stale, rule, view, win, nowSec, on
   }
 
   return (
-    <aside className={`ae-rail${stale && result ? ' stale' : ''}`} aria-label="Preview" aria-busy={stale || undefined}>
+    <div className={`ae-preview${stale && result ? ' stale' : ''}`} aria-busy={stale || undefined}>
       {body}
-    </aside>
+    </div>
   )
 }
 

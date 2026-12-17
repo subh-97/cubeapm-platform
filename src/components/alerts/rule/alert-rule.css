@@ -9,7 +9,8 @@
 
 /* --- Tone classes: a status key → its token ------------------------------- */
 /* Scoped to the page, and to .alr-tones: a piece of the page drawn elsewhere
-   (RuleChart in the editor's preview rail) carries its tones on its own root. */
+   carries its tones on its own root (the editor's folded preview, `.ae-hp`,
+   for its firing-now dot and words, and RuleChart in the layer it opens). */
 :is(.alr-rule-page, .alr-tones) .tone-critical { --tone: var(--critical); --tone-fg: var(--critical-fg); --tone-tint: var(--critical-tint); }
 :is(.alr-rule-page, .alr-tones) .tone-warning { --tone: var(--warning); --tone-fg: var(--warning-fg); --tone-tint: var(--warning-tint); }
 :is(.alr-rule-page, .alr-tones) .tone-info { --tone: var(--info); --tone-fg: var(--info); --tone-tint: var(--info-tint); }

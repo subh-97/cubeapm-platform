@@ -45,7 +45,9 @@ CLAUDE.md's six, as they land on this module:
    buttons) whose names exist only in hover tooltips. They become a labelled **Snooze** button and a
    labelled **Actions** menu (D3).
 5. **Auto-load.** The list, the rule page and the editor's preview load without a click. "Generate
-   Graph" becomes automatic on a short debounce, with a manual refresh beside it.
+   Graph" becomes automatic on a short debounce, with a manual refresh beside it. *(Since
+   2026-12-16 the editor's preview is folded into its head: its answer loads and shows without a
+   click, its chart opens with one; D6.)*
 6. **Comparison context.** A value is shown against its threshold ("4.7× the 3% threshold") and
    against the previous period; counts of incidents and firing time carry a delta.
 
@@ -547,30 +549,51 @@ CubeAPM / Alerts / New rule                                                     
 - **One page serves three uses.** New, Edit and Clone share it. Clone prefills "Copy of …" with no
   id.
   - Production's clone also copies a PAUSED status the editor never shows. Ours shows status at
-    the top ("This rule will be saved paused") and lets you change it.
+    the top ("This rule will be saved paused") and lets you change it. *Revised 2026-12-16 (the
+    user's call):* the note stays, the control to change it is gone; see "No status control"
+    below.
 - **Saving** returns to the new rule's page with a toast. Production returns to the list,
   silently.
 
 The cost is a wider layout. Below roughly 1280px the preview drops under section 1, Explore-style.
+*(Until 2026-12-16: the preview has been folded into the head since, and the steps take the
+page's width at every size; see "The preview folds into the head" below.)*
 
 **As built (P4):**
 
 - **The guard needs no data router.** The app runs on a plain `BrowserRouter`, where
   react-router's `useBlocker` is unavailable. A dirty editor registers a guard
   (`utils/leaveGuard.js`) that App's own ways out ask first: the sidebar, Home and sign-out. The
-  page covers the rest itself: its crumbs and Cancel, Back (with a copy of its history entry to
-  step back onto) and closing the tab (`beforeunload`).
+  page covers the rest itself: its crumbs (and Cancel, until it left the head on 2026-12-16),
+  Back (with a copy of its history entry to step back onto) and closing the tab
+  (`beforeunload`).
 - **What is missing waits for the first Save.** A new rule does not open covered in red. Before
   Save is pressed, only what was typed wrong shows inline: a query that won't run, a threshold
-  that isn't a number, a reserved tag. The head said "N to finish" until 2026-11-11; each step's
-  header says it now, once the step is left or Save is pressed.
+  that isn't a number, a reserved tag. The head said "N to finish" until 2026-11-11; each step says
+  it now, in the bar since 2026-12-16, once the step is left or Save is pressed.
 - **Status is a two-way control in the head**, Active / Paused, rather than a line that appears
   only for a paused clone.
+  **Revised 2026-12-16 (the user's call): no status control.** The head's row is the name, then
+  Cancel and Save (the folded preview since, below); the Active / Paused pair and the hairline after it are gone, so the line it
+  was chosen over is what remains. Production has no status control either, and its clone copies
+  a paused status silently (R41). The options were to move the control into a step, to start
+  every clone active, or to keep production's data and only say it; the choice is the last. A
+  new rule saves active. A stored rule keeps its status, which Pause and Resume change on its
+  page and in the list. A clone keeps the one it copies. A rule that will be saved paused (a
+  clone of a paused rule, or a paused rule being edited) still says so in the box under the name
+  ("This rule will be saved paused: it won't be evaluated or notify anyone until it's resumed
+  from its page"), so R41 stays answered: what production does silently, ours says. The cost:
+  the editor can no longer pause a rule (a new one, or an active one being edited), nor save a
+  paused clone or a paused rule running; each takes Pause or Resume on the rule's page or in the
+  list once it's saved.
 
 **Revised 2026-11-11 (product review): the four sections are a vertical stepper.** The page asked
 for steps rather than one long form, with the preview kept on the right — which keeps (c)'s point,
 a preview in view while the thresholds, hold and name are set, and drops production's faults
-listed above (Next never stops on what is missing, and nothing is out of sight for good).
+listed above (Next never stops on what is missing, and nothing is out of sight for good). *(The
+preview left the right on 2026-12-16 for the head, folded, and the steps then turned to run across
+the top of one panel, one showing; see both below. What the bullets here say of a step's header
+holds of its place in that bar, but for the one-line summary, which the bar does not carry.)*
 
 - **One step is open at a time**; every step's header stays in view with its mark (its number, a
   check once it has been seen and holds nothing missing), its title, its one-line summary and
@@ -582,10 +605,146 @@ listed above (Next never stops on what is missing, and nothing is out of sight f
   sentence's tokens, the list of what is missing and Insights' Tune open the step a field is in
   and focus the field.
 - **The head is a banner**: the rule's name as a blank to fill in, the sentence under it, and at
-  its right the status it saves with (Active / Paused, as glyphs named by their labels), a
-  hairline, then Cancel (outlined) and Save (solid). Save stays solid and answers with
+  its right Cancel (outlined) and Save (solid). The status it saves with (Active / Paused, as
+  glyphs named by their labels) and a hairline stood before them until 2026-12-16 (see "No
+  status control" above). Save stays solid and answers with
   the list of what is missing (R22). The head carries no count of its own (removed on review,
-  2026-11-11): a step left with something missing says so on its header.
+  2026-11-11): a step left with something missing says so on its header. *(Cancel and Save left
+  the head on 2026-12-16 for the folded preview; the last step's Save answers with the list, in
+  the same box. See "The preview folds into the head" below.)*
+  **Revised 2026-12-16 (the user's call): a rule started from scratch waits for its sentence.**
+  Until step 1 holds a query and a threshold, the sentence could only read back a query nobody
+  chose and "anything at all". It comes in once step 1 is complete (left with nothing missing,
+  or Save pressed with nothing missing in it) and then stays, so the page doesn't jump as step 1
+  is edited again. Stored rules, clones and every prefilled way in (a template, a card, a query
+  bar, a suggestion) show it from the start, unless moved off their template (the template block
+  then speaks for them, as below). The list of what is missing still shows in the box when it is
+  up; a rule from scratch saves active, so the paused note never does. Production has no
+  sentence at all. The options were to keep it from the start, to bring it in as soon as a
+  threshold is typed, or to wait for the step; the choice is the last, since a sentence that
+  appears mid-typing moves the page under the cursor. The cost: while step 1 is being built,
+  nothing reads the rule back as a whole; the open step and the preview's verdict are what there
+  is. And the sentence comes in above the bar, so leaving step 1 moves the bar down by its height
+  and the gap under it, once (57px at full width, more where the sentence wraps): under the
+  pointer when step 2 is chosen from the bar (*found on review, 2026-12-17*). Holding the bar
+  still instead would scroll the sentence in under the held row, out of sight as it arrives.
+- **The preview folds into the head, where Cancel and Save stood.** **Revised 2026-12-16 (the
+  user's call).** The preview no longer stays on the right. The row's right holds one box,
+  folded by default, as tall as the name beside it: the first series drawn small in its chart
+  colour, "Preview", the verdict ("Would have fired twice · 13m", "Wouldn't have fired", "No
+  threshold yet", "Can't run this query"), a dot in the tier's severity with "firing now ·
+  warning" (or "· critical") when the range runs to now and ends inside a firing stretch. A range
+  runs to now when it reaches the current minute, as every preset does and so does a zoom into
+  the newest buckets; one picked to end earlier says nothing of now, though it stops inside a
+  stretch (*on review, 2026-12-16*; *2026-12-17*: not the axis's test of whether it can count back
+  from now, which held a day that stopped half an hour ago to be now, and a zoom that ends this
+  minute not to be), the tier in words so the hue is never alone (D17), "Suggests 100 ms" when the range offers a threshold (D7), and a
+  chevron pointing down (`HeadPreview`). The box gives way before the name: the name keeps 240px,
+  and as the row narrows the suggestion's words go first, then the verdict ellipses; the tier's
+  words are never cut. The box opens the preview itself in a layer under it, over the steps, on
+  the popovers' raised surface: right edges aligned, 600px wide or the page's width, as tall as
+  the scrolling area and the window leave and scrolling inside itself past that. Unlike the
+  module's dropdowns it is not portalled to the body: it hangs from the held row, and fitting
+  itself to the scrolling area and the window is what keeps it on screen. It folds on the
+  chevron, on Esc wherever focus is (focus back on the box when it was in the layer), on a press
+  elsewhere and when focus moves to something else. Focus falling back to the page is not a
+  move: a press on something that takes no focus leaves it there (Safari's and macOS Firefox's on
+  any button, the box's own included; every browser's on the time panel's title or a dialog's
+  backdrop), and the press was already judged (*on review, 2026-12-16*). Two things count as on
+  top of it, not elsewhere: the page's time picker (the range is the preview's own) and a dialog
+  over the page, the Expand modal it opened or the leave guard, which hands focus back into the
+  layer when it closes; while either is up Esc is theirs, wherever focus is, as it is an open tip
+  or menu's in the layer. Folded,
+  nothing of the chart is drawn. The box and the layer speak for one answer at a time, read with
+  the thresholds and range it was worked out for: while a newer one is on its way, the last one
+  stays, dimmed, never the old answer read against the new draft (which could say, for a moment,
+  what the preview never found). The verdict is said aloud from the box once per answer (the
+  layer's sentence is no longer live, so it is not said twice). Only what the evaluator reads
+  reruns the preview: the query and its tiers, the interval, the hold, the labels it reads
+  (severity, SLO, burn speed) and a quick query's model. Typing the name, summary or description,
+  or changing receivers, mutes, folder, tags or access, does not, so the box, in view in the held
+  row while all of them are edited, does not flicker (*widened from the name alone on review,
+  2026-12-16*). The steps take the page's width. Cancel
+  and Save leave the head: the crumbs and Back are the way out, guarded as before, and the last
+  step's Save is the one Save, still answering with the list of what is missing in the head's box
+  (R22). Insights' Tune lands as before (D11), and the suggestion now shows in the box; Use is
+  one click into the layer. *(The steps then turned to run across; see the next bullet.)*
+  - **Production:** the preview is drawn only in step 1, after Generate Graph, above the
+    threshold, and is gone on the later steps; the header holds a back arrow and the title, no
+    Cancel and no Save; Done saves from steps 3 and 4.
+  - **Options:** (a) keep the rail (the 2026-11-11 layout); (b) fold the rail in place, a bar on
+    the right that opens down; (c) fold it into the head at the buttons' place, a box that says
+    the verdict and opens a layer over the steps. For Tune, the layer could also open itself on
+    arrival.
+  - **Chosen:** (c), the user's call, so the steps have the width and the head carries the
+    answer. Tune's layer stays folded: folded by default holds everywhere, and a press in the step
+    would fold it at once; the box names the suggested threshold instead.
+  - **The cost:** the chart is no longer in view while the thresholds, the hold and the name are
+    set, which was the point of D6's original (c), the sticky rail, and of the 2026-11-11
+    revision; the verdict is, in words, live, and
+    the chart is one click away, but a press in the step folds it, so watching the line against a
+    threshold being typed means reopening it. Open, the layer covers the right of the steps (most
+    of their width at 900px and under). An edit loses its one-press save: Save is at the end of
+    step 4, reached from the bar or by Continue, where production's Done shows on steps 3 and
+    4. No control says "leave without saving" any more; the crumbs say where, and the guard asks.
+- **The steps run across, one showing.** **Revised 2026-12-16 (the user's calls).** The four steps
+  are one panel: a bar of the four across its top, over a hairline, and under it only the step
+  showing, its fields and its way on (`EditorStepper`). The bar keeps the headers' mark (its
+  number, the brand fill while showing, a check once done), title and "N to finish", and any step
+  opens from it, in any order. The one-line summaries the headers carried since 2026-11-11 went
+  on review: the bar names the steps, the fields say what they hold, and the sentence reads the
+  rule back. It is four equal columns, each step centred in its own with its words under its
+  mark, so the marks hold still whichever step shows. "N to finish" sits beside the title, on its
+  line, so the bar never changes height under the cursor (as when a step's last missing field is
+  filled while it shows) and keeps no empty line under the titles for it (*the user's call,
+  2026-12-16: it was a line of its own, kept under every title*); the bar is inset 18px above and
+  7px below, the marks low and the words close over the hairline (the user's calls). Short of room
+  the title gives way first, to an ellipsis, and is whole in the step's hover title, the showing
+  step's too (*on review*). The title is on the step's face, inside the button, where it is a
+  tooltip only: on the button a screen reader reads it again as the button's description, and on
+  the column as the list item's name (*on review, 2026-12-17*; it had moved from the button to
+  the column). A line joins each mark to the next, filled once the step before
+  it is complete (seen, with nothing missing), whether it is showing or not, so a step finished in
+  place says so before it is left, and a stored rule's line runs full. Focus follows the step as
+  before, to its place in the bar, and Back and Continue bring the bar into view, whole and clear
+  of the held head row, so the next step starts at its top (at 900px and under, where the row
+  wraps to two lines, the page's scroll padding follows it: *fixed on review, 2026-12-16*). Every
+  step stays mounted, hidden while another shows, as production's do. At 720px and under the bar
+  keeps its marks and lines (the words for a screen reader and in each step's hover title), a step
+  not showing with something left in it rings its mark in critical and wears a "!" (a shape as well
+  as the hue, *on review*: the ring alone was the hue alone; the "!" holds 4.5:1 on its fill, white
+  on the light theme's red and the darkest ink on the dark theme's, as D17's solid chips do), and
+  the panel names the step showing in a heading, a screen reader's otherwise.
+  - **Production:** antd's Steps across the top of one card, titles only ("Query" → "Settings" →
+    "Receivers" → "Mutes & Permissions"), not clickable: a step is reached by Next and Previous,
+    and Next stays disabled until the step is valid.
+  - **Options:** (a) keep the vertical stepper (2026-11-11); (b) production's bar, titles only and
+    steps reached in order; (c) a bar that keeps the headers' content, summaries included, and
+    opens any step, each step as wide as its words beside its mark, production's look; (d) the
+    same in four equal columns, the words under the marks; (e) (d) without the summaries.
+  - **Chosen:** (e). Across, one showing, and no summaries are the user's calls; the marks, "N to
+    finish" and any-order opening are kept from 2026-11-11. (c) was built first and dropped: a step
+    as wide as its words moved every mark by about 30px whenever the step showing changed (its
+    summary hid) and as a summary filled in. (d) came next; its summaries went on review.
+  - **The cost:** what a step holds is read by opening it. The sentence, once it shows (a rule
+    from scratch has none until step 1 is complete), reads back the query, the thresholds, the
+    hold, the interval and who is told; the folder, the grouping, mutes and access only their
+    steps say. At 720px and under there are no words in the bar at all: a step's "!" says something
+  is left in it, not how much. A step's fields no longer
+    sit under its title. The bar is not held like the head row: at the foot of a long step it is
+    scrolled away, and where you are shows again on Continue or by scrolling up. The marks are
+    centred in their columns, so the first does not line up with the fields' left edge.
+- **The type sits with the thresholds.** **Revised 2026-12-16 (the user's call).** Static / Anomaly
+  moves from the top of step 1 to just above Warning and Critical, under the query and anything
+  wrong with it: it decides what the thresholds compare (a value, or deviations from the expected
+  band), so it is read with them, and the step opens on the query.
+  - **Production:** the Kind radio is the first thing in step 1, above the query editor.
+  - **Options:** (a) keep production's order; (b) under the query, just above the thresholds;
+    (c) a labelled row inside the thresholds' grid.
+  - **Chosen:** (b), the user's call.
+  - **The cost:** Anomaly limits the query to Metrics, and the control that does so now sits under
+    the source tabs it disables; their titles still give the reason ("Anomaly rules watch Metrics
+    only."). The order no longer follows production's.
 - **A rule started from a template says so**: the head's sentence box names where the template
   lives, at its right ("From template · APM · Services"). The rule is held against what the
   template sets (`utils/alerts/templateDrift.js`) — data source and query, alert type,
@@ -646,7 +805,8 @@ condition already holding is already firing.
   preview computed.
 - **What it reports.** It runs 350 ms after the draft stops changing (at once the first time),
   dims rather than blanks while it works, and says: "Would have fired N times, for X (Y% of it)",
-  whether it would be firing now, and, above 50%, a threshold at the range's 95th percentile.
+  whether it would be firing now (on a range that runs to now), and, above 50%, a threshold at
+  the range's 95th percentile.
 - **The anomaly band needs a profile**, so an anomaly draft on a Code query shows no band (PLAN
   Known gaps).
 
@@ -787,7 +947,8 @@ Every cell links to the rule.
   - **Flapping** (many short incidents).
   - **Never fired** across a long range: possibly dead.
 - **Each row offers Tune.** It opens the editor with the preview set to the same range and the
-  suggested threshold showing (D7).
+  suggested threshold showing (D7). *(Since 2026-12-16 the preview is folded into the editor's
+  head, and the suggestion shows in its box, "Suggests 100 ms"; Use is one click into it. D6.)*
 - **Every rule appears**, joined from the rules list, so "Never fired" can be said at all.
 - **Column definitions** sit in `InfoTip`s on the headers.
 - **A summary strip on top:** incidents, firing time, failed notifications.
@@ -1071,8 +1232,8 @@ filtered by Status (ALL / SUCCESS / ERROR / MUTE / SNOOZE) and Alert.
   PagerDuty's connect swap to the new state. A
   destination card just added takes focus at its first field; a failed Save in either config
   drawer moves focus to the first thing to finish, as the editor's does.
-- **Seg-toggle radio groups** (Static / Anomaly, Active / Paused, access mode, Insights' filter)
-  are one Tab stop with the arrows between options.
+- **Seg-toggle radio groups** (Static / Anomaly, access mode, Insights' filter; the editor head's
+  Active / Paused until it left on 2026-12-16) are one Tab stop with the arrows between options.
 - **Solid chips hold 4.5:1**: the dark theme's bright red and blue, and amber in either theme, take
   the darkest ink; the light theme's deeper fills keep white.
 - **Narrow windows**: the tab strip tightens below 1100 px and drops its icons below 860 px instead
@@ -1126,7 +1287,7 @@ Two kinds of rule are created outside the editor. Both are in v1 (decided at sig
 | Q1 | Tab labels | **Rules / Insights / Contact points / Mute schedules / Notifications.** The strip uses the service page's `.view-tabs` pattern through a shared `ViewTabs`, extracted from Browser's accessible copy; both existing pages move onto it unchanged. |
 | Q2 | Severity of a firing alert with no label | **Warning (amber).** Critical needs the critical tier or `severity=critical`. |
 | Q3 | Landing | **"Firing now" band** above the rules: summary pills, incident banner, timeline. *Revised 2026-10-21: the title, pills and banner removed; the band keeps the timeline (D2).* |
-| Q4 | Editor layout | **One page with a sticky preview**; stacked below ~1280px. |
+| Q4 | Editor layout | **One page with a sticky preview**; stacked below ~1280px. *Revised 2026-11-11: a vertical stepper beside it. Revised 2026-12-16: the preview folded into the head, where Cancel and Save stood; the steps take the width, across the top of one panel, one showing (D6).* |
 | Q5 | Rule row click | **Expand in place, as production** (not the proposed drawer). The whole row toggles; the name stays a link. Notification rows follow suit. |
 | Q6 | v1 scope | **In:** per-rule custom permissions, Jira, SLO burn-rate rules in the list (read-only; later dropped from the Rules tab, 2026-11-26 — see D18), editing synthetic-managed rules. **Deferred:** the Mobile datasource (shown disabled). |
 | Q7 | Service of a rule | **Derived from the query's matchers**; "No service" otherwise. No editor field. |
