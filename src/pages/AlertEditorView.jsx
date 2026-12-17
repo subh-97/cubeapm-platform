@@ -6,19 +6,19 @@ import EmptyState from '@/components/shared/EmptyState'
 import AlertDialog from '@/components/alerts/shared/AlertDialog'
 import UndoMessage from '@/components/alerts/shared/UndoMessage'
 import EditorHead from '@/components/alerts/editor/EditorHead'
-import EditorStep from '@/components/alerts/editor/EditorStep'
+import EditorStepper from '@/components/alerts/editor/EditorStepper'
 import TemplateBanner from '@/components/alerts/editor/TemplateBanner'
 import QuerySection from '@/components/alerts/editor/QuerySection'
 import DetailsSection from '@/components/alerts/editor/DetailsSection'
 import NotifySection from '@/components/alerts/editor/NotifySection'
 import MutesAccessSection from '@/components/alerts/editor/MutesAccessSection'
-import PreviewRail from '@/components/alerts/editor/PreviewRail'
+import HeadPreview from '@/components/alerts/editor/HeadPreview'
 import { useRulePreview } from '@/components/alerts/editor/useRulePreview'
 import { useAlerts } from '@/hooks/useAlerts'
 import { resolveWindow } from '@/data/timeWindow'
 import { ALERTS_NOW } from '@/data/alerts'
 import { ruleView } from '@/utils/alerts/model'
-import { conditionText, displayName, formatDuration } from '@/utils/alerts/describe'
+import { displayName } from '@/utils/alerts/describe'
 import { RECEIVER_TYPES } from '@/utils/alerts/catalog'
 import {
   blankDraft, draftFromRule, draftFromPayload, draftFromSuggestion, ruleFromDraft, validateDraft, isDirty, setTier,
@@ -33,7 +33,7 @@ import '@/components/alerts/editor/alert-editor.css'
 const ALERTS_PATH = routeUrl({ view: 'alerts' })
 const TEMPLATES_PATH = routeUrl({ view: 'alertTemplates' })
 
-// Which step a field belongs to, for the "N to finish" on its head and for
+// Which step a field belongs to, for the "N to finish" in the bar and for
 // going to a field from the sentence or the list of what is missing.
 const SECTION_OF = field => (/^(query|kind|tiers|tier-)/.test(field) ? 1
   : /^(name|group|tag-|forSec|intervalSec|repeatSec)/.test(field) ? 2
@@ -48,12 +48,15 @@ const isPlain = e => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.but
 
 /**
  * /alerts/new and /alerts/:id/edit (docs/alerts/DESIGN.md D6): one page for
- * New, Edit and Clone. Production's four stages are a vertical stepper on the
- * left, one step open at a time and every step's header in view with what it
- * holds; the preview stays beside it whichever step is open, showing where the
- * rule would have fired before it is saved. Above them, the rule as a sentence
- * with Cancel and Save, and, for a rule started from a template, how it
- * stands against that template.
+ * New, Edit and Clone. Production's four stages are a stepper in one panel,
+ * a bar of the four across its top (each its mark, its title and what is
+ * left in it) and one step showing under it (EditorStepper; across since
+ * 2026-12-16). Above them, a row
+ * with the rule's name and the preview folded at its right (HeadPreview, since
+ * 2026-12-16 where Cancel and Save stood): what the rule would have done
+ * before it is saved, in words, opening the chart over the steps. Under the row, the rule as a sentence and, for a rule
+ * started from a template, how it stands against that template. The way out
+ * is the crumbs and Back, guarded; the one Save ends the last step.
  *
  * Where the draft comes from, in order: the rule being edited; a rule being
  * cloned (`state.cloneOf`, from the Rules tab and the rule page); a service
@@ -89,7 +92,7 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
     return blankDraft()
   })
   // Where a new rule came from, when that was the template catalogue: its
-  // crumb and Cancel lead back there. Held like the payload, for this visit.
+  // crumb leads back there. Held like the payload, for this visit.
   const [fromTemplates] = useState(() => mode === 'new' && !location.state?.suggestion && incoming?.from === 'templates')
   const [draft, setDraft] = useState(initial)
   const [attempted, setAttempted] = useState(false)
@@ -123,6 +126,18 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
   }, [issues, attempted, left])
   const missingIn = n => issues.filter(it => SECTION_OF(it.field) === n).length
   const sectionIssues = n => (attempted || left.has(n) ? missingIn(n) : 0)
+  // A rule started from scratch holds its sentence back until the first step
+  // is complete (the user's call, 2026-12-16): before then the sentence could
+  // only read back a query nobody chose and "anything at all". It comes in
+  // once step 1 holds nothing missing and has been left, or Save was pressed,
+  // and then stays. Stored rules, clones and every prefilled way in show it
+  // from the start, unless moved off their template (the template block then
+  // speaks instead).
+  const [fromScratch] = useState(() => mode === 'new' && !location.state?.suggestion && !incoming)
+  const queryDone = missingIn(1) === 0 && (current !== 1 || attempted)
+  const [sentenceIn, setSentenceIn] = useState(false)
+  useEffect(() => { if (queryDone) setSentenceIn(true) }, [queryDone])
+  const showSentence = !fromScratch || sentenceIn || queryDone
   // The template the rule was started from, as it arrived: dropping the tag
   // later does not hide how the rule stands against it.
   const [template] = useState(() => templateOfDraft(initial))
@@ -158,15 +173,17 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
   }, [dirty])
 
   const leave = useCallback((go) => requestLeave(() => { done.current = true; go() }), [])
-  const backUrl = mode === 'edit' && source ? alertRuleUrl(source.id) : fromTemplates ? TEMPLATES_PATH : ALERTS_PATH
-  const cancel = () => leave(() => navigate(backUrl))
   const crumbHome = (e) => { if (!isPlain(e)) return; e.preventDefault(); leave(goHome) }
   const crumbTo = url => (e) => { if (!isPlain(e)) return; e.preventDefault(); leave(() => navigate(url)) }
 
   // ---- steps and fields ----
 
-  // Opening a step leaves the one that was open; Back, Continue and a step's
-  // header hand focus to the new step's header, so it never falls to the page.
+  // Showing a step leaves the one that showed; Back, Continue and the bar hand
+  // focus to the new step in the bar, so it never falls to the page, and bring
+  // the bar into view, whole, its top edge clear of the held head row (from
+  // the foot of a long step, the new one starts at its top). The bar, not the
+  // button: a button lands as high as the head's scroll padding allows, which
+  // would leave the bar's top under the head.
   const goTo = (n, { focusHead = true } = {}) => {
     if (n === current) return
     setLeft(l => (l.has(current) ? l : new Set(l).add(current)))
@@ -178,7 +195,7 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
     if (!headFocus.current) return
     headFocus.current = false
     const head = document.getElementById(`ae-step-${current}`)
-    head?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    head?.closest('.ae-stepper')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     head?.focus({ preventScroll: true })
   }, [current])
 
@@ -194,7 +211,8 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
   }
 
   // Insights' Tune opens here on the thresholds (D11), where its preview is
-  // already offering a better one for the same range.
+  // already offering a better one for the same range (named in the head's
+  // folded preview, "Suggests …", and one click into it).
   useEffect(() => {
     if (draft && location.state?.focus) focusField(location.state.focus)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -277,12 +295,6 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
   const chosen = alerts.receiverGroups.filter(g => draft.receiverGroupIds.includes(g.id)).map(g => g.name)
   const oneOff = draft.destinations.map(d => RECEIVER_TYPES.find(t => t.type === d.type)?.label).filter(Boolean)
   const destinationsText = [...chosen, ...oneOff].join(', ')
-  const summary = {
-    1: conditionText(view),
-    2: [`every ${formatDuration(draft.intervalSec)}`, draft.forSec ? `fire after ${formatDuration(draft.forSec)}` : 'fires at once', draft.group].join(' · '),
-    3: destinationsText ? `${destinationsText} · ${draft.groupingDisable ? 'one per series' : 'one for all series'}` : 'Nobody yet',
-    4: [draft.muteGroupIds.length || draft.muteWindows.length ? `${draft.muteGroupIds.length + draft.muteWindows.length} mute window${draft.muteGroupIds.length + draft.muteWindows.length === 1 ? '' : 's'}` : 'No mutes', draft.access.mode === 'role' ? 'access by role' : 'specific access'].join(' · '),
-  }
   const saveLabel = mode === 'edit' ? 'Save changes' : 'Save rule'
   // The open step's way on: Back to the one before, Continue to the next, and
   // on the last, Save. Continue never stops on what is missing; the step left
@@ -303,21 +315,19 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
       )}
     </>
   )
-  const step = (n, title, body) => (
-    <EditorStep
-      n={n}
-      of={STEPS}
-      title={title}
-      summary={summary[n]}
-      current={current === n}
-      done={current !== n && visited.has(n) && missingIn(n) === 0}
-      issues={sectionIssues(n)}
-      onOpen={() => goTo(n)}
-      footer={footer(n)}
-    >
-      {body}
-    </EditorStep>
-  )
+  // Complete: seen, with nothing missing in it. Done: complete and not
+  // showing (its mark a check). The bar's line on from a step fills once it is
+  // complete, so a step finished in place says so before it is left.
+  const complete = n => visited.has(n) && missingIn(n) === 0
+  const step = (n, title, body) => ({
+    n,
+    title,
+    complete: complete(n),
+    done: current !== n && complete(n),
+    issues: sectionIssues(n),
+    footer: footer(n),
+    body,
+  })
   const title = mode === 'edit' ? `Edit ${displayName(source)}` : mode === 'clone' ? draft.name || 'Copy' : 'New rule'
 
   return (
@@ -327,9 +337,7 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
         <h1 className="sr-only">{title}</h1>
         <EditorHead
           view={view}
-          mode={mode}
           status={draft.status}
-          onStatus={status => setDraft(d => ({ ...d, status }))}
           issues={issues}
           onFocusField={focusField}
           name={draft.name}
@@ -337,11 +345,25 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
           nameProblem={problems.name}
           template={template}
           // Moved off its template, the block below speaks for the rule; the
-          // sentence box steps aside.
-          hideSummary={drift.length > 0}
-          onCancel={cancel}
-          onSave={save}
+          // sentence box steps aside. From scratch, it waits for step 1.
+          hideSummary={drift.length > 0 || !showSentence}
           listAsk={listAsk}
+          preview={(
+            <HeadPreview
+              result={result}
+              stale={stale}
+              rule={rule}
+              view={view}
+              win={win}
+              nowSec={ALERTS_NOW}
+              onFocus={setTimeRange}
+              destinationsText={destinationsText}
+              onUseThreshold={(t) => {
+                const name = draft.tiers[draft.kind].warning.value !== '' ? 'warning' : 'critical'
+                setDraft(d => setTier(d, name, { value: String(t) }))
+              }}
+            />
+          )}
         />
         {template && (
           <TemplateBanner
@@ -355,36 +377,24 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
             Created from the monitor “{source.managedBy.monitorName ?? source.managedBy.monitorId}”. Changes apply to this rule only, not to the monitor.
           </p>
         )}
-        <div className="ae-layout">
-          <ol className="ae-stepper" aria-label="Steps to make the rule">
-            {step(1, 'Query & condition', (
+        <EditorStepper
+          current={current}
+          onOpen={n => goTo(n)}
+          steps={[
+            step(1, 'Query & condition', (
               <QuerySection draft={draft} onDraft={setDraft} view={view} range={timeRange} problems={problems} />
-            ))}
-            {step(2, 'Evaluation & details', (
+            )),
+            step(2, 'Evaluation & details', (
               <DetailsSection draft={draft} onDraft={setDraft} series={result?.series} groups={groups} problems={problems} />
-            ))}
-            {step(3, 'Notifications', (
+            )),
+            step(3, 'Notifications', (
               <NotifySection draft={draft} onDraft={setDraft} receiverGroups={alerts.receiverGroups} lookups={alerts.lookups} problems={problems} />
-            ))}
-            {step(4, 'Mutes & access', (
+            )),
+            step(4, 'Mutes & access', (
               <MutesAccessSection draft={draft} onDraft={setDraft} muteGroups={alerts.muteGroups} lookups={alerts.lookups} problems={problems} nowSec={ALERTS_NOW} />
-            ))}
-          </ol>
-          <PreviewRail
-            result={result}
-            stale={stale}
-            rule={rule}
-            view={view}
-            win={win}
-            nowSec={ALERTS_NOW}
-            onFocus={setTimeRange}
-            destinationsText={destinationsText}
-            onUseThreshold={(t) => {
-              const name = draft.tiers[draft.kind].warning.value !== '' ? 'warning' : 'critical'
-              setDraft(d => setTier(d, name, { value: String(t) }))
-            }}
-          />
-        </div>
+            )),
+          ]}
+        />
       </div>
       {leaveAsk && (
         <LeaveDialog

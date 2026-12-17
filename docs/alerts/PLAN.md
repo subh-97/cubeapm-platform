@@ -74,9 +74,9 @@ journey.
 | J15 | Delete a rule | Dialog names the consequence; toast confirms (D16) | P2 |
 | J2 | Investigate from a notification | Rule page with banner, bands, state strip, instance focus, handoffs (D5) | P3 |
 | J3 | Create an error-rate alert from a service chart | Quick model + status thresholds prefilled, never placeholders (D13) | P4 |
-| J4 | Create a latency alert from scratch | One page, sticky preview, two named tiers, units (D6, D7) | P4 |
+| J4 | Create a latency alert from scratch | One page, sticky preview, two named tiers, units (D6, D7). *Since 2026-12-16 the preview is folded into the head: its verdict in a box, the chart one click away* | P4 |
 | J5 | Alert on error-log volume from Logs | Builder model + `stats count()`; closing-pipe check (D6, D13) | P4 |
-| J14 | Clone a rule for another service | Status visible and changeable; lands on the new rule (D6) | P4 |
+| J14 | Clone a rule for another service | Status visible and changeable; lands on the new rule (D6). *Since 2026-12-16 the status is copied as production copies it and is not changeable here: a paused one is stated under the name, and Pause / Resume are on the rule's page and in the list* | P4 |
 | J17 | Anomaly alert | Expected range drawn as a neutral band; operators survive edit (D7, R30) | P4 |
 | J18 | Restrict who can edit a rule | Kept, in section 4; in v1 with mock teams and users | P4 |
 | J7 | Route rules to Slack via a shared group | Contact points with usage and delivery health (D9) | P5 |
@@ -427,11 +427,16 @@ listed after the batches; the new gaps are under Known gaps.
 **Batches:**
 
 - [x] **4a — Page skeleton** (D6):
-  - the sentence header with Save and Cancel;
+  - the sentence header with Save and Cancel — *the head's Cancel and Save gave way to the folded
+    preview on 2026-12-16; the last step's Save is the one Save* (D6 revised);
   - four numbered sections in production's order, with collapsed summaries — *a vertical stepper
-    since 2026-11-11* (D6 revised), one step open at a time, with a head banner and, for a rule
-    from a template, a block that says when it moves off the template's settings;
-  - a sticky preview rail, falling back to a stacked layout below ~1280px;
+    since 2026-11-11, and since 2026-12-16 a bar of the four across one panel, in equal columns,
+    with one step showing under it and no summaries (`EditorStepper`)* (D6 revised), with a head
+    banner and, for a rule from a template, a block that says when it moves off the template's
+    settings;
+  - a sticky preview rail, falling back to a stacked layout below ~1280px — *folded into the head
+    since 2026-12-16 (`HeadPreview`): the verdict in a box at the row's right, the chart in a layer
+    it opens over the steps, which take the page's width*;
   - a validation list on a disabled Save (R22);
   - the unsaved-changes guard (R24);
   - status visible on Clone (R41).
@@ -491,14 +496,16 @@ listed after the batches; the new gaps are under Known gaps.
     asked for it.
   - Seeded queries now bind by query as well as by id, so a clone reads what its original reads.
 - **The guard (R24).** The app's plain `BrowserRouter` has no blocker, so the editor registers a
-  guard. App's sidebar, Home and sign-out, the crumbs and Cancel ask it first. The page itself
+  guard. App's sidebar, Home and sign-out, the crumbs and Cancel (*until 2026-12-16*) ask it first. The page itself
   covers Back (with a copy of its history entry) and closing the tab (`beforeunload`).
 - **Save is never a dead button (R22).**
-  - The head shows "N to finish". Pressing Save lists what is missing, each item a link to its
-    field.
+  - The head shows "N to finish" (*until 2026-11-11; each step says it now, in the bar since 2026-12-16*). Pressing
+    Save lists what is missing, each item a link to its field.
   - Inline messages wait for the first Save, except for what was typed wrong.
 - **Status is a control in the head** (R41). A clone of a paused rule opens "Paused" and says what
-  that means.
+  that means. *Revised 2026-12-16 (the user's call):* the control is gone. The note still says
+  what a paused clone (or a paused rule being edited) saves as, and Pause and Resume stay on the
+  rule's page and in the list (DESIGN.md D6, "No status control").
 - **Explore's Quick builder gained `latencyInMs`.** It is an optional prop on `MetricsEditor` and
   `QuickBuilder`, giving the "(millis)" labels and millisecond queries (Explore divergence #3).
   Explore leaves it off and is unchanged.
@@ -654,7 +661,8 @@ from Alerts alone (J12, J13).
   previous week lies past the 8-day evaluated history, and the tab says so instead of showing
   zeros.
 - **Tune** opens the rule's editor focused on its thresholds, where the preview already offers
-  one (D7). For an SLO's rule it is disabled, with the reason.
+  one (D7). For an SLO's rule it is disabled, with the reason. *Since 2026-12-16 the offer shows
+  in the head's folded preview ("Suggests 100 ms"), and Use is one click into it.*
 - **Event and Status are two columns, not one** (*changed* from D12's single list). Event is
   Fired, Reminder or Resolved; Status is Sent, Failed, Muted or Snoozed, with production's value
   in its title. A muted resolve is still a resolve.
@@ -885,7 +893,7 @@ them out.
 | Alerts shell and editor placeholder | P1 | done; browser-verified 2026-10-16 |
 | Rules tab (band, timeline, table, inline details) | P2 | done (second session); see P2 |
 | Rule page | P3 | done (second session); see P3 |
-| Rule editor and entry points | P4 | done; `AlertEditorView.test.js` 6 · `alertEntryPoints.test.js` 2; browser-verified 2026-10-17 |
+| Rule editor and entry points | P4 | done; `AlertEditorView.test.js` 9 · `headPreview.test.js` 8 · `alertEntryPoints.test.js` 3; browser-verified 2026-10-17, the folded preview 2026-12-16 |
 | Contact points, mute schedules, snoozes | P5 | done; `configTabs.test.js` 5 · `configViews.test.js` 7; browser-verified 2026-10-21 |
 | Insights, Notifications | P6 | done; `learnTabs.test.js` 3 · `insights.test.js` 3 · `notificationLog.test.js` 4; browser-verified 2026-10-21 |
 | Platform integration, verification, docs (bulk actions built, then removed on review) | P7 | done; `platformAlerts.test.js` 4 · `alertEntryPoints.test.js` 3; every journey walked by keyboard in the browser 2026-10-21 |

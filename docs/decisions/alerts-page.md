@@ -123,17 +123,26 @@ not re-deriving.
 - **The rule page explains before it asks**: a banner with the condition and the value against
   it, threshold bands on the chart, the state strip, the instances, and handoffs (traces, logs,
   errors, the service, Explore) that all go through `openLink`, as Errors' do.
-- **The editor is a vertical stepper** of production's four stages, one open at a time, with a
-  preview that stays in view on the right (stacked below 1280 px) — D6 as revised 2026-11-11; it
-  was first one page of open sections. Above it, a banner with the rule as a sentence and Cancel
-  and Save; for a rule started from a template, a block that says whether it still runs on the
-  template's settings and lists what moved off them. It reuses Explore's `MetricsEditor` and
+- **The editor is a stepper** of production's four stages in one panel: a bar of the four across
+  its top, in equal columns, each its mark, its title and what is left in it (no summary of what
+  it holds), and one step showing under it (`EditorStepper`) — D6 as revised 2026-11-11 and 2026-12-16; it was first one page of
+  open sections, then a vertical stepper beside a preview that stayed in view on the right. Any
+  step opens from the bar; the line on from a step fills once it is complete. Above it, a row with the rule's
+  name and, at its right where Cancel and Save stood until 2026-12-16, the preview folded: a box
+  with the verdict ("Would have fired twice · 13m", firing now and at which tier when the range
+  runs to now, a suggested threshold) and a chevron that opens the chart in a layer over the steps (`HeadPreview`); the
+  box and the layer keep the last answer, dimmed, until the next one comes, and say it aloud once. Under the row, a banner
+  with the rule as a sentence; for a rule started from a template, a block that says whether it
+  still runs on the template's settings and lists what moved off them. A rule started from
+  scratch shows the sentence only once its first step is complete (2026-12-16). The way out is the
+  crumbs and Back, guarded; the one Save ends the last step. It reuses Explore's `MetricsEditor` and
   `LogsEditor` and their models, so every entry point's payload is an Explore-shaped model the
   editor already reads.
 - **Save always answers**: with something missing it lists what, each item moving focus to its
   field; saved, it lands on the rule's page.
 - Insights' Tune opens the editor with focus on the thresholds, where the preview already offers
-  one for the same range.
+  one for the same range; since 2026-12-16 the offer shows in the head's folded preview
+  ("Suggests 100 ms"), and Use is one click into it.
 
 ## Entry points in
 
@@ -211,7 +220,8 @@ sign-off), and Browser cards say browser metrics come later.
   "%.2f" .Value }}% of requests`: the labels the query keeps and the value, never the thresholds,
   which a tune changes and the notification states anyway), why it matters as the description,
   and a `template` tag carrying its system ID. That tag is how a rule made from it is known: such a rule, or one
-  running its query unchanged, marks the card In use. The editor's crumb and Cancel lead back here.
+  running its query unchanged, marks the card In use. The editor's crumb leads back here (and its
+  Cancel did, until 2026-12-16).
 - **37 templates**: Services 9, Errors 4, Mobile 2, Browser 2, Host 6, Kubernetes 6, MySQL 4,
   PostgreSQL 4. Every query was drafted and probed against the demo's data at 24 local times,
   then re-swept and critiqued by a second, independent reviewer per group, then reviewed again
@@ -255,7 +265,7 @@ rules are left off the tab (2026-11-26): they belong to their SLO (D18). Every c
 with Undo; deletes say what they do. A contact point in use says why it can't be deleted and
 lists the rules that still send there. Insights flags always-firing, flapping and never-fired rules,
 with Tune. The notification log says which event each send was and why a held or failed one was.
-The editor is a stepper beside a live preview. Create-from-context prefills thresholds, name and
+The editor is a stepper with a live preview folded into its head. Create-from-context prefills thresholds, name and
 group; production prefills none. Templates have a page of their own, with two layers instead of
 a category per Kubernetes object and placeholder "Dummy" ones, and a template says whether a rule
 already uses it. Nothing waits for a Search click (rule 5).
