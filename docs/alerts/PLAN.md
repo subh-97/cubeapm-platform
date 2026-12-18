@@ -463,7 +463,9 @@ listed after the batches; the new gaps are under Known gaps.
   - anomaly deviations, kept across edits (R30);
   - the preview runs automatically on a debounce, with no "Generate Graph" (R25);
   - the bands, shaded backtest intervals and summary;
-  - the suggested-threshold chip.
+  - the suggested-threshold chip;
+  - *since 2026-12-18 (the user's call) a threshold value typed opens the preview, focus kept in
+    the field and the layer ending above the thresholds* (D6 revised).
 - [x] **4d — Evaluation and details** (D8):
   - Check every, Fire after and Re-notify every, with production's option lists (15/17/12) and
     defaults (1m / 5m / 4h);

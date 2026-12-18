@@ -27,6 +27,7 @@ import { draftFromRule, ruleFromDraft, setTier } from '@/utils/alerts/editorDraf
 import { browserColor } from '@/utils/chartPalette'
 import HeadPreview from './HeadPreview.jsx'
 import PreviewPanel from './PreviewPanel.jsx'
+import TierRows from './TierRows.jsx'
 import { previewSentence, previewVerdict, runsToNow, spokenAnswer } from './previewVerdict.js'
 import { isStale, previewKey } from './useRulePreview.js'
 
@@ -283,4 +284,30 @@ test('the open preview says what the box says, and offers what the box names', (
     assert.equal(/>Use [^<]+<\/button>/.test(html), offered != null, 'Use shows exactly when the box names a suggestion')
     if (offered) assert.match(html, new RegExp(`>Use ${offered}</button>`))
   }
+})
+
+// Typing a threshold opens the preview (the user's call, 2026-12-18): the
+// thresholds say when a value is typed, and mark the block the layer stops
+// above. Opening without taking focus, staying up while focus moves between
+// the thresholds, Esc keeping it folded while the typing goes on, and the
+// layer ending above them need a DOM and are checked in the running page.
+test('a value typed into a threshold asks the preview to open; an emptied one does not', () => {
+  const rows = { warning: { op: '>', value: '' }, critical: { op: '>', value: '' } }
+  let typed = 0
+  const tree = TierRows({ kind: 'static', rows, unit: '%', onTier: () => {}, problems: {}, onValueTyped: () => { typed++ } })
+  assert.equal(tree.props['data-ae-preview-keep'], '', 'the block the layer stops above')
+  const inputs = []
+  const walk = (n) => {
+    if (!n || typeof n !== 'object') return
+    if (Array.isArray(n)) { n.forEach(walk); return }
+    if (n.type === 'input') inputs.push(n)
+    walk(n.props?.children)
+  }
+  walk(tree)
+  assert.equal(inputs.length, 2)
+  inputs[0].props.onChange({ target: { value: '2' } })
+  inputs[1].props.onChange({ target: { value: ' ' } })
+  inputs[1].props.onChange({ target: { value: '' } })
+  assert.equal(typed, 1)
+  assert.match(renderToStaticMarkup(<TierRows kind="static" rows={rows} unit="%" onTier={() => {}} problems={{}} />), /<div class="ae-tiers" id="ae-field-tiers" tabindex="-1" data-ae-preview-keep="">/)
 })

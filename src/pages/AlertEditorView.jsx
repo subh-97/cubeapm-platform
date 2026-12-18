@@ -106,6 +106,9 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
   const [fromTemplates] = useState(() => mode === 'new' && !location.state?.suggestion && incoming?.from === 'templates')
   const [draft, setDraft] = useState(initial)
   const [attempted, setAttempted] = useState(false)
+  // Bumped as a threshold value is typed: the preview opens beside it, so a
+  // value can be tried against the chart (the user's call, 2026-12-18).
+  const [peek, setPeek] = useState(0)
   // The stepper: the open step, the steps opened so far (a step is done once
   // it has been seen and holds nothing missing), and the steps whose missing
   // fields now say so: left behind going back, or stopped at going on. A
@@ -421,6 +424,7 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
               nowSec={ALERTS_NOW}
               onFocus={setTimeRange}
               destinationsText={destinationsText}
+              peek={peek}
               onUseThreshold={(t) => {
                 const name = draft.tiers[draft.kind].warning.value !== '' ? 'warning' : 'critical'
                 setDraft(d => setTier(d, name, { value: String(t) }))
@@ -445,7 +449,7 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
           onOpen={n => open(n)}
           steps={[
             step(1, (
-              <QuerySection draft={draft} onDraft={setDraft} view={view} range={timeRange} problems={problems} />
+              <QuerySection draft={draft} onDraft={setDraft} view={view} range={timeRange} problems={problems} onValueTyped={() => setPeek(n => n + 1)} />
             )),
             step(2, (
               <DetailsSection draft={draft} onDraft={setDraft} series={result?.series} groups={groups} problems={problems} />

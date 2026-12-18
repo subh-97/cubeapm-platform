@@ -437,7 +437,8 @@ textarea.ae-input { resize: vertical; }
    so in the dark theme it reads as on top of the step it covers (whose card
    shares the page's colour) and the chart panel inside it reads as a card.
    Not portalled, unlike the dropdowns: its height is set to what the
-   scrolling area and the window leave (HeadPreview), and it scrolls past that. */
+   scrolling area and the window leave (HeadPreview), and it scrolls past that;
+   opened by typing a threshold, what is left above the thresholds. */
 .ae-hp-layer {
   position: absolute; top: calc(100% - 6px); right: 16px; z-index: 1;
   width: min(600px, calc(100% - 32px)); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
