@@ -39,8 +39,18 @@ import { statusForAlertState } from '@/utils/status'
  * once per answer, from here (the layer's sentence is not live, so it is not
  * said twice).
  */
-export default function HeadPreview({ result, stale, rule, view, win, nowSec, onFocus, onUseThreshold, destinationsText }) {
-  const [open, setOpen] = useState(false)
+export default function HeadPreview({ result, stale, rule, view, win, nowSec, onFocus, onUseThreshold, destinationsText, peek = 0 }) {
+  // Open from the box ('box', focus moving in) or as a threshold is typed
+  // ('peek', focus left where it is typed); null while folded.
+  const [openBy, setOpenBy] = useState(null)
+  const open = openBy != null
+  const setOpen = v => setOpenBy(prev => {
+    const next = typeof v === 'function' ? v(prev != null) : v
+    return next ? (prev ?? 'box') : null
+  })
+  // A peek folded on purpose (Esc, or the box pressed) stays folded while the
+  // typing goes on; it may open again once focus comes back to the thresholds.
+  const hushed = useRef(false)
   const id = useId()
   const panelId = `${id}-preview`
   const rootRef = useRef(null)
@@ -60,17 +70,38 @@ export default function HeadPreview({ result, stale, rule, view, win, nowSec, on
   const tone = verdict.firingNow ? statusForAlertState('firing', verdict.severity) : null
   const dim = stale && !!said.result
 
+  // A value typed into a threshold opens the preview without taking focus.
+  const lastPeek = useRef(peek)
+  useEffect(() => {
+    if (peek === lastPeek.current) return
+    lastPeek.current = peek
+    if (!hushed.current) setOpenBy(prev => prev ?? 'peek')
+  }, [peek])
+  // Focus coming to the thresholds from elsewhere lifts the hush.
+  useEffect(() => {
+    const onIn = (e) => {
+      // From another element on the page, not the window coming back to the
+      // one already focused (relatedTarget null; on review).
+      if (inKeep(e.target) && e.relatedTarget && !inKeep(e.relatedTarget)) hushed.current = false
+    }
+    document.addEventListener('focusin', onIn)
+    return () => document.removeEventListener('focusin', onIn)
+  }, [])
+
   // While open, the document says when to fold: a press or focus outside
   // (one inside was marked on its way down, so the document can tell), and
   // Esc wherever focus is, unless something on top of the layer takes it.
   useEffect(() => {
     if (!open) return undefined
+    // Opened by typing, the thresholds (and their selects' menus) count as
+    // inside: moving from Warning to Critical keeps the chart up.
+    const kept = el => openBy === 'peek' && (inKeep(el) || (isEl(el) && !!el.closest('.ex-select-menu')))
     const onDown = e => {
-      if (press.current === e || onTop(e.target)) return
+      if (press.current === e || onTop(e.target) || kept(e.target)) return
       setOpen(false)
     }
     const onFocusIn = e => {
-      if (focusMark.current === e || onTop(e.target)) return
+      if (focusMark.current === e || onTop(e.target) || kept(e.target)) return
       // Fallen back to the page behind a press that took no focus: not a move.
       if (isEl(e.target) && e.target.contains(rootRef.current)) return
       setOpen(false)
@@ -85,6 +116,7 @@ export default function HeadPreview({ result, stale, rule, view, win, nowSec, on
       e.preventDefault()
       const active = document.activeElement
       const wasIn = !active || active === document.body || rootRef.current?.contains(active)
+      if (openBy === 'peek') hushed.current = true
       setOpen(false)
       if (wasIn) btnRef.current?.focus()
     }
@@ -96,12 +128,13 @@ export default function HeadPreview({ result, stale, rule, view, win, nowSec, on
       document.removeEventListener('focusin', onFocusIn)
       document.removeEventListener('keydown', onKey)
     }
-  }, [open])
+  }, [open, openBy])
 
-  // Opened, focus moves in, so Tab walks the preview and Esc folds it.
+  // Opened from the box, focus moves in, so Tab walks the preview and Esc
+  // folds it; opened by typing, it stays in the threshold.
   useEffect(() => {
-    if (open) panelRef.current?.focus({ preventScroll: true })
-  }, [open])
+    if (openBy === 'box') panelRef.current?.focus({ preventScroll: true })
+  }, [openBy])
 
   return (
     <div
@@ -118,7 +151,10 @@ export default function HeadPreview({ result, stale, rule, view, win, nowSec, on
         aria-haspopup="dialog"
         aria-controls={open ? panelId : undefined}
         title={sentence}
-        onClick={() => setOpen(o => !o)}
+        onClick={() => {
+          if (openBy === 'peek') hushed.current = true
+          setOpenBy(prev => (prev ? null : 'box'))
+        }}
       >
         <span className="ae-hp-glyph" aria-hidden="true">
           {verdict.kind === 'error'
@@ -146,7 +182,7 @@ export default function HeadPreview({ result, stale, rule, view, win, nowSec, on
       </button>
       <span className="sr-only" aria-live="polite">{said.result ? sentence : ''}</span>
       {open && (
-        <PreviewLayer id={panelId} layerRef={panelRef}>
+        <PreviewLayer id={panelId} layerRef={panelRef} clearOfKeep={openBy === 'peek'} onCramped={() => setOpenBy(null)}>
           <PreviewPanel
             result={said.result}
             stale={stale}
@@ -172,6 +208,8 @@ const inTimePanel = el => isEl(el) && !!el.closest('.time-portal')
 // A modal dialog over the page (the leave guard, the Expand modal): on top of
 // the layer, not somewhere else, and it hands focus back when it closes.
 const inDialog = el => isEl(el) && !!el.closest('[aria-modal="true"], .tw-modal-overlay')
+// The thresholds being typed into, which a preview opened by typing stops above.
+const inKeep = el => isEl(el) && !!el.closest('[data-ae-preview-keep]')
 const onTop = el => inDialog(el) || inTimePanel(el) || (isEl(el) && !!el.closest('.time-btn'))
 // Any of those up over the page, wherever focus is.
 const UP_ON_TOP = '[aria-modal="true"], .tw-modal-overlay, .time-portal'
@@ -180,16 +218,45 @@ const UP_ON_TOP = '[aria-modal="true"], .tw-modal-overlay, .time-portal'
 // window leave room for under the held row, scrolling inside itself past
 // that. It is not portalled, unlike the dropdowns: it hangs from the held row,
 // and fitting itself is what keeps it on screen. Mounted only while open, so
-// the server render never meets its layout effect.
-function PreviewLayer({ id, layerRef, children }) {
+// the server render never meets its layout effect. Opened by typing, it
+// ends instead 10px above the thresholds, moving with the page as they do,
+// and folds rather than reach over them.
+// The room a layer opened by typing asks for, the whole chart with its axis,
+// and the least it opens with (or stays open with) above the thresholds.
+const PEEK_ROOM = 440
+const PEEK_MIN = 160
+
+function PreviewLayer({ id, layerRef, clearOfKeep = false, onCramped, children }) {
   useLayoutEffect(() => {
     const el = layerRef.current
     if (!el) return undefined
+    const keepTop = () => (clearOfKeep ? document.querySelector('[data-ae-preview-keep]')?.getBoundingClientRect().top ?? Infinity : Infinity)
     const fit = e => {
       if (e?.type === 'scroll' && isEl(e.target) && el.contains(e.target)) return
       const area = el.closest('.svc-main')?.getBoundingClientRect().bottom ?? Infinity
+      const top = el.getBoundingClientRect().top
       const bottom = Math.min(area, window.innerHeight)
-      el.style.maxHeight = `${Math.max(240, bottom - el.getBoundingClientRect().top - 12)}px`
+      if (clearOfKeep) {
+        // It never reaches over the thresholds: with less than the least
+        // room above them (a scroll brought them up), it folds instead.
+        const room = keepTop() - top - 10
+        if (room < PEEK_MIN) { onCramped?.(); return }
+        el.style.maxHeight = `${room}px`
+        return
+      }
+      el.style.maxHeight = `${Math.max(240, bottom - top - 12)}px`
+    }
+    // Opened by typing, it ends above the thresholds; with too little room
+    // there, the page scrolls them down to make it, once, as it opens, as far
+    // as it can while the field typed into stays in view.
+    if (clearOfKeep) {
+      const short = PEEK_ROOM - (keepTop() - el.getBoundingClientRect().top - 10)
+      const page = el.closest('.ae-page')
+      const field = document.activeElement?.closest?.('[data-ae-preview-keep]') ? document.activeElement : null
+      // The page clips at its scrolling area's foot, above the window's.
+      const foot = Math.min(page?.getBoundingClientRect().bottom ?? Infinity, window.innerHeight)
+      const below = field ? foot - field.getBoundingClientRect().bottom - 8 : Infinity
+      if (short > 0 && page) page.scrollTop = Math.max(0, page.scrollTop - Math.min(short, below))
     }
     fit()
     window.addEventListener('resize', fit)
@@ -197,8 +264,9 @@ function PreviewLayer({ id, layerRef, children }) {
     return () => {
       window.removeEventListener('resize', fit)
       window.removeEventListener('scroll', fit, true)
+      el.style.maxHeight = ''
     }
-  }, [layerRef])
+  }, [layerRef, clearOfKeep]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div ref={layerRef} id={id} className="ae-hp-layer" role="dialog" aria-label="Preview" tabIndex={-1}>
       {children}

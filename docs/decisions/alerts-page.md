@@ -155,7 +155,8 @@ not re-deriving.
   card, and "Notification Grouping" On | Off; it was "Notifications", a contact-point
   multi-select and a one-off destination. The contact point drawer shares the card. A clone starts
   without its source's summary and runbook, which the editor no longer shows or sets. The line on from a step fills once it is complete. Above it, a row with the rule's
-  name (flush under the page bar, with no rule between them since 2026-12-17) and, at its right where Cancel and Save stood until 2026-12-16, the preview folded: a box
+  name (flush under the page bar, with no rule between them since 2026-12-17) and, at its right where Cancel and Save stood until 2026-12-16, the preview folded (opening, without taking focus and ending above the thresholds, as a
+  threshold value is typed since 2026-12-18, the user's call): a box
   with the verdict ("Would have fired twice · 13m", firing now and at which tier when the range
   runs to now, a suggested threshold) and an eye, struck through while open (a chevron until 2026-12-17), that opens the chart in a layer over the steps (`HeadPreview`); the
   box and the layer keep the last answer, dimmed, until the next one comes, and say it aloud once. Under the row, a banner

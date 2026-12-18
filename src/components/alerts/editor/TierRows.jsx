@@ -16,7 +16,7 @@ const ANOMALY_OPTIONS = ANOMALY_OPERATORS.map(o => ({ value: o.op, label: o.word
  * a latency alert is in milliseconds while the APM charts show seconds, and
  * production's inputs say nothing about either.
  */
-export default function TierRows({ kind, rows, unit, onTier, problems }) {
+export default function TierRows({ kind, rows, unit, onTier, problems, onValueTyped }) {
   const anomaly = kind === 'anomaly'
   const options = anomaly ? ANOMALY_OPTIONS : STATIC_OPTIONS
   const suffix = anomaly ? 'deviations' : unit === 'count' ? '' : unit === 'x' ? '×' : unit
@@ -26,7 +26,9 @@ export default function TierRows({ kind, rows, unit, onTier, problems }) {
   const isSet = name => String(rows[name]?.value ?? '').trim() !== ''
   const whole = !isSet('warning') && isSet('critical') ? 'critical' : 'warning'
   return (
-    <div className="ae-tiers" id="ae-field-tiers" tabIndex={-1}>
+    // The preview opens over the steps as a value is typed, and stops above
+    // this block (`data-ae-preview-keep`), so it never covers what is typed.
+    <div className="ae-tiers" id="ae-field-tiers" tabIndex={-1} data-ae-preview-keep="">
       {['warning', 'critical'].map(name => {
         const row = rows[name]
         const problem = problems[`tier-${name}`]
@@ -54,7 +56,10 @@ export default function TierRows({ kind, rows, unit, onTier, problems }) {
                 // Where a link to the thresholds lands (the editor's showField):
                 // the value, not the condition before it.
                 data-ae-focus={name === whole ? `tiers tier-${name}` : `tier-${name}`}
-                onChange={e => onTier(name, { value: e.target.value })}
+                onChange={(e) => {
+                  onTier(name, { value: e.target.value })
+                  if (e.target.value.trim() !== '') onValueTyped?.()
+                }}
               />
               {suffix && <span className="ae-tier-unit">{suffix}</span>}
             </span>

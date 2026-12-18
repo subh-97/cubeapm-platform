@@ -761,6 +761,26 @@ on the mark; see "the bar as the user's reference draws one" below.)*
       the held row meets the page's top edge as it scrolled under, so the row's card now starts
       1px above that edge, where the page clips it, its content where it was (*found checking,
       2026-12-17*).
+  - **Revised 2026-12-18 (the user's call): typing a threshold opens the preview.**
+    - **Production:** the chart sits in step 1 above the thresholds, always drawn, so a value is
+      tried against it as it is typed; here it had been folded into the head, a press away.
+    - **Options:** (a) keep it folded until pressed; (b) open it as a threshold value is typed,
+      over the steps as the box opens it; (c) (b), but without taking focus and ending above the
+      thresholds, so the value typed and the chart are both in sight.
+    - **Chosen:** (c), the user's call. A value typed into Warning or Critical (anything but an
+      emptied field) opens the layer; focus stays in the field. Opened this way it ends 10px above
+      the thresholds (`data-ae-preview-keep` on `TierRows`), asking for 440px, the whole chart and
+      its axis: with less room the page scrolls the thresholds down once as it opens, as far as
+      keeps the field typed into in view, and the layer takes what is left; with less than 160px
+      there, now or after a scroll brings the thresholds up, it folds rather than reach over
+      them (on review).
+      Moving between the thresholds, or into a condition's menu, keeps it up; a press or focus
+      anywhere else folds it, as before. Esc or the box folds it and it stays folded while the
+      typing goes on, until focus comes back to the thresholds from elsewhere. Opened from the
+      box, it is as before: focus moves in, full height.
+    - **The cost:** the layer comes up unasked over the query, so while typing a value the query
+      above is covered at the right; it folds with the next press elsewhere. Clearing a value
+      (the cross) does not open it, nor does Use on a suggestion.
 - **The steps run across, one showing.** **Revised 2026-12-16 (the user's calls).** The four steps
   are one panel: a bar of the four across its top, over a hairline, and under it only the step
   showing, its fields and its way on (`EditorStepper`). The bar kept the headers' mark (its
