@@ -194,6 +194,22 @@ const configOf = (d) => {
   return sent
 }
 
+/**
+ * One destination card, said briefly as the Contact points tab says a
+ * receiver: `{ label, target }`, "Webhook" / "hooks.slack.com", the target ''
+ * while the card holds none. The title of a rule's own card in step 3.
+ */
+export function destSummary(dest, lookups) {
+  const t = RECEIVER_TYPES.find(x => x.type === dest?.type)
+  const s = receiverSummary({ type: dest?.type, configs: t?.configs, data: dest ? configOf(dest) : {} }, lookups)
+  // The summary's stand-ins for a target not chosen ("0 recipients", "Opsgenie
+  // team", "PagerDuty service") would read as set: a card has none until it does.
+  const unset = (dest?.type === 'email' && !String(dest.to ?? '').trim())
+    || (dest?.type === 'opsgenie' && !dest.apiKey)
+    || (dest?.type === 'pagerduty' && !dest.serviceName)
+  return unset ? { ...s, target: '', full: '' } : s
+}
+
 /** A rule's inline `receiver` → its destination cards, in production's type order. */
 export function destinationsOf(receiver) {
   return RECEIVER_TYPES.flatMap(t => (receiver?.[t.configs] ?? []).map(c => cardOf(t.type, c)))

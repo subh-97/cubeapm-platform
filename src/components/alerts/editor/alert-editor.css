@@ -226,12 +226,13 @@
    Pressed, it still answers: the page stops at that step, as Continue does. */
 .ae-step.is-locked .ae-step-toggle { cursor: not-allowed; }
 .ae-step.is-locked.is-done .ae-step-face, .ae-step.is-locked.is-done:not(:last-child)::after { opacity: .5; }
-/* The words, 14px under the mark: "Step N" in 12px secondary, 4px on the
-   title in 15px/500 primary (the user's call, 2026-12-17; 6px until then). */
+/* The words, 14px under the mark: "Step N" in 12px secondary, 2px on the
+   title in 15px/500 primary (the user's calls: 4px on 2026-12-17, 2px on
+   2026-12-18; 6px until then). */
 .ae-step-text { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 100%; margin-top: 14px; }
 .ae-step-num, .ae-step-title { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ae-step-num { font-size: 12px; line-height: 16px; color: var(--text-secondary); }
-.ae-step-title { margin-top: 4px; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--text-primary); }
+.ae-step-title { margin-top: 2px; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--text-primary); }
 /* Where the step stands is not drawn (the user's call, 2026-12-17): the mark
    says it in shape, and the words are a screen reader's and the hover
    title's. What is left in a step not showing is drawn on its mark instead
@@ -438,7 +439,7 @@ textarea.ae-input { resize: vertical; }
    shares the page's colour) and the chart panel inside it reads as a card.
    Not portalled, unlike the dropdowns: its height is set to what the
    scrolling area and the window leave (HeadPreview), and it scrolls past that;
-   opened by typing a threshold, what is left above the thresholds. */
+   opened from a threshold, what is left above the thresholds. */
 .ae-hp-layer {
   position: absolute; top: calc(100% - 6px); right: 16px; z-index: 1;
   width: min(600px, calc(100% - 32px)); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
@@ -487,8 +488,14 @@ textarea.ae-input { resize: vertical; }
 .ae-details, .ae-notify, .ae-mutes { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 
 /* ---- evaluation & details ---- */
+/* Every field takes the step's width (the user's call, 2026-12-18): the three
+   timings share the row in equal parts, wrapping only when a part would fall
+   under 140px; the name and the description run the width, uncapped. */
 .ae-settings { gap: 18px; align-items: flex-end; }
 .ae-setting { display: flex; flex-direction: column; gap: 6px; }
+.ae-settings .ae-setting { flex: 1 1 140px; min-width: 0; }
+.ae-setting .ex-select { width: 100%; }
+.ae-details .ae-input.wide { max-width: none; }
 .ae-tag-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 /* The group's key, the first tag's (2026-12-17): fixed, so it reads as set,
    not as a box to type in: the input's frame, no fill, secondary ink. */
@@ -511,6 +518,34 @@ textarea.ae-input { resize: vertical; }
 .ae-dest-head .hbtn { padding: 5px 9px; }
 .ae-dest .hbtn.danger:not(:disabled) { color: var(--critical-fg); }
 .ae-dest .hbtn:disabled { opacity: .45; cursor: not-allowed; }
+/* Which receiver is whose (the user's call, 2026-12-18). A rule's own card is
+   titled, "Receiver 2 · Webhook · hooks.slack.com". Secondary, not muted, for
+   what is read (muted is under 4.5:1 on the dark card; on review). */
+.ae-dest-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-primary); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ae-dest-title-meta { font-weight: 400; color: var(--text-secondary); }
+.ae-dest-title-target { font-family: var(--font-mono); font-size: 12px; }
+.ae-dest-title-unset { color: var(--text-secondary); }
+/* A Receiver Group's row owns its receivers: a line each under it, on a rule
+   down the left (no box in the step's box), its read-only cards behind a
+   disclosure, indented to the list. */
+.ae-rgroup { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ae-rgroup + .ae-rgroup { margin-top: 4px; }
+.ae-rgroup-list {
+  list-style: none; margin: 0 0 0 10px; padding: 2px 0 2px 12px; border-left: 2px solid var(--border-subtle);
+  display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; min-width: 0;
+}
+.ae-rgroup-list li { display: flex; align-items: center; gap: 8px; min-height: 22px; min-width: 0; }
+.ae-rgroup-type { flex: none; min-width: 72px; color: var(--text-secondary); }
+.ae-rgroup-target { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 12px; color: var(--text-primary); }
+.ae-rgroup-note { flex: none; color: var(--text-secondary); font-size: 12px; }
+.ae-rgroup-empty { color: var(--text-secondary); }
+.ae-rgroup-links { display: flex; align-items: center; gap: 6px; margin: 0 0 0 24px; font-size: 12px; color: var(--text-muted); }
+.ae-rgroup-links .ae-link svg.lucide-chevron-right { transition: transform .15s; }
+.ae-rgroup-links .ae-link svg.is-open { transform: rotate(90deg); }
+.ae-rgroup-links a.ae-link { text-decoration: none; }
+.ae-rgroup-links a.ae-link:hover { text-decoration: underline; }
+.ae-rgroup-cards { margin-left: 24px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ae-rgroup-cards[hidden] { display: none; }
 .ae-dest.is-readonly .ae-input { color: var(--text-secondary); }
 #ae-field-grouping .seg-toggle { align-self: flex-start; }
 .ae-dest .ae-hint a { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }

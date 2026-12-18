@@ -33,7 +33,7 @@ const MOBILE_DEFERRED = 'Mobile alerts aren\'t available yet'
  * (D6 as revised 2026-12-16, the user's call; production puts the type first,
  * above the query).
  */
-export default function QuerySection({ draft, onDraft, view, range, problems, onValueTyped }) {
+export default function QuerySection({ draft, onDraft, view, range, problems, onPeek }) {
   const editor = draft.editors[draft.datasource]
   const query = queryOf(draft)
   const missingPipe = needsClosingPipe(draft)
@@ -140,7 +140,7 @@ export default function QuerySection({ draft, onDraft, view, range, problems, on
       </div>
 
       <TierRows
-        onValueTyped={onValueTyped}
+        onPeek={onPeek}
         kind={draft.kind}
         rows={draft.tiers[draft.kind]}
         unit={view.unit}

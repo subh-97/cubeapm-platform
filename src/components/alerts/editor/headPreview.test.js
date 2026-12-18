@@ -286,15 +286,16 @@ test('the open preview says what the box says, and offers what the box names', (
   }
 })
 
-// Typing a threshold opens the preview (the user's call, 2026-12-18): the
-// thresholds say when a value is typed, and mark the block the layer stops
-// above. Opening without taking focus, staying up while focus moves between
-// the thresholds, Esc keeping it folded while the typing goes on, and the
-// layer ending above them need a DOM and are checked in the running page.
-test('a value typed into a threshold asks the preview to open; an emptied one does not', () => {
+// Focus in a threshold opens the preview (the user's call, 2026-12-18; typing
+// a value did, earlier the same day): the values say when they are focused
+// or typed into, and mark the block the layer stops above. Opening without
+// taking focus, staying up while focus moves between the thresholds, Esc
+// keeping it folded until focus leaves them, and the layer ending above them
+// need a DOM and are checked in the running page.
+test('focus in a threshold value, or a value typed, asks the preview to open; an emptied one does not', () => {
   const rows = { warning: { op: '>', value: '' }, critical: { op: '>', value: '' } }
-  let typed = 0
-  const tree = TierRows({ kind: 'static', rows, unit: '%', onTier: () => {}, problems: {}, onValueTyped: () => { typed++ } })
+  let asked = 0
+  const tree = TierRows({ kind: 'static', rows, unit: '%', onTier: () => {}, problems: {}, onPeek: () => { asked++ } })
   assert.equal(tree.props['data-ae-preview-keep'], '', 'the block the layer stops above')
   const inputs = []
   const walk = (n) => {
@@ -305,9 +306,12 @@ test('a value typed into a threshold asks the preview to open; an emptied one do
   }
   walk(tree)
   assert.equal(inputs.length, 2)
+  inputs[0].props.onFocus()
+  inputs[1].props.onFocus()
+  assert.equal(asked, 2, 'each value, focused while still empty')
   inputs[0].props.onChange({ target: { value: '2' } })
   inputs[1].props.onChange({ target: { value: ' ' } })
   inputs[1].props.onChange({ target: { value: '' } })
-  assert.equal(typed, 1)
+  assert.equal(asked, 3)
   assert.match(renderToStaticMarkup(<TierRows kind="static" rows={rows} unit="%" onTier={() => {}} problems={{}} />), /<div class="ae-tiers" id="ae-field-tiers" tabindex="-1" data-ae-preview-keep="">/)
 })

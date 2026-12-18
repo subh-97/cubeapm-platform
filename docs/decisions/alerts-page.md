@@ -150,13 +150,15 @@ not re-deriving.
   stays pressable (`aria-disabled`), a press answering as above. The
   group is the first of step 2's tags, its key fixed (it had a field of its own). Step 3 is
   production's "Receivers" in its words and journey (the user's call, 2026-12-17; D9 revised):
-  Custom or Receiver Groups with Add more and Remove, a chosen group's receivers read-only, cards
+  Custom or Receiver Groups with Add more and Remove, a chosen group's receivers read-only (since
+  2026-12-18, the user's call, a line each under the group's own row, their cards behind "Show
+  receiver settings", a rule's own cards titled "Receiver 2 · Webhook · host"), cards
   led by "Receiver Type" with Test and Delete, "Add Receiver", a new rule on one empty Webhook
   card, and "Notification Grouping" On | Off; it was "Notifications", a contact-point
   multi-select and a one-off destination. The contact point drawer shares the card. A clone starts
   without its source's summary and runbook, which the editor no longer shows or sets. The line on from a step fills once it is complete. Above it, a row with the rule's
   name (flush under the page bar, with no rule between them since 2026-12-17) and, at its right where Cancel and Save stood until 2026-12-16, the preview folded (opening, without taking focus and ending above the thresholds, as a
-  threshold value is typed since 2026-12-18, the user's call): a box
+  threshold value takes focus since 2026-12-18, the user's call): a box
   with the verdict ("Would have fired twice · 13m", firing now and at which tier when the range
   runs to now, a suggested threshold) and an eye, struck through while open (a chevron until 2026-12-17), that opens the chart in a layer over the steps (`HeadPreview`); the
   box and the layer keep the last answer, dimmed, until the next one comes, and say it aloud once. Under the row, a banner

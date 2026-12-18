@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef } from 'react'
-import { Plus, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronRight, ExternalLink, Plus, X } from 'lucide-react'
 import ExSelect from '@/components/explore/ExSelect'
 import { radioGroupKeyDown } from '@/components/alerts/shared/alertShared'
-import { newDestination, destinationsOf, nameIsTemplated } from '@/utils/alerts/editorDraft'
+import { newDestination, destinationsOf, destSummary, nameIsTemplated, contactPointText } from '@/utils/alerts/editorDraft'
+import { contactPointsHref } from '@/components/alerts/rule/links'
 import DestinationCard from './DestinationCard.jsx'
 
 const CUSTOM = 'custom'
@@ -28,6 +29,14 @@ const CUSTOM = 'custom'
  * losing them on its next save; choosing a group from Custom starts without.
  * A press that takes away the focused control (Remove, Delete, the last Add
  * more) hands focus on, to the row or card that took its place.
+ *
+ * Which receiver is whose (the user's call, 2026-12-18; production draws every
+ * chosen group's receivers as read-only cards in one run, naming no group):
+ * each group's receivers are listed under its own row, a line each (type,
+ * where it sends, whether it sends resolved), its read-only cards behind
+ * "Show receiver settings" and "Edit in Contact points" beside it; each
+ * option in the select says where its group sends; the rule's own cards are
+ * titled and numbered from 1; picking Custom says how many it copied.
  */
 export default function NotifySection({ draft, onDraft, receiverGroups, lookups, problems }) {
   const rootRef = useRef(null)
@@ -43,7 +52,27 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
   })
   const set = patch => onDraft({ ...draft, ...patch })
   const byId = useMemo(() => new Map(receiverGroups.map(g => [g.id, g])), [receiverGroups])
-  const options = useMemo(() => [{ value: CUSTOM, label: 'Custom' }, ...receiverGroups.map(g => ({ value: g.id, label: g.name }))], [receiverGroups])
+  // Each group's option says where it sends, so groups are told apart (and
+  // found by a channel or an address) while choosing.
+  const options = useMemo(() => [
+    { value: CUSTOM, label: 'Custom', description: 'Receivers for this alert only' },
+    ...receiverGroups.map(g => ({ value: g.id, label: g.name, description: contactPointText(g, lookups) || 'No receivers' })),
+  ], [receiverGroups, lookups])
+  // The groups whose read-only cards are shown, by id, so a removed or
+  // swapped row never inherits another group's.
+  const [shown, setShown] = useState(() => new Set())
+  const toggleShown = gid => setShown(prev => {
+    const next = new Set(prev)
+    if (next.has(gid)) next.delete(gid)
+    else next.add(gid)
+    return next
+  })
+  // What picking Custom copied, for a screen reader, said only while the
+  // cards are still the ones it copied (on review: not stale once edited).
+  const [said, setSaid] = useState('')
+  const saidFor = useRef(null)
+  // A group's settings start folded each time it is chosen (on review).
+  const forget = gid => setShown(prev => { if (!prev.has(gid)) return prev; const next = new Set(prev); next.delete(gid); return next })
   const ids = draft.receiverGroupIds
   const custom = ids.length === 0
   const rows = custom ? [CUSTOM] : ids
@@ -56,14 +85,19 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
       // The chosen groups' receivers, copied into the rule's own cards, after
       // any it already had.
       const copied = ids.flatMap(id => destinationsOf(byId.get(id)?.receiver))
-      set({ receiverGroupIds: [], destinations: [...draft.destinations, ...copied] })
+      const destinations = [...draft.destinations, ...copied]
+      saidFor.current = destinations
+      setSaid(`Copied ${copied.length} receiver${copied.length === 1 ? '' : 's'} from ${ids.length} Receiver Group${ids.length === 1 ? '' : 's'} into Custom`)
+      ids.forEach(forget)
+      set({ receiverGroupIds: [], destinations })
       return
     }
+    setSaid('')
+    if (!custom && ids[i] !== value) forget(ids[i])
     const next = custom ? [value] : ids.map((x, j) => (j === i ? value : x))
     set({ receiverGroupIds: [...new Set(next)], destinations: custom ? [] : draft.destinations })
   }
   const nextGroup = receiverGroups.find(g => !ids.includes(g.id))
-  const groupCards = custom ? [] : ids.flatMap(id => destinationsOf(byId.get(id)?.receiver))
   const removeCard = (i) => {
     const left = draft.destinations.filter((_, j) => j !== i)
     handTo.current = left.length ? cardSel(Math.min(i, left.length - 1)) : (custom ? '[data-ae-add-receiver]' : rowSel(0))
@@ -77,8 +111,12 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
         <span className="ae-hint">Choose from pre-defined Receiver Groups or define custom receivers for this alert</span>
         {rows.map((value, i) => {
           const name = value === CUSTOM ? 'Custom' : byId.get(value)?.name ?? 'group'
-          return (
-            <div key={i} className="ae-row" data-ae-row={i}>
+          const group = custom ? null : byId.get(value)
+          const cards = group ? destinationsOf(group.receiver) : []
+          const open = !!group && shown.has(group.id)
+          const cardsId = group ? `ae-rgroup-${group.id}-cards` : undefined
+          const row = (
+            <div className="ae-row">
               <ExSelect
                 value={value}
                 searchable
@@ -92,7 +130,7 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
                   type="button"
                   className="hbtn"
                   aria-label={`Remove ${name}`}
-                  onClick={() => { handTo.current = rowSel(Math.max(0, i - 1)); set({ receiverGroupIds: ids.filter((_, j) => j !== i) }) }}
+                  onClick={() => { handTo.current = rowSel(Math.max(0, i - 1)); forget(value); set({ receiverGroupIds: ids.filter((_, j) => j !== i) }) }}
                 >
                   <X aria-hidden="true" />Remove
                 </button>
@@ -112,15 +150,67 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
               )}
             </div>
           )
+          if (!group) return <div key={i} data-ae-row={i}>{row}</div>
+          return (
+            <div key={i} className="ae-rgroup" data-ae-row={i}>
+              {row}
+              {cards.length ? (
+                <ul className="ae-rgroup-list" role="list" aria-label={`${group.name} receivers`}>
+                  {cards.map((d, k) => {
+                    const sum = destSummary(d, lookups)
+                    return (
+                      <li key={k}>
+                        <span className="ae-rgroup-type">{sum.label}</span>
+                        {sum.target && <span className="ae-rgroup-target" title={sum.full || undefined}>{sum.target}</span>}
+                        {d.sendResolved !== false && <span className="ae-rgroup-note">· sends resolved</span>}
+                      </li>
+                    )
+                  })}
+                </ul>
+              ) : (
+                <p className="ae-rgroup-list ae-rgroup-empty">No receivers in this group</p>
+              )}
+              <p className="ae-rgroup-links">
+                {cards.length > 0 && (
+                  <>
+                    <button type="button" className="ae-link" aria-expanded={open} aria-controls={cardsId} onClick={() => toggleShown(group.id)}>
+                      <ChevronRight className={open ? 'is-open' : undefined} aria-hidden="true" />
+                      {open ? 'Hide receiver settings' : 'Show receiver settings'}
+                      <span className="sr-only">{` for ${group.name}`}</span>
+                    </button>
+                    <span aria-hidden="true">·</span>
+                  </>
+                )}
+                <a className="ae-link" href={contactPointsHref()} target="_blank" rel="noreferrer">
+                  Edit in Contact points<span className="sr-only">{` (${group.name}, opens in a new tab)`}</span>
+                  <ExternalLink aria-hidden="true" />
+                </a>
+              </p>
+              {cards.length > 0 && (
+                <div id={cardsId} className="ae-rgroup-cards" hidden={!open}>
+                  {open && cards.map((d, k) => <DestinationCard key={k} index={k} dest={d} lookups={lookups} readOnly groupName={group.name} />)}
+                </div>
+              )}
+            </div>
+          )
         })}
         {problems.notify && <span className="ae-field-problem">{problems.notify}</span>}
+        <span className="sr-only" role="status">{draft.destinations === saidFor.current ? said : ''}</span>
       </div>
 
-      {groupCards.map((d, i) => <DestinationCard key={`g${i}`} index={i} dest={d} lookups={lookups} readOnly />)}
+      {/* A rule stored with groups and its own receivers keeps both (above):
+          its own are headed, so they read apart from the groups'. */}
+      {!custom && draft.destinations.length > 0 && (
+        <div className="ae-field">
+          <span className="ae-label">Custom</span>
+          <span className="ae-hint">Sent as well as the Receiver Groups above</span>
+        </div>
+      )}
       {draft.destinations.map((d, i) => (
         <DestinationCard
           key={i}
-          index={custom ? i : groupCards.length + i}
+          index={i}
+          titled
           anchor={i}
           dest={d}
           lookups={lookups}
