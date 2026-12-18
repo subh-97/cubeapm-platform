@@ -31,19 +31,22 @@ const QUERY_SLICES = ['wait_type', 'wait_event', 'user', 'application', 'client'
 // (production's last four columns), as scorecards over the load panel: three
 // per call, and temp blocks over the range. A per-call figure needs a call, so
 // a query that did not run reads "—", and it is compared with the previous
-// period only when the query ran then too (CLAUDE.md rule 6). Neutral: none of
-// the four has a threshold in status.js.
+// period only when the query ran then too (CLAUDE.md rule 6). A card says
+// nothing when its figure held: a "No change" line on every card read as
+// clutter (the user's call, 2026-12-18). Neutral: none of the four has a
+// threshold in status.js.
 function queryScorecards(q, prev) {
   const ran = q.totalCalls > 0
   const ranBefore = prev != null && prev.totalCalls > 0
   const period = 'previous period'
+  const moved = t => (t == null || t.startsWith('No change') ? null : t)
   const exact = v => (Number.isFinite(v) ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '—')
   const perCall = (lbl, key, about) => ({
     lbl,
     val: fmtNum(ran ? q[key] : null),
     unit: '',
     status: STATUS.neutral,
-    change: ran && ranBefore ? changeText(q[key], prev[key], period) : null,
+    change: ran && ranBefore ? moved(changeText(q[key], prev[key], period)) : null,
     title: ran ? `${exact(q[key])} per call. ${about}` : about,
   })
   return [
@@ -55,7 +58,7 @@ function queryScorecards(q, prev) {
       val: fmtNum(q.tempBlocksWritten),
       unit: '',
       status: STATUS.neutral,
-      change: prev ? changeText(q.tempBlocksWritten, prev.tempBlocksWritten, period) : null,
+      change: prev ? moved(changeText(q.tempBlocksWritten, prev.tempBlocksWritten, period)) : null,
       title: `${exact(q.tempBlocksWritten)} over the range. Blocks the query wrote to temporary files: sorts and hashes that outgrew work_mem and spilled to disk.`,
     },
   ]
