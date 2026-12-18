@@ -12,6 +12,7 @@ import { renderToStaticMarkup } from 'react-dom/server.browser'
 import { alertsSeed } from '@/data/alerts'
 import { blankDraft, newDestination, ruleFromDraft, setTier, validateDraft } from '@/utils/alerts/editorDraft'
 import NotifySection from './NotifySection.jsx'
+import DestinationCard from './DestinationCard.jsx'
 
 const state = alertsSeed()
 const groups = state.receiverGroups
@@ -44,24 +45,53 @@ test('chosen Receiver Groups: their receivers read-only, Add more, no Add Receiv
   assert.ok(t.includes('Add more'))
   assert.doesNotMatch(t, /Add Receiver/)
   assert.doesNotMatch(t, /Remove/, 'one row has no Remove')
-  // Payments on-call: Slack then PagerDuty, every Test and Delete off.
-  assert.equal((html.match(/class="ae-dest is-readonly"/g) ?? []).length, 2)
-  assert.equal((html.match(/<button[^>]*disabled=""[^>]*>(Test|Delete)</g) ?? []).length, 4)
-  assert.ok(t.includes('Recipient') && t.includes('Service Name') && t.includes('Integration Key'))
-  assert.ok(t.includes('Enabling resolved alerts notifications will also auto-resolve the corresponding incidents on PagerDuty.'))
+  // Payments on-call: Slack then PagerDuty, a line each under its row (the
+  // user's call, 2026-12-18), its read-only cards behind a disclosure.
+  const list = html.match(/<ul class="ae-rgroup-list" role="list" aria-label="([^"]+)">([\s\S]*?)<\/ul>/)
+  assert.equal(list[1], `${groups.find(g => g.id === 11).name} receivers`, 'the list is named for its group')
+  assert.equal((list[2].match(/<li>/g) ?? []).length, 2)
+  assert.match(text(list[2]), /Slack \S+ · sends resolved PagerDuty Payments · sends resolved/)
+  assert.match(html, /<button type="button" class="ae-link" aria-expanded="false" aria-controls="ae-rgroup-11-cards">/)
+  assert.match(html, /<div id="ae-rgroup-11-cards" class="ae-rgroup-cards" hidden="">\s*<\/div>/, 'no cards until shown')
+  assert.match(html, /<a class="ae-link" href="\/alerts\?tab=receiver-groups" target="_blank" rel="noreferrer">Edit in Contact points/)
   const two = rendered({ ...draft, receiverGroupIds: [11, 12], destinations: [] })
   assert.equal((two.html.match(/aria-label="Remove (Payments on-call|Checkout on-call)"/g) ?? []).length, 2, 'each Remove names its group')
   assert.match(two.html, /aria-label="Receivers, row 2"/, 'each select carries the visible label')
+  assert.equal((two.html.match(/<ul class="ae-rgroup-list"/g) ?? []).length, 2, 'each group lists its own')
 })
+
+test('a group\'s read-only card, shown, says production\'s fields with Test and Delete off, named for its group', () => {
+  const g = groups.find(x => x.id === 11)
+  const dest = { ...newDestination('pagerduty'), serviceName: 'Payments', routingKey: 'k' }
+  const html = renderToStaticMarkup(<DestinationCard index={1} dest={dest} lookups={lookups} readOnly groupName={g.name} />)
+  assert.match(html, new RegExp(`role="group" aria-label="${g.name} receiver 2"`))
+  assert.equal((html.match(/<button[^>]*disabled=""[^>]*>(Test|Delete)</g) ?? []).length, 2)
+  assert.match(html, new RegExp(`aria-label="Delete ${g.name} receiver 2, PagerDuty"`))
+  const t = text(html)
+  assert.ok(t.includes('Service Name') && t.includes('Integration Key'))
+  assert.ok(t.includes('Enabling resolved alerts notifications will also auto-resolve the corresponding incidents on PagerDuty.'))
+  assert.doesNotMatch(html, /ae-dest-title/, 'no title: its row names it')
+})
+
+test('a rule\'s own card is titled by its number, type and target, "Not set" until it has one', () => {
+  const blank = rendered(blankDraft()).html
+  assert.match(blank, /<p id="[^"]+-title" class="ae-dest-title">Receiver 1<span class="ae-dest-title-meta"> · Webhook · <span class="ae-dest-title-unset">Not set<\/span><\/span><\/p>/)
+  const set = rendered({ ...blankDraft(), destinations: [{ ...newDestination('webhook'), url: 'https://hooks.slack.com/x' }] }).html
+  assert.match(set, /<span class="ae-dest-title-target" title="https:\/\/hooks.slack.com\/x">hooks.slack.com<\/span>/)
+  const titleId = set.match(/<p id="([^"]+)" class="ae-dest-title">/)[1]
+  assert.match(set, new RegExp(`role="group" aria-labelledby="${titleId}"`), 'the card is named by its title')
+})
+
 
 test('a rule stored with groups and its own receivers keeps both, its own editable, and saves both', () => {
   // The editor allowed both until 2026-12-17; the next save must not drop its own (on review).
   const own = { ...newDestination('email'), to: 'a@b.io' }
   const draft = { ...setTier(blankDraft(), 'critical', { value: '3' }), name: 'x', receiverGroupIds: [11], destinations: [own] }
   const { html } = rendered(draft)
-  assert.equal((html.match(/class="ae-dest is-readonly"/g) ?? []).length, 2)
+  assert.equal((html.match(/<ul class="ae-rgroup-list"/g) ?? []).length, 1, 'the group\'s, listed under its row')
   assert.match(html, /class="ae-dest" id="ae-field-destination-0"/, 'its own card is editable, anchored at its draft index')
-  assert.match(html, /aria-label="Delete receiver 3, Email"/)
+  assert.match(html, /aria-label="Delete receiver 1, Email"/, 'numbered from 1, apart from the groups\'')
+  assert.match(text(html), /Custom Sent as well as the Receiver Groups above/)
   assert.deepEqual(ruleFromDraft(draft).receiver.email_configs.map(c => c.to), ['a@b.io'])
   assert.deepEqual(validateDraft(draft), [])
 })
@@ -84,4 +114,16 @@ test('a new rule\'s only receiver gap is its Webhook URL', () => {
   const d = { ...setTier(blankDraft(), 'critical', { value: '3' }), name: 'x' }
   assert.deepEqual(validateDraft(d), [{ field: 'destination-0', message: 'Enter a webhook URL starting with http:// or https://.' }])
   assert.deepEqual(validateDraft({ ...d, destinations: [] }), [{ field: 'notify', message: 'Choose a Receiver Group or add a receiver.' }])
+})
+
+test('a card says "Not set" until its target is chosen, whatever stand-in the summary has; the drawer\'s cards have no title', () => {
+  for (const type of ['email', 'opsgenie', 'pagerduty', 'slack', 'webhook']) {
+    const html = rendered({ ...blankDraft(), destinations: [newDestination(type)] }).html
+    assert.match(html, /<span class="ae-dest-title-unset">Not set<\/span>/, type)
+  }
+  const email = rendered({ ...blankDraft(), destinations: [{ ...newDestination('email'), to: 'a@b.io, c@d.io' }] }).html
+  assert.match(email, /class="ae-dest-title-target"[^>]*>2 recipients</)
+  // The contact point drawer renders the card editable but untitled.
+  const drawer = renderToStaticMarkup(<DestinationCard index={0} dest={newDestination('webhook')} lookups={lookups} onChange={() => {}} onRemove={() => {}} />)
+  assert.doesNotMatch(drawer, /ae-dest-title|role="group"/)
 })

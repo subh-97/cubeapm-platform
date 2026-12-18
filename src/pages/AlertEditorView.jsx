@@ -449,7 +449,7 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
           onOpen={n => open(n)}
           steps={[
             step(1, (
-              <QuerySection draft={draft} onDraft={setDraft} view={view} range={timeRange} problems={problems} onValueTyped={() => setPeek(n => n + 1)} />
+              <QuerySection draft={draft} onDraft={setDraft} view={view} range={timeRange} problems={problems} onPeek={() => setPeek(n => n + 1)} />
             )),
             step(2, (
               <DetailsSection draft={draft} onDraft={setDraft} series={result?.series} groups={groups} problems={problems} />

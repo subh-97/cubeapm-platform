@@ -464,8 +464,8 @@ listed after the batches; the new gaps are under Known gaps.
   - the preview runs automatically on a debounce, with no "Generate Graph" (R25);
   - the bands, shaded backtest intervals and summary;
   - the suggested-threshold chip;
-  - *since 2026-12-18 (the user's call) a threshold value typed opens the preview, focus kept in
-    the field and the layer ending above the thresholds* (D6 revised).
+  - *since 2026-12-18 (the user's call) focus in a threshold value opens the preview (typed into
+    or not), focus kept in the field and the layer ending above the thresholds* (D6 revised).
 - [x] **4d — Evaluation and details** (D8):
   - Check every, Fire after and Re-notify every, with production's option lists (15/17/12) and
     defaults (1m / 5m / 4h);
@@ -485,7 +485,9 @@ listed after the batches; the new gaps are under Known gaps.
   - *since 2026-12-17 (the user's call) production's "Receivers": Custom or Receiver Groups with
     Add more and Remove, a group's receivers read-only, "Receiver Type" cards with Test and Delete,
     "Add Receiver", a new rule on one empty Webhook card, and "Notification Grouping" On | Off*
-    (D9 revised);
+    (D9 revised); *since 2026-12-18 (the user's call) a group's receivers a line each under its
+    row, its cards behind "Show receiver settings", each option saying where its group sends,
+    and a rule's own cards titled* (D9 revised);
   - Test, simulated in the prototype.
 - [x] **4f — Mutes and access:**
   - a schedule multi-select plus a one-off window with a week-grid preview;

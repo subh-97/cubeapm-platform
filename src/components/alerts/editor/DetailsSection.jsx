@@ -51,15 +51,15 @@ export default function DetailsSection({ draft, onDraft, series, groups, problem
       <div className="ae-row ae-settings">
         <div className="ae-setting" id="ae-field-intervalSec">
           <span className="ae-label">Check every <InfoTip label="About Check every">{SETTINGS_HELP.interval}</InfoTip></span>
-          <ExSelect value={draft.intervalSec} options={INTERVAL_OPTIONS} onChange={v => set({ intervalSec: v })} ariaLabel="Check every" width={110} />
+          <ExSelect value={draft.intervalSec} options={INTERVAL_OPTIONS} onChange={v => set({ intervalSec: v })} ariaLabel="Check every" />
         </div>
         <div className="ae-setting" id="ae-field-forSec">
           <span className="ae-label">Fire after <InfoTip label="About Fire after">{SETTINGS_HELP.duration}</InfoTip></span>
-          <ExSelect value={draft.forSec} options={WAIT_OPTIONS} onChange={v => set({ forSec: v })} ariaLabel="Fire after" width={130} />
+          <ExSelect value={draft.forSec} options={WAIT_OPTIONS} onChange={v => set({ forSec: v })} ariaLabel="Fire after" />
         </div>
         <div className="ae-setting" id="ae-field-repeatSec">
           <span className="ae-label">Re-notify every <InfoTip label="About Re-notify every">{SETTINGS_HELP.repeatInterval}</InfoTip></span>
-          <ExSelect value={draft.repeatSec} options={REPEAT_OPTIONS} onChange={v => set({ repeatSec: v })} ariaLabel="Re-notify every" width={110} />
+          <ExSelect value={draft.repeatSec} options={REPEAT_OPTIONS} onChange={v => set({ repeatSec: v })} ariaLabel="Re-notify every" />
         </div>
       </div>
 

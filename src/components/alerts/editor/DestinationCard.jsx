@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Eye, EyeOff, RotateCw } from 'lucide-react'
 import ExSelect from '@/components/explore/ExSelect'
 import { RECEIVER_TYPES } from '@/utils/alerts/catalog'
-import { destinationProblem, newDestination } from '@/utils/alerts/editorDraft'
+import { destSummary, destinationProblem, newDestination } from '@/utils/alerts/editorDraft'
 import './alert-editor.css'
 
 const LABEL = Object.fromEntries(RECEIVER_TYPES.map(t => [t.type, t.label]))
@@ -43,8 +43,14 @@ function webhookWarning(url) {
  * email addresses are checked, the PagerDuty key and secret headers are
  * masked with Reveal (R35). "Test" is simulated in the prototype and answers
  * on the card, in production's toast's words.
+ *
+ * Which card is which (the user's call, 2026-12-18): a rule's own card is
+ * titled "Receiver 2 · Webhook · hooks.slack.com" ("Not set" until it has a
+ * target), its group named by that title; a Receiver Group's read-only card
+ * is named for its group (`groupName`), "Payments on-call receiver 1", to a
+ * screen reader, the group's row above saying it to the eye.
  */
-export default function DestinationCard({ index, anchor = index, dest, onChange, onRemove, lookups, problem, autoFocus = false, readOnly = false }) {
+export default function DestinationCard({ index, anchor = index, dest, onChange, onRemove, lookups, problem, autoFocus = false, readOnly = false, groupName = null, titled = false }) {
   const id = useId()
   // A card just added takes focus at its first field: the button that added
   // it sits below the cards, so otherwise the keyboard is left past the very
@@ -74,6 +80,10 @@ export default function DestinationCard({ index, anchor = index, dest, onChange,
     pdFocus.current = null
   })
   const label = LABEL[dest.type] ?? 'Receiver'
+  const who = groupName ? `${groupName} receiver ${index + 1}` : `receiver ${index + 1}`
+  // Titled in the rule editor's step 3 only; the contact point drawer's
+  // integrations keep their own frame (on review).
+  const summary = titled && !readOnly ? destSummary(dest, lookups) : null
   const issue = destinationProblem(dest)
   const sendTest = () => {
     setTest(issue ? { ok: false, text: `Failed to send test notification: ${issue}` } : { ok: true, text: 'Test notification sent successfully! (simulated in this prototype)' })
@@ -255,7 +265,26 @@ export default function DestinationCard({ index, anchor = index, dest, onChange,
   ]
 
   return (
-    <div ref={rootRef} className={`ae-dest${problem ? ' invalid' : ''}${readOnly ? ' is-readonly' : ''}`} id={readOnly ? undefined : `ae-field-destination-${anchor}`} tabIndex={-1}>
+    <div
+      ref={rootRef}
+      className={`ae-dest${problem ? ' invalid' : ''}${readOnly ? ' is-readonly' : ''}`}
+      id={readOnly ? undefined : `ae-field-destination-${anchor}`}
+      tabIndex={-1}
+      role={summary || readOnly ? 'group' : undefined}
+      aria-labelledby={summary ? `${id}-title` : undefined}
+      aria-label={readOnly ? who.charAt(0).toUpperCase() + who.slice(1) : undefined}
+    >
+      {summary && (
+        <p id={`${id}-title`} className="ae-dest-title">
+          Receiver {index + 1}
+          <span className="ae-dest-title-meta">
+            {' · '}{summary.label}{' · '}
+            {summary.target
+              ? <span className="ae-dest-title-target" title={summary.full || undefined}>{summary.target}</span>
+              : <span className="ae-dest-title-unset">Not set</span>}
+          </span>
+        </p>
+      )}
       <div className="ae-dest-head">
         <div className="ae-field">
           <span className="ae-label">Receiver Type</span>
@@ -264,7 +293,7 @@ export default function DestinationCard({ index, anchor = index, dest, onChange,
             options={RECEIVER_TYPES.filter(t => t.enabled !== false).map(t => ({ value: t.type, label: t.label }))}
             onChange={type => { if (type !== dest.type) set(newDestination(type)) }}
             disabled={readOnly}
-            ariaLabel={`Receiver Type, receiver ${index + 1}`}
+            ariaLabel={`Receiver Type, ${who}`}
             width={256}
           />
         </div>
@@ -275,12 +304,12 @@ export default function DestinationCard({ index, anchor = index, dest, onChange,
           className="hbtn"
           disabled={readOnly || !!issue}
           title={!readOnly && issue ? `Test needs a complete receiver: ${issue}` : undefined}
-          aria-label={`Test receiver ${index + 1}, ${label}`}
+          aria-label={`Test ${who}, ${label}`}
           onClick={sendTest}
         >
           Test
         </button>
-        <button type="button" className="hbtn danger" disabled={readOnly} aria-label={`Delete receiver ${index + 1}, ${label}`} onClick={onRemove}>Delete</button>
+        <button type="button" className="hbtn danger" disabled={readOnly} aria-label={`Delete ${who}, ${label}`} onClick={onRemove}>Delete</button>
       </div>
       {fields}
       <div className="ae-checks">

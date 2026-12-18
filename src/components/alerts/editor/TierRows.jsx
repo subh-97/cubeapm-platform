@@ -16,7 +16,7 @@ const ANOMALY_OPTIONS = ANOMALY_OPERATORS.map(o => ({ value: o.op, label: o.word
  * a latency alert is in milliseconds while the APM charts show seconds, and
  * production's inputs say nothing about either.
  */
-export default function TierRows({ kind, rows, unit, onTier, problems, onValueTyped }) {
+export default function TierRows({ kind, rows, unit, onTier, problems, onPeek }) {
   const anomaly = kind === 'anomaly'
   const options = anomaly ? ANOMALY_OPTIONS : STATIC_OPTIONS
   const suffix = anomaly ? 'deviations' : unit === 'count' ? '' : unit === 'x' ? '×' : unit
@@ -56,9 +56,13 @@ export default function TierRows({ kind, rows, unit, onTier, problems, onValueTy
                 // Where a link to the thresholds lands (the editor's showField):
                 // the value, not the condition before it.
                 data-ae-focus={name === whole ? `tiers tier-${name}` : `tier-${name}`}
+                // Focus in a value opens the preview, before anything is typed
+                // (the user's call, 2026-12-18; typing a value did until then);
+                // typing asks again, unless Esc folded it.
+                onFocus={() => onPeek?.()}
                 onChange={(e) => {
                   onTier(name, { value: e.target.value })
-                  if (e.target.value.trim() !== '') onValueTyped?.()
+                  if (e.target.value.trim() !== '') onPeek?.()
                 }}
               />
               {suffix && <span className="ae-tier-unit">{suffix}</span>}

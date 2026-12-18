@@ -781,6 +781,20 @@ on the mark; see "the bar as the user's reference draws one" below.)*
     - **The cost:** the layer comes up unasked over the query, so while typing a value the query
       above is covered at the right; it folds with the next press elsewhere. Clearing a value
       (the cross) does not open it, nor does Use on a suggestion.
+  - **Revised 2026-12-18, later the same day (the user's call): focus in a threshold opens it.**
+    - **Production:** as above; its chart is in view before a value is typed.
+    - **Options:** (a) keep waiting for a typed value; (b) open as a threshold's value takes
+      focus, typed into or not.
+    - **Chosen:** (b), the user's call: the chart is what a first value is read off, so it is up
+      before one is typed. Focus in Warning's or Critical's value (a press, Tab, the editor
+      taking you to a missing threshold, or the cross handing focus back) opens it, with
+      everything above kept: focus stays in the field, the layer ends above the thresholds,
+      moving between them keeps it up. Typing asks again. Esc or the box folds it and it stays
+      folded while focus stays in the thresholds; focus leaving them (not the window losing
+      focus to another app or tab) and coming back opens it again.
+    - **The cost:** it now comes up whenever focus lands in a value, including on Tab through
+      the step and after the cross, so the query's right side is covered more often than before;
+      the condition selects alone do not open it.
 - **The steps run across, one showing.** **Revised 2026-12-16 (the user's calls).** The four steps
   are one panel: a bar of the four across its top, over a hairline, and under it only the step
   showing, its fields and its way on (`EditorStepper`). The bar kept the headers' mark (its
@@ -896,7 +910,7 @@ on the mark; see "the bar as the user's reference draws one" below.)*
     showing, once it shows, is drawn on its mark at every width, a critical ring and a "!" at its
     shoulder, as the narrow bar drew it since 2026-12-16 (*ours*: the count had no other place).
     The bar is 112px, 24px less; 110px once "Step N" sat 4px over the title rather than 6px
-    (the user's call, the same day).
+    (the user's call, the same day); 108px at 2px (the user's call, 2026-12-18).
     - **Production:** antd's Steps say no state in words (above).
     - **Options:** (a) keep the line; (b) drop it, and with it "N to finish"; (c) drop it and
       draw what is left on the mark, as narrow.
@@ -1169,6 +1183,16 @@ condition already holding is already firing.
       the summary to read only where a template set one or a stored rule already carries one,
       so the card's variables list the description too, and its placeholder reads the rule's
       name and status (D9).
+- **Step 2's fields take its width.** **Revised 2026-12-18 (the user's call).**
+  - **Production:** antd's form, its inputs 640px at most and the three timings at their own
+    widths.
+  - **Options:** (a) keep the 640px cap and the timings at 110, 130 and 110px; (b) every field
+    the step's width: the timings sharing the row in equal parts, the name and description
+    uncapped.
+  - **Chosen:** (b), the user's call: the timings wrap only when a part would fall under 140px.
+    The tags keep their key and value widths (not asked).
+  - **The cost:** on a wide window a select's few characters ("1m") sit in a long field, and
+    a name line runs past a comfortable measure.
 
 ## D9. Notifications: contact points
 
@@ -1254,6 +1278,33 @@ inline integration card.
       user's call). The webhook payload's variable reference and rendered preview went, since
       production has neither; `WEBHOOK_VARIABLES` and `renderWebhookPreview` stay for their tests.
       Production's footer (Previous, Next, Done) is not taken: the request was the step only.
+  - **Revised 2026-12-18 (the user's call): each receiver says whose it is.**
+    - **Production:** every chosen group's receivers drawn as full read-only cards, one after
+      another under the rows, naming no group; a rule's own cards untitled.
+    - **Options:** (a) as production; (b) a group's cards under its own row, in a box each;
+      (c) a line per receiver under its group's row, its cards behind a disclosure; (d) (c)
+      without the cards.
+    - **Chosen:** (c), the user's call on the design as drawn (the options' ranking ours).
+      Under each group's row, on a rule down the left, a line per receiver: its type, where it
+      sends (a channel, an address or a count of them, a host, a project and issue type) and
+      "· sends resolved" when it does, the list named "‹group› receivers"; a group with none
+      says so. Then "Show receiver settings" (Hide while open; `aria-expanded`, the group named
+      to a screen reader), which draws that group's read-only cards in place, indented, and
+      "Edit in Contact points", which opens the Contact points tab in a new tab so the draft is
+      kept. What is shown is kept per group, never per row. The cards are named for their group
+      ("Payments on-call receiver 1", their Receiver Type, Test and Delete too). Each option in
+      the select says where its group sends (`contactPointText`), so groups are told apart, and
+      found by a channel, a host or a lone address (several read "N recipients"), while choosing; Custom's says "Receivers for this alert
+      only". A rule's own cards are titled, in step 3 only (not the contact point drawer's integrations), "Receiver 2 · Webhook · hooks.slack.com" ("Not set"
+      until a target is filled in), the title naming the card's group, and numbered from 1
+      apart from the groups'; a stored rule with both heads its own "Custom", "Sent as well as
+      the Receiver Groups above". Picking Custom says to a screen reader how many receivers it
+      copied from how many groups.
+    - **The cost:** a group's settings are a press away rather than in view, and the Contact
+      points tab opens on its list, not on the group (it takes no search from the address). The
+      line says where a receiver sends, not its payload or headers. Long lists of a rule's own
+      cards are not folded (their titles tell them apart; folding would move how a missing
+      field is reached).
 
 **As built (P5):**
 

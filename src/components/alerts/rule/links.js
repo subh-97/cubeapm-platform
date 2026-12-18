@@ -23,6 +23,9 @@ export const newRuleHref = () => alertEditorUrl(null)
 /** The hub's Rules tab filtered to one group, for the group's crumb. */
 export const groupHref = group => `${ALERTS_PATH}${alertsSearch({ facets: { group: [group] } })}`
 
+/** The hub's Contact points tab, where a Receiver Group is edited. */
+export const contactPointsHref = () => `${ALERTS_PATH}${alertsSearch({ tab: 'receiver-groups' })}`
+
 /** The hub's Notifications tab filtered to one rule: production's own history link. */
 export const ruleNotificationsHref = id => `${ALERTS_PATH}${alertsSearch({ tab: 'alert-logs', ruleId: id })}`
 
