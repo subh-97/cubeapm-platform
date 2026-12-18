@@ -73,7 +73,12 @@ not re-deriving.
 
 ## The Rules tab
 
-- **What is firing comes first**: the timeline above the list, there while an unsilenced rule
+- **What is firing comes first**: the list sorted worst first. *The timeline stood above the
+  list until 2026-12-17 and is Insights' since (the user's call, D4 revised), under its figures
+  and over its table, open on arrival, SLO rules' lanes included; on Rules a calm day is one line
+  with no "Show timeline", and while a rule fires and the data is fresh nothing stands between the
+  create-rule banners and the list (a failed refresh's stale line still does).* Until then: the
+  timeline above the list, there while an unsilenced rule
   fires, headed "Recent Timeline" with the range in short ("Last 1 hr") and a chevron; how many
   lanes reached critical and warning sit on the legend, "Critical (7)" and "Warning (8)" (they were
   on the head until 2026-12-02, the user's call). The whole head is the button that folds the timeline to
@@ -97,7 +102,7 @@ not re-deriving.
   Snooze from 2026-11-26, is back in Actions, and Edit left the menu for a button of its own, with
   View (the rule's page, an eye) beside it (an SLO rule has no Pause or Edit; its SLO configures it, D18).
   An item a rule does not allow stays, disabled, with the reason as its title.
-- **Two ways to make a rule open the tab**, side by side above the timeline: "Create a rule from a
+- **Two ways to make a rule open the tab**, side by side above the rules (above the timeline until 2026-12-17): "Create a rule from a
   template" (white; a link to Browse Templates) and "Create a rule from scratch" (the
   brand's blue; a blank editor). They replace the toolbar's
   New rule button, removed on review (2026-10-23): the toolbar is the filter bar. *Revised
@@ -124,13 +129,35 @@ not re-deriving.
   it, threshold bands on the chart, the state strip, the instances, and handoffs (traces, logs,
   errors, the service, Explore) that all go through `openLink`, as Errors' do.
 - **The editor is a stepper** of production's four stages in one panel: a bar of the four across
-  its top, in equal columns, each its mark, its title and what is left in it (no summary of what
-  it holds), and one step showing under it (`EditorStepper`) — D6 as revised 2026-11-11 and 2026-12-16; it was first one page of
-  open sections, then a vertical stepper beside a preview that stayed in view on the right. Any
-  step opens from the bar; the line on from a step fills once it is complete. Above it, a row with the rule's
-  name and, at its right where Cancel and Save stood until 2026-12-16, the preview folded: a box
+  its top, drawn as the user's reference draws one (since 2026-12-17): each step's mark leading its
+  column, and under it "Step N" and its title (where it stands, Completed, In Progress, Pending or
+  "N to finish", a screen reader's and the hover title's since the user's call the same day; a
+  step not showing with something left in it shown rings its mark in critical with a "!"),
+  steps 1 to 3 sharing the width and the last as
+  wide as its words (no summary of what a step holds; with the panel under 640px, the marks and
+  lines alone, the panel's width deciding rather than the window's), and one step showing under it
+  (`EditorStepper`) — D6 as revised 2026-11-11, 2026-12-16 and 2026-12-17; it was first one page of
+  open sections, then a vertical stepper beside a preview that stayed in view on the right. The
+  steps open in order (since 2026-12-17; until then any step opened from the bar, in any order): a
+  step ahead of the one showing opens from the bar once every step before it holds nothing
+  missing, the steps ahead are locked (the pointer refused, naming the step to finish first; a done one faded), going back is
+  always open, and Continue stops at the first step with something missing (the step showing,
+  unless an earlier one has been emptied since), says what (to a screen reader too, from a live
+  region), and focuses the first of it, on the control that takes its value. While it cannot go
+  on, Continue (and Save on the last step) looks off, as the app's disabled primary (`GrayText`
+  in forced colours), its hover title saying what is left (a query a parser refuses by the
+  parser's reason, without the whole query its words quote); it
+  stays pressable (`aria-disabled`), a press answering as above. The
+  group is the first of step 2's tags, its key fixed (it had a field of its own). Step 3 is
+  production's "Receivers" in its words and journey (the user's call, 2026-12-17; D9 revised):
+  Custom or Receiver Groups with Add more and Remove, a chosen group's receivers read-only, cards
+  led by "Receiver Type" with Test and Delete, "Add Receiver", a new rule on one empty Webhook
+  card, and "Notification Grouping" On | Off; it was "Notifications", a contact-point
+  multi-select and a one-off destination. The contact point drawer shares the card. A clone starts
+  without its source's summary and runbook, which the editor no longer shows or sets. The line on from a step fills once it is complete. Above it, a row with the rule's
+  name (flush under the page bar, with no rule between them since 2026-12-17) and, at its right where Cancel and Save stood until 2026-12-16, the preview folded: a box
   with the verdict ("Would have fired twice · 13m", firing now and at which tier when the range
-  runs to now, a suggested threshold) and a chevron that opens the chart in a layer over the steps (`HeadPreview`); the
+  runs to now, a suggested threshold) and an eye, struck through while open (a chevron until 2026-12-17), that opens the chart in a layer over the steps (`HeadPreview`); the
   box and the layer keep the last answer, dimmed, until the next one comes, and say it aloud once. Under the row, a banner
   with the rule as a sentence; for a rule started from a template, a block that says whether it
   still runs on the template's settings and lists what moved off them. A rule started from
@@ -139,7 +166,8 @@ not re-deriving.
   `LogsEditor` and their models, so every entry point's payload is an Explore-shaped model the
   editor already reads.
 - **Save always answers**: with something missing it lists what, each item moving focus to its
-  field; saved, it lands on the rule's page.
+  field, or, once the list has taken you back, to the first missing field of the step holding a
+  later one back; saved, it lands on the rule's page.
 - Insights' Tune opens the editor with focus on the thresholds, where the preview already offers
   one for the same range; since 2026-12-16 the offer shows in the head's folded preview
   ("Suggests 100 ms"), and Use is one click into it.
@@ -273,7 +301,8 @@ already uses it. Nothing waits for a Search click (rule 5).
 ## Known gaps
 
 - **Explore can't read #437's query**: `(x default 0)[5m]` doesn't parse in Explore's PromQL
-  worker.
+  worker. The editor reads it with the same parser, so editing #437 keeps steps 2–4 locked until
+  the query is changed (since the steps open in order, 2026-12-17).
 - **One extra Back step after the leave guard**, until the app has a data router.
 - **The mock rewrites delivery history from today's routing**, so fixing a broken webhook reads
   "Sent" at once.

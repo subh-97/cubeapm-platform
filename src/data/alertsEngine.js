@@ -45,26 +45,39 @@ export function seriesKeyOf(labels) {
 const chunkSecFor = every => Math.ceil(CHUNK_SEC / every) * every
 
 /**
+ * Why a query cannot be evaluated as written, or null: `{ message, reason }`.
+ * `message` is queryProblem's answer; `reason`, when a parser refused the
+ * query, is the parser's own reason without the query its message quotes
+ * (PromQL's `cannot parse "<query>": <reason>`, LogsQL's `.detail`), else
+ * null.
+ */
+export function queryCheck(datasource, query) {
+  const q = String(query ?? '').trim()
+  const said = message => ({ message, reason: null })
+  if (!q) return said('The rule has no query.')
+  if (q.includes('$__')) return said(UNSUPPORTED_VARIABLES)
+  try {
+    if (LOGS_FAMILY.has(datasource)) {
+      if (datasource === 'mobile') return said('Mobile alerts aren\'t available yet.')
+      const pipes = parseLogsql(q)?.pipes ?? []
+      if (!pipes.some(p => pipeName(p) === 'stats' || pipeName(p) === 'math')) return said(NEEDS_CLOSING_PIPE)
+    } else {
+      parsePromql(q)
+    }
+  } catch (err) {
+    const reason = typeof err?.detail === 'string' && err.detail.trim() ? err.detail.trim() : null
+    return { message: String(err?.message ?? err), reason }
+  }
+  return null
+}
+
+/**
  * Why a query cannot be evaluated as written, or null. Parsing errors come
  * back in the engine's own words, the way production shows a rule's
  * `lastError`.
  */
 export function queryProblem(datasource, query) {
-  const q = String(query ?? '').trim()
-  if (!q) return 'The rule has no query.'
-  if (q.includes('$__')) return UNSUPPORTED_VARIABLES
-  try {
-    if (LOGS_FAMILY.has(datasource)) {
-      if (datasource === 'mobile') return 'Mobile alerts aren\'t available yet.'
-      const pipes = parseLogsql(q)?.pipes ?? []
-      if (!pipes.some(p => pipeName(p) === 'stats' || pipeName(p) === 'math')) return NEEDS_CLOSING_PIPE
-    } else {
-      parsePromql(q)
-    }
-  } catch (err) {
-    return String(err?.message ?? err)
-  }
-  return null
+  return queryCheck(datasource, query)?.message ?? null
 }
 
 const cache = new Map()

@@ -25,15 +25,34 @@ import {
   RULE_DEFAULTS, DEFAULT_GROUP, RESERVED_TAG_KEYS, RECEIVER_TYPES, DEFAULT_STATIC_OPERATOR, DEFAULT_ANOMALY_OPERATOR,
   DEFAULT_ANOMALY_DEVIATIONS, EVALUATION_INTERVALS,
 } from './catalog'
-import { labelAction, usesTemplate } from './template'
+import { usesTemplate } from './template'
 import { effectiveReceivers, receiverSummary } from './routing'
-import { queryProblem, NEEDS_CLOSING_PIPE } from '@/data/alertsEngine'
+import { queryCheck, queryProblem, NEEDS_CLOSING_PIPE } from '@/data/alertsEngine'
 
 export const EDITOR_DATASOURCES = ['prometheus', 'vlogs', 'traces']
 const LOGS_FAMILY = new Set(['vlogs', 'traces', 'mobile'])
 // Labels the tiers and the evaluator own, never shown as tags.
 const MANAGED_LABELS = new Set(['group', 'rule_id', 'severity'])
 const SEVERITY_TAG = 'Severity comes from the Warning and Critical thresholds, not from a tag.'
+// The group is the first tag, always there (2026-12-17): a second is refused
+// where it is set, naming the row and not where it lies, since the message is
+// read under the tag and in the head's list above the steps, and a screen
+// reader numbers the user's own tags from 1 (on review).
+const GROUP_TAG = '"group" has its own row, first under Tags: set the group there.'
+// What a held Continue or Save says of a query a parser refuses: the parser's
+// reason, without the query its words quote. Those run to 392 characters on
+// #437 (a 424-character title, read after the button's name); in full they
+// show under the query in the Code tab and in the head's preview (its title,
+// and its layer opened), and a screen reader hears them in the stop note,
+// while the Builder shows no parse error of its own, so the title keeps the
+// reason (on review, 2026-12-17). The parsers' reasons run to about 145
+// characters; past 160 (a long token, or a stats pipe's entries, quoted back)
+// one is cut, never inside a character or an escape.
+const unparsed = reason => {
+  const r = reason.replace(/\.$/, '')
+  if (r.length <= 160) return `The query cannot be parsed: ${r}.`
+  return `The query cannot be parsed: ${r.slice(0, 159).replace(/[\uD800-\uDBFF\\]+$/, '')}…`
+}
 
 const pair = (label, value) => ({ label, operator: '=', values: [String(value)] })
 
@@ -294,7 +313,9 @@ function base() {
     description: '',
     runbook: '',
     receiverGroupIds: [],
-    destinations: [],
+    // Production's new rule starts on Custom with one empty Webhook card
+    // (reference §6.5; ours since 2026-12-17, the user's call).
+    destinations: [newDestination('webhook')],
     groupingDisable: RULE_DEFAULTS.groupingDisable,
     muteGroupIds: [],
     muteWindows: [],
@@ -312,7 +333,12 @@ export const blankDraft = () => base()
 /**
  * A stored rule (production's read shape) → a draft. `clone` makes it a new
  * rule called "Copy of …"; its status comes across, as production's does, and
- * the editor shows it (R41). Permissions are not cloned, as production's are not.
+ * the editor shows it (R41). Permissions are not cloned, as production's are
+ * not; nor, since 2026-12-17, the summary line and runbook link, which the
+ * editor no longer shows or sets: copied, they would ride along unseen, a
+ * summary naming the source's service heading every notification of a copy
+ * made for another (on review). Its description, which step 2 shows, comes
+ * across. An edit keeps all three as stored.
  */
 export function draftFromRule(rule, { clone = false } = {}) {
   const t = tiersOf(rule)
@@ -338,9 +364,9 @@ export function draftFromRule(rule, { clone = false } = {}) {
     name: clone ? `Copy of ${rule?.name ?? ''}` : rule?.name ?? '',
     group: rule?.labels?.group || DEFAULT_GROUP,
     tags: Object.entries(rule?.labels ?? {}).filter(([k]) => !MANAGED_LABELS.has(k)).map(([key, value]) => ({ key, value: String(value) })),
-    summary: annotations.summary ?? '',
+    summary: clone ? '' : annotations.summary ?? '',
     description: annotations.description ?? '',
-    runbook: annotations.runbook_url ?? '',
+    runbook: clone ? '' : annotations.runbook_url ?? '',
     receiverGroupIds: [...(rule?.config?.receiver_group_ids ?? [])],
     destinations: destinationsOf(rule?.receiver),
     groupingDisable: !!rule?.groupingDisable,
@@ -456,17 +482,22 @@ export function isDirty(draft, initial) {
 /**
  * Everything that stops a Save, each with the field it belongs to (R22): a
  * disabled Save lists these, and each item moves focus to its field.
- * `[{ field, message }]`, in the page's order; empty when the rule can save.
+ * `[{ field, message, brief? }]`, in the page's order; empty when the rule can
+ * save. `message` is what the head's list and the stop note give, and a
+ * field's own problem line where its section draws one (the query's does not:
+ * its Code tab shows the parser's error itself); `brief`, when there is one, is
+ * the short form a held Continue or Save gives in its title (a query a parser
+ * refuses, whose words quote it whole).
  */
 export function validateDraft(draft) {
   const out = []
-  const add = (field, message) => out.push({ field, message })
+  const add = (field, message, brief) => out.push(brief ? { field, message, brief } : { field, message })
   const query = queryOf(draft)
   if (draft.datasource === 'mobile') add('query', 'Mobile alerts aren\'t available yet.')
   else if (!query.trim()) add('query', 'Write the query the rule watches.')
   else {
-    const problem = queryProblem(draft.datasource, query)
-    if (problem) add('query', problem)
+    const problem = queryCheck(draft.datasource, query)
+    if (problem) add('query', problem.message, problem.reason ? unparsed(problem.reason) : undefined)
   }
   if (draft.kind === 'anomaly' && draft.datasource !== 'prometheus') add('kind', 'Anomaly rules watch Metrics only.')
   const rows = draft.tiers[draft.kind]
@@ -486,11 +517,12 @@ export function validateDraft(draft) {
     if (!key && !t.value.trim()) return
     if (!key) add(`tag-${i}`, 'A tag needs a key.')
     else if (key === 'severity') add(`tag-${i}`, SEVERITY_TAG)
+    else if (key === 'group') add(`tag-${i}`, GROUP_TAG)
     else if (RESERVED_TAG_KEYS.includes(key)) add(`tag-${i}`, `"${key}" is reserved: the evaluator sets it.`)
     else if (seen.has(key)) add(`tag-${i}`, `"${key}" is used twice.`)
     seen.add(key)
   })
-  if (!draft.receiverGroupIds.length && !draft.destinations.length) add('notify', 'Choose a contact point or add a destination.')
+  if (!draft.receiverGroupIds.length && !draft.destinations.length) add('notify', 'Choose a Receiver Group or add a receiver.')
   draft.destinations.forEach((d, i) => {
     const problem = destinationProblem(d)
     if (problem) add(`destination-${i}`, problem)
@@ -544,18 +576,6 @@ export function setEditor(draft, editor) {
 export function setTier(draft, name, patch) {
   const rows = draft.tiers[draft.kind]
   return { ...draft, tiers: { ...draft.tiers, [draft.kind]: { ...rows, [name]: { ...rows[name], ...patch } } } }
-}
-
-/**
- * Insert a label into the name (D8). A name that varies per series only reads
- * right when each series is notified on its own, so this also switches Send to
- * one notification per series (R28) — `switched` says it did.
- */
-export function insertLabel(draft, key) {
-  const token = labelAction(key)
-  const name = draft.name && !/\s$/.test(draft.name) ? `${draft.name} ${token}` : `${draft.name}${token}`
-  const switched = !draft.groupingDisable
-  return { draft: { ...draft, name, groupingDisable: true }, switched }
 }
 
 /** Whether the name would be rendered per series, so grouping matters. */

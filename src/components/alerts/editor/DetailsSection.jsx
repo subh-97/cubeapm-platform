@@ -1,45 +1,48 @@
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo } from 'react'
 import { Plus, X } from 'lucide-react'
 import ExSelect from '@/components/explore/ExSelect'
 import InfoTip from '@/components/shared/InfoTip'
-import { EVALUATION_INTERVALS, WAIT_FOR, REPEAT_AFTER, SETTINGS_HELP } from '@/utils/alerts/catalog'
+import { EVALUATION_INTERVALS, WAIT_FOR, REPEAT_AFTER, SETTINGS_HELP, DEFAULT_GROUP } from '@/utils/alerts/catalog'
 import { formatDuration } from '@/utils/alerts/describe'
 import { renderTemplate } from '@/utils/alerts/template'
-import { insertLabel, nameIsTemplated } from '@/utils/alerts/editorDraft'
+import { nameIsTemplated } from '@/utils/alerts/editorDraft'
 
 const options = (list, zero) => list.map(sec => ({ value: sec, label: sec === 0 ? zero : formatDuration(sec) }))
 const INTERVAL_OPTIONS = options(EVALUATION_INTERVALS)
 const WAIT_OPTIONS = options(WAIT_FOR, 'Immediately')
 const REPEAT_OPTIONS = options(REPEAT_AFTER)
+// The tags' help: production's words for tags and for the group (catalog.js,
+// SETTINGS_HELP), joined since the group became the first tag (2026-12-17),
+// where production's "group cannot be used as a tag key" no longer reads true;
+// and its "shown together on the alerts page" gave way to the Rules tab's
+// Group filter (on review), the list having had no groups since 2026-11-24.
+const TAGS_HELP = 'Key-value pairs to categorize and filter alerts. The first, group, is always there: the Rules tab can be narrowed to one group; pick one of the existing groups from the suggestions, or type a new name to create one. The keys the evaluator sets (alertgroup, alertname, rule_id, query) cannot be used, nor group a second time.'
 
 /**
  * Section 2, Evaluation & details (docs/alerts/DESIGN.md D8): production's
  * "Settings" step, renamed where it said two things for one (R4): Check every,
- * Fire after, Re-notify every; then what the rule is called and where it is
- * filed.
+ * Fire after, Re-notify every; then what the rule is called, its tags (the
+ * first of them the group it is filed under: a field of its own until
+ * 2026-12-17, the user's call; D8) and its description. Its rows stand 16px apart, as steps 3
+ * and 4's do (2026-12-17); a field's own parts, 6px.
  *
  * The name and grouping are one decision. A templated name ("CPU high on
  * {{ index .Labels "host.name" }}") only reads right when each series is
  * notified on its own, and production's only warning is a red hint on another
- * step (R28). Here, Insert label writes the template for you — from the labels
- * the preview's series actually carry — and switches Send to one notification
- * per series, saying so beside the field.
+ * step (R28). Here, the field says so itself, with the switch to one
+ * notification per series beside it, and reads the name back as the first few
+ * series would get it. The name is typed, labels and all: the Insert label
+ * menu that wrote them, and the note that the environment joins notification
+ * titles, went on 2026-12-17 (the user's call; D8).
  */
 export default function DetailsSection({ draft, onDraft, series, groups, problems }) {
   const nameId = useId()
-  const [switchedNote, setSwitchedNote] = useState(false)
-  const labelKeys = useMemo(() => {
-    const keys = new Set()
-    for (const s of series ?? []) for (const k of Object.keys(s.labels ?? {})) keys.add(k)
-    return [...keys].sort()
-  }, [series])
   const rendered = useMemo(() => {
     if (!nameIsTemplated(draft)) return []
     const seen = new Set()
     return (series ?? []).map(s => renderTemplate(draft.name, { labels: s.labels, value: null }))
       .filter(n => (seen.has(n) ? false : seen.add(n))).slice(0, 3)
   }, [draft, series])
-  const newGroup = draft.group.trim() && !groups.includes(draft.group.trim())
   const set = patch => onDraft({ ...draft, ...patch })
   const tags = draft.tags
 
@@ -62,72 +65,61 @@ export default function DetailsSection({ draft, onDraft, series, groups, problem
 
       <div className="ae-field" id="ae-field-name">
         <label className="ae-label" htmlFor={nameId}>Name</label>
-        <div className="ae-name-row">
-          <input
-            id={nameId}
-            className={`ae-input wide${problems.name ? ' invalid' : ''}`}
-            value={draft.name}
-            placeholder="payment-service error rate"
-            aria-invalid={problems.name ? true : undefined}
-            onChange={e => set({ name: e.target.value })}
-          />
-          <ExSelect
-            value={null}
-            options={labelKeys.map(k => ({ value: k, label: k }))}
-            placeholder="Insert label"
-            ariaLabel="Insert a label into the name"
-            disabled={!labelKeys.length}
-            searchable={labelKeys.length > 8}
-            onChange={(key) => {
-              const { draft: next, switched } = insertLabel(draft, key)
-              onDraft(next)
-              setSwitchedNote(switched)
-            }}
-            width={150}
-          />
-        </div>
-        {problems.name && <span className="ae-field-problem">{problems.name}</span>}
+        <input
+          id={nameId}
+          className={`ae-input wide${problems.name ? ' invalid' : ''}`}
+          value={draft.name}
+          placeholder="payment-service error rate"
+          aria-invalid={problems.name ? true : undefined}
+          aria-describedby={problems.name ? `${nameId}-problem` : undefined}
+          onChange={e => set({ name: e.target.value })}
+        />
+        {problems.name && <span id={`${nameId}-problem`} className="ae-field-problem">{problems.name}</span>}
         {rendered.length > 0 && (
           <p className="ae-hint">
             Reads as {rendered.map((n, i) => <span key={n}>{i ? ', ' : ''}<q>{n}</q></span>)}
             {(series?.length ?? 0) > rendered.length ? ', …' : ''}
           </p>
         )}
-        {switchedNote && draft.groupingDisable && (
-          <p className="ae-hint">Send switched to one notification per series, so each one carries its own name.</p>
-        )}
         {nameIsTemplated(draft) && !draft.groupingDisable && (
           <p className="ae-hint warn">
-            A name with labels in it reads right only when each series is notified on its own.{' '}
-            <button type="button" className="ae-link" onClick={() => set({ groupingDisable: true })}>Send one per series</button>
+            Notification Grouping should be Off for variables in Alert Name to be replaced properly.{' '}
+            <button type="button" className="ae-link" onClick={() => set({ groupingDisable: true })}>Turn Notification Grouping off</button>
           </p>
         )}
-        <p className="ae-hint">The environment is added to notification titles whenever the query returns an env label, so don&apos;t add it to the name.</p>
-      </div>
-
-      <div className="ae-field" id="ae-field-group">
-        <span className="ae-label"><label htmlFor={`${nameId}-group`}>Group</label> <InfoTip label="About Group">{SETTINGS_HELP.group}</InfoTip></span>
-        <input
-          id={`${nameId}-group`}
-          className="ae-input"
-          list={`${nameId}-groups`}
-          value={draft.group}
-          onChange={e => set({ group: e.target.value })}
-        />
-        <datalist id={`${nameId}-groups`}>
-          {groups.map(g => <option key={g} value={g} />)}
-        </datalist>
-        {newGroup && <span className="ae-hint">A new group, “{draft.group.trim()}”, is created when the rule is saved.</span>}
       </div>
 
       <div className="ae-field" id="ae-field-tags">
-        <span className="ae-label">Tags <InfoTip label="About tags">{SETTINGS_HELP.tags}</InfoTip></span>
+        <span className="ae-label">Tags <InfoTip label="About tags">{TAGS_HELP}</InfoTip></span>
+        {/* The group the rule is filed under, as the label it is stored as:
+            the first tag, always there (the user's call, 2026-12-17; a field
+            of its own until then). Its key is fixed and it has no remove,
+            since every rule has a group; its value is one of the groups or a
+            new name. Left empty, the rule is filed under Default Group, as
+            the placeholder says. */}
+        <div className="ae-tag-row" id="ae-field-group">
+          <span className="ae-input ae-tag-fixed" title="Every rule has a group: its value can change, not its key">group</span>
+          <span aria-hidden="true">=</span>
+          <input
+            className="ae-input"
+            list={`${nameId}-groups`}
+            value={draft.group}
+            placeholder={DEFAULT_GROUP}
+            aria-label="Group"
+            onChange={e => set({ group: e.target.value })}
+          />
+          <datalist id={`${nameId}-groups`}>
+            {groups.map(g => <option key={g} value={g} />)}
+          </datalist>
+        </div>
         {tags.map((t, i) => (
           <div key={i} className="ae-tag-row" id={`ae-field-tag-${i}`}>
             <input
               className={`ae-input${problems[`tag-${i}`] ? ' invalid' : ''}`}
               placeholder="Key"
               aria-label={`Tag ${i + 1} key`}
+              aria-invalid={problems[`tag-${i}`] ? true : undefined}
+              aria-describedby={problems[`tag-${i}`] ? `${nameId}-tag-${i}-problem` : undefined}
               value={t.key}
               onChange={e => set({ tags: tags.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)) })}
             />
@@ -142,7 +134,7 @@ export default function DetailsSection({ draft, onDraft, series, groups, problem
             <button type="button" className="hbtn icon-only" aria-label={`Remove tag ${t.key || i + 1}`} title="Remove tag" onClick={() => set({ tags: tags.filter((_, j) => j !== i) })}>
               <X aria-hidden="true" />
             </button>
-            {problems[`tag-${i}`] && <span className="ae-field-problem">{problems[`tag-${i}`]}</span>}
+            {problems[`tag-${i}`] && <span id={`${nameId}-tag-${i}-problem`} className="ae-field-problem">{problems[`tag-${i}`]}</span>}
           </div>
         ))}
         <button type="button" className="ae-link" onClick={() => set({ tags: [...tags, { key: '', value: '' }] })}>
@@ -150,18 +142,12 @@ export default function DetailsSection({ draft, onDraft, series, groups, problem
         </button>
       </div>
 
-      <div className="ae-field">
-        <label className="ae-label" htmlFor={`${nameId}-summary`}>Summary</label>
-        <input id={`${nameId}-summary`} className="ae-input wide" value={draft.summary} placeholder={'payment-service is failing {{ printf "%.2f" .Value }}% of requests'} onChange={e => set({ summary: e.target.value })} />
-        <span className="ae-hint">One line under the title of every notification, and on the rule&apos;s page. Labels and the value work here too.</span>
-      </div>
+      {/* The rule's description, alone of its details since 2026-12-17 (the
+          user's call): its summary line and runbook link are kept as they
+          are, set by a template or already stored, but not set here. */}
       <div className="ae-field">
         <label className="ae-label" htmlFor={`${nameId}-description`}>Description</label>
         <textarea id={`${nameId}-description`} className="ae-input wide" rows={2} value={draft.description} onChange={e => set({ description: e.target.value })} />
-      </div>
-      <div className="ae-field">
-        <label className="ae-label" htmlFor={`${nameId}-runbook`}>Runbook</label>
-        <input id={`${nameId}-runbook`} className="ae-input wide" type="url" value={draft.runbook} placeholder="https://" onChange={e => set({ runbook: e.target.value })} />
       </div>
     </div>
   )

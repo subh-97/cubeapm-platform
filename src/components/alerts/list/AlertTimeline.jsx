@@ -12,6 +12,7 @@ import {
   timelineCounts, shortRangeLabel,
 } from './timelineLanes'
 import { isPlainClick } from './rulesList'
+import './alert-timeline.css'
 
 const LANE_H = 22
 const BAR_H = 12
@@ -38,7 +39,8 @@ const DRAG_PX = 3
  * warning sit on the legend ("Critical (6)", "Warning (7)"). The whole head is
  * the button that folds the panel to itself and back, its
  * chevron up while open and down while folded, as the filter sections'. It
- * arrives folded (`defaultOpen` false) and is not remembered.
+ * arrives folded (`defaultOpen` false) unless asked to open, as Insights
+ * draws it since 2026-12-17, and is not remembered.
  */
 export default function AlertTimeline({ timeline, byId, seriesFor, win, onOpenRule, setTimeRange, defaultOpen = false }) {
   const lanes = useMemo(() => buildLanes(timeline, byId, win, seriesFor), [timeline, byId, win, seriesFor])

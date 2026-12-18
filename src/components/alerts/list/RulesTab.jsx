@@ -2,11 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { DeleteRuleDialog, UndoMessage } from '@/components/alerts/shared'
 import { services as SERVICES } from '@/data/services'
-import { zoomRange } from '@/utils/timeRange'
 import { copyText } from '@/utils/clipboard'
-import { MIN_FOCUS_MS } from '@/components/charts/useTimeFocus'
 import { usePinnedRules } from '@/hooks/usePinnedRules'
 import { pinStore } from '@/utils/alerts/pins'
+import { useOpenRule } from './useOpenRule'
 import { rulePath, ruleEditPath, NEW_RULE_PATH, TEMPLATES_PATH, displayName } from './adapters'
 import { suggestedRules } from './rulesQuery'
 import { toggleExpanded, withUrlRule, ruleKey, isPaused } from './rulesList'
@@ -15,14 +14,13 @@ import { changeRule } from './ruleActions'
 import FiringNow from './FiringNow'
 import CreateRuleBanners from './CreateRuleBanners'
 import RulesTable from './RulesTable'
-import { BandSkeleton } from './ListStates'
 import './alerts-list.css'
 
 const NO_RULES = []
 const NO_TIMELINE = []
 
 // SLO burn-rate rules are configured and shown on their SLO, not here (D18);
-// the Rules tab leaves them out of the list, the firing band and the timeline.
+// the Rules tab leaves them out of the list and the firing band.
 const isSloRule = r => r?.managedBy?.kind === 'slo'
 const NO_RULE = () => null
 const NO_SERIES = () => []
@@ -33,8 +31,9 @@ const typing = el => !!el && (el.isContentEditable || ['TEXTAREA', 'SELECT'].inc
   || (el.tagName === 'INPUT' && !['checkbox', 'radio'].includes(el.type)))
 
 /**
- * The Rules tab (docs/alerts/PLAN.md, P2; DESIGN D2–D4, D10, D16–D18): what is
- * firing now, the range's timeline, and every rule in severity order, the
+ * The Rules tab (docs/alerts/PLAN.md, P2; DESIGN D2, D3, D10, D16–D18): what is
+ * firing now and every rule in severity order (the range's timeline is
+ * Insights' since 2026-12-17, the user's call), the
  * viewer's pins first, filtered and searched the way the explorer pages are,
  * each expanding in place.
  *
@@ -84,17 +83,9 @@ export default function RulesTab({
 
   // ---- ways out ----
 
-  // A rule's page. From a timeline bar it also focuses the range on that bar,
-  // and names the alert (alert_id) the bar is about (D4).
-  const onOpenRule = useCallback((id, focus) => {
-    if (focus && setTimeRange && Number.isFinite(focus.start) && Number.isFinite(focus.end)) {
-      const next = zoomRange(focus.start * 1000, focus.end * 1000, {
-        snapMs: 60000, minSpanMs: MIN_FOCUS_MS, notAfterMs: nowSec * 1000,
-      })
-      if (next) setTimeRange(next)
-    }
-    navigate(`${rulePath(id)}${focus?.alertId ? `?alert_id=${encodeURIComponent(focus.alertId)}` : ''}`)
-  }, [navigate, setTimeRange, nowSec])
+  // A rule's page. (The timeline, whose bars also focus the range, is
+  // Insights' since 2026-12-17.)
+  const onOpenRule = useOpenRule(setTimeRange, nowSec)
   const onHistory = useCallback(id => navigate(historyHref(id)), [navigate])
   const onNewRule = useCallback(() => navigate(NEW_RULE_PATH), [navigate])
   // The editor (P4) reads these from router state, as production's Clone does.
@@ -195,15 +186,11 @@ export default function RulesTab({
   return (
     <div className="rtab" ref={rootRef}>
       <CreateRuleBanners onBrowse={() => navigate(TEMPLATES_PATH)} onScratch={onNewRule} />
-      {loading ? <BandSkeleton /> : (
+      {!loading && (
         <FiringNow
           rules={rules}
           timeline={timeline}
-          byId={byId}
-          seriesFor={seriesFor}
           win={win}
-          onOpenRule={onOpenRule}
-          setTimeRange={setTimeRange}
           stale={stale ?? alerts?.stale ?? null}
           onRetry={onRetry ?? alerts?.refresh}
         />

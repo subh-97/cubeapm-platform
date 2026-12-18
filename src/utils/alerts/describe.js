@@ -136,7 +136,8 @@ function scopeWords(scope = {}) {
 function notifyWords(view) {
   const names = (view.contactPoints ?? []).map(c => c.name)
   const oneOff = (view.receivers ?? []).filter(r => r.oneOff).length
-  if (oneOff) names.push(`${oneOff} one-off destination${oneOff === 1 ? '' : 's'}`)
+  // Production's term since 2026-12-17 (D9 revised): a rule's own receivers are custom ones.
+  if (oneOff) names.push(`${oneOff} custom receiver${oneOff === 1 ? '' : 's'}`)
   if (!names.length) return null
   return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }

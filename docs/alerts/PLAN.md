@@ -74,9 +74,9 @@ journey.
 | J15 | Delete a rule | Dialog names the consequence; toast confirms (D16) | P2 |
 | J2 | Investigate from a notification | Rule page with banner, bands, state strip, instance focus, handoffs (D5) | P3 |
 | J3 | Create an error-rate alert from a service chart | Quick model + status thresholds prefilled, never placeholders (D13) | P4 |
-| J4 | Create a latency alert from scratch | One page, sticky preview, two named tiers, units (D6, D7). *Since 2026-12-16 the preview is folded into the head: its verdict in a box, the chart one click away* | P4 |
+| J4 | Create a latency alert from scratch | One page, sticky preview, two named tiers, units (D6, D7). *Since 2026-12-16 the preview is folded into the head: its verdict in a box, the chart one click away. Since 2026-12-17 the steps open in order: Continue stops at the first step with something missing (the step showing, unless an earlier one has been emptied since) and says what* | P4 |
 | J5 | Alert on error-log volume from Logs | Builder model + `stats count()`; closing-pipe check (D6, D13) | P4 |
-| J14 | Clone a rule for another service | Status visible and changeable; lands on the new rule (D6). *Since 2026-12-16 the status is copied as production copies it and is not changeable here: a paused one is stated under the name, and Pause / Resume are on the rule's page and in the list* | P4 |
+| J14 | Clone a rule for another service | Status visible and changeable; lands on the new rule (D6). *Since 2026-12-16 the status is copied as production copies it and is not changeable here: a paused one is stated under the name, and Pause / Resume are on the rule's page and in the list. Since 2026-12-17 a clone starts without its source's summary and runbook, which the editor no longer shows (D8)* | P4 |
 | J17 | Anomaly alert | Expected range drawn as a neutral band; operators survive edit (D7, R30) | P4 |
 | J18 | Restrict who can edit a rule | Kept, in section 4; in v1 with mock teams and users | P4 |
 | J7 | Route rules to Slack via a shared group | Contact points with usage and delivery health (D9) | P5 |
@@ -171,8 +171,9 @@ these docs. P2 and P3 own `src/components/alerts/**`, `AlertRuleView`, and 1g.
   - the state machine and `mergeTierIntervals`, a sweep;
   - `backtest` and `suggestThreshold`.
 - [x] **1d — Words.** `describe.js` writes the sentences, units and durations, plus
-  `displayName`. `template.js` renders the Go-template subset, with `templateLabels`,
-  `labelAction` and `templateDisplay`. `catalog.js` holds production's verbatim lists.
+  `displayName`. `template.js` renders the Go-template subset, with `templateLabels` and
+  `templateDisplay` (and `labelAction`, Insert label's spelling, until it went with the menu on
+  2026-12-17). `catalog.js` holds production's verbatim lists.
   `routing.js` resolves receivers, contact points, mutes and silences, and does the time-zone
   maths for mute windows.
 - [x] **1e — Status.** `statusForAlertState`, `alertStateKey`, `ALERT_STATE_LABELS`, and
@@ -264,7 +265,8 @@ the repo has no DOM tests (Known gaps).
     ahead of Auto, and reads "just now" for its first minute (D16).
 - [x] **2b — Alert timeline** (D4): swimlanes over the range, with severity bars, hatched pending,
   suppression overlays and notification ticks. Drag zooms through `useTimeFocus`; the series
-  budget footer applies. Space is reserved so nothing shifts (R44).
+  budget footer applies. Space is reserved so nothing shifts (R44). *Since 2026-12-17 (the user's
+  call) it is drawn on Insights, open; the Rules tab reserves no space for it (D2, D4 revised).*
 - [x] **2c — Rules table** (D3):
   - the filter rail (`FacetGroup`/`FacetToggle`/`FacetText`) and the shared `TableQuerySearch` as the bar, as on Home (2026-12-02); between 2026-11-26 and then the bar was the shared `QueryBuilder` (`AlertsQueryBuilder`) with the rail as one selection;
   - Group by (Group / Service / Contact point / None) — *removed 2026-10-21* (D3): the list
@@ -307,8 +309,11 @@ the repo has no DOM tests (Known gaps).
 - **The pills** came from `countRules` until they were removed on 2026-10-21 (D2). Warning counted
   unsuppressed rules only; a suppressed rule counted once, under Snoozed/muted.
 - **The banner** named the worst *unsuppressed* firing rule, until it was removed on 2026-10-21. The
-  same rule still opens the timeline, and Home's alert card leads with it.
-- **A calm day** is one line, and the timeline stays closed until asked for.
+  same rule still opens the timeline (*until 2026-12-17, when the timeline went to Insights*), and
+  Home's alert card leads with it.
+- **A calm day** is one line, and the timeline stays closed until asked for. *Since 2026-12-17
+  (the user's call) the timeline is Insights', open there; the calm line has no Show timeline* (D4
+  revised).
 - **Timeline lanes are per series**, so a multi-host rule such as 515 gets one lane per host.
   - Every bar is a link to `/alerts/:id?alert_id=…`, named in words: "Status: Critical ·
     21:18–now · 15m · peak 15.8%".
@@ -430,13 +435,20 @@ listed after the batches; the new gaps are under Known gaps.
   - the sentence header with Save and Cancel — *the head's Cancel and Save gave way to the folded
     preview on 2026-12-16; the last step's Save is the one Save* (D6 revised);
   - four numbered sections in production's order, with collapsed summaries — *a vertical stepper
-    since 2026-11-11, and since 2026-12-16 a bar of the four across one panel, in equal columns,
-    with one step showing under it and no summaries (`EditorStepper`)* (D6 revised), with a head
+    since 2026-11-11, and since 2026-12-16 a bar of the four across one panel (in equal columns
+    until 2026-12-17, then drawn as the user's reference draws one: each mark leading its column,
+    "Step N", the title and where the step stands under it, the last step as wide as its words),
+    with one step showing under it and no summaries (`EditorStepper`), and since 2026-12-17 the
+    steps opening in order (`stepOrder.js`: `stopFor`, which the bar's lock and a press's stop
+    both read, the stop note's lifetime for a screen reader, and `heldNote`, the hover title of a
+    Continue or Save that cannot go on and looks off, a query a parser refuses named there
+    by its reason alone, `GrayText` in forced colours)* (D6 revised), with a head
     banner and, for a rule from a template, a block that says when it moves off the template's
     settings;
   - a sticky preview rail, falling back to a stacked layout below ~1280px — *folded into the head
     since 2026-12-16 (`HeadPreview`): the verdict in a box at the row's right, the chart in a layer
-    it opens over the steps, which take the page's width*;
+    it opens over the steps, which take the page's width; an eye at the box's end, struck through while open, and no rule
+    under the page bar, since 2026-12-17*;
   - a validation list on a disabled Save (R22);
   - the unsaved-changes guard (R24);
   - status visible on Clone (R41).
@@ -455,14 +467,23 @@ listed after the batches; the new gaps are under Known gaps.
 - [x] **4d — Evaluation and details** (D8):
   - Check every, Fire after and Re-notify every, with production's option lists (15/17/12) and
     defaults (1m / 5m / 4h);
-  - the name with a live template preview and Insert label, coupled to grouping (R28);
-  - the group combobox;
+  - the name with a live template preview and Insert label, coupled to grouping (R28) — *Insert
+    label and the note that the environment joins titles went on 2026-12-17; a typed label is
+    warned of beside the field, with Send one per series a press away* (D8 revised) — *since
+    2026-12-17 production's grouping warning, with Turn Notification Grouping off* (D9 revised);
+  - the group combobox — *the first tag since 2026-12-17, `group`, its key fixed and no remove;
+    the field and its "a new group is created" line went* (D8 revised);
   - tags with inline reserved-key errors;
-  - description and runbook (backend-gated).
+  - description and runbook (backend-gated) — *the description alone since 2026-12-17: the
+    summary and runbook fields went, a rule's own kept as they are* (D8 revised).
 - [x] **4e — Notifications:**
   - a contact-point multi-select plus a one-off destination card;
   - at least one destination required, with none chosen at start (R23);
   - "Send one notification for all series / per series";
+  - *since 2026-12-17 (the user's call) production's "Receivers": Custom or Receiver Groups with
+    Add more and Remove, a group's receivers read-only, "Receiver Type" cards with Test and Delete,
+    "Add Receiver", a new rule on one empty Webhook card, and "Notification Grouping" On | Off*
+    (D9 revised);
   - Test, simulated in the prototype.
 - [x] **4f — Mutes and access:**
   - a schedule multi-select plus a one-off window with a week-grid preview;
@@ -502,6 +523,13 @@ listed after the batches; the new gaps are under Known gaps.
   - The head shows "N to finish" (*until 2026-11-11; each step says it now, in the bar since 2026-12-16*). Pressing
     Save lists what is missing, each item a link to its field.
   - Inline messages wait for the first Save, except for what was typed wrong.
+  - Nor is Continue (since 2026-12-17, when the steps began to open in order): it stops at the
+    first step with something missing (the step showing, unless an earlier one has been emptied
+    since, as the name can be from the head), that step says what, and focus goes to the first of
+    it; the steps ahead are locked until then, and pressing one does the same (D6, "The steps
+    open in order").
+  - Both look off while they cannot go on (since 2026-12-17, the user's call): the app's disabled
+    primary, a hover title saying what is left, still pressable and answering as above (D6).
 - **Status is a control in the head** (R41). A clone of a paused rule opens "Paused" and says what
   that means. *Revised 2026-12-16 (the user's call):* the control is gone. The note still says
   what a paused clone (or a paused rule being edited) saves as, and Pause and Resume stay on the
@@ -565,8 +593,8 @@ snooze dialog and snooze chips (P2, P3) already covered half of 5d.
   - Jira's Project and Issue Type pickers over mock data, with their refresh links (D9);
   - per-type fields with production's labels and help text;
   - masked secrets;
-  - a webhook payload variable reference;
-  - Send test;
+  - a webhook payload variable reference (*gone 2026-12-17: production has none*, D9 revised);
+  - Send test (*production's "Test" since 2026-12-17*);
   - Save that says how many rules it re-routes;
   - Delete guarded with the reason (R15, R16).
 - [x] **5c — Mute schedules:** list and drawer with the week grid, "Active now · ends HH:MM" /
@@ -594,7 +622,8 @@ snooze dialog and snooze chips (P2, P3) already covered half of 5d.
   rest follow by usage. Each integration says how its last send went over the 8-day horizon.
 - **The card gained** refresh links for Slack's and Jira's lists (the prototype's lists are fixed,
   so they say "Up to date"), masked secret headers with Reveal, and a payload variable reference
-  with a rendered preview (`renderWebhookPreview`).
+  with a rendered preview (`renderWebhookPreview`). *Since 2026-12-17 it is production's receiver
+  card (D9 revised): Receiver Type, Test and Delete; the reference and preview went.*
 - **The drawers** use the settings drawer's mechanics. A dirty drawer asks before Escape or the
   backdrop discards it. Dialogs open beside the drawer, in a layer above it.
 - **Every save, delete and unsnooze confirms in a toast with Undo.** Unsnooze goes through the
@@ -761,7 +790,9 @@ Open, each with where its fix belongs.
 
 - **Explore can't read #437's query.** `(x default 0)[5m]` doesn't parse in Explore's PromQL
   parser, so "Open in Explore" is disabled on #437 with the reason in its title. Scope is read by
-  scanning matchers (1b) for the same reason. *Fix:* Explore's parser.
+  scanning matchers (1b) for the same reason. The editor reads the query with the same parser, so
+  #437 can't be saved there unchanged, and since the steps open in order (2026-12-17) its steps
+  2–4 stay locked until the query is changed. *Fix:* Explore's parser.
 - **Host CPU reads over 100%.** The payment hosts' CPU profile multiplies an ~80% baseline by 1.4
   in the incident, so rule 515 reads 112–121% and its axis runs to 150%. The Infrastructure page
   draws the same profile. A cap needs a recalibration, because `pinToReference` won't pin a profile
@@ -873,7 +904,7 @@ them out.
 | `src/data/alerts.js` — production-shaped seed, evaluation, timeline, log, stats, chart series | done | `data/alerts.test.js` 19 |
 | `src/utils/alerts/model.js` — API → view model | done | `model.test.js` 13 |
 | `src/utils/alerts/condition.js` — tiers, evaluation, backtest | done | `condition.test.js` 23 |
-| `src/utils/alerts/describe.js` / `template.js` / `catalog.js` — sentence, units, names, lists | done | `describe.test.js` 11 · `template.test.js` 7 |
+| `src/utils/alerts/describe.js` / `template.js` / `catalog.js` — sentence, units, names, lists | done | `describe.test.js` 11 · `template.test.js` 6 |
 | `src/utils/alerts/routing.js` — receivers, mutes, silences, time zones | done | `routing.test.js` 7 |
 | `src/utils/alerts/store.js` / `src/hooks/useAlerts.js` — overlay store, actions with Undo | done | `store.test.js` 12 |
 | `src/utils/status.js` — `statusForAlertState`, labels, exports | done | `status.test.js` 14 |
@@ -881,7 +912,7 @@ them out.
 | `src/components/charts/` — threshold and interval overlays (P3 session) | done | `chartOverlays.test.js` 8 · `thresholdBands.test.js` 13 |
 | routing, sidebar, App branch, `PageBar`'s `showTime` | done | `route.test.js` 19 · `AlertsView.test.js` 6 · `PageBar.test.js` 2 |
 | `src/data/alertsEngine.js` — rules bound to Explore's engines (P4) | done | `alertsEngine.test.js` 3 · `data/alerts.test.js` +4 |
-| `src/utils/alerts/editorDraft.js` / `editorPayloads.js` / `muteWeek.js`, `src/utils/leaveGuard.js` (P4) | done | 12 · 5 · 3 · 3 |
+| `src/utils/alerts/editorDraft.js` / `editorPayloads.js` / `muteWeek.js`, `src/utils/leaveGuard.js` (P4) | done | 14 · 5 · 3 · 3 |
 | `src/utils/alerts/configViews.js`, `lastDeliveries`, `statusForDelivery`, `renderWebhookPreview` (P5) | done | `configViews.test.js` 7 · `status.test.js` +1 · `template.test.js` +1 |
 | `alertPayloadForExplore` and the error alert on the counter, `service/serviceSuggestion.js`, `shared/useFocusHandoff.js`, `radioGroupKeyDown` (P7) | done | `editorPayloads.test.js` +2 · `platformAlerts.test.js` 4 · `alertShared.test.js` +1 |
 
@@ -893,7 +924,7 @@ them out.
 | Alerts shell and editor placeholder | P1 | done; browser-verified 2026-10-16 |
 | Rules tab (band, timeline, table, inline details) | P2 | done (second session); see P2 |
 | Rule page | P3 | done (second session); see P3 |
-| Rule editor and entry points | P4 | done; `AlertEditorView.test.js` 9 · `headPreview.test.js` 8 · `alertEntryPoints.test.js` 3; browser-verified 2026-10-17, the folded preview 2026-12-16 |
+| Rule editor and entry points | P4 | done; `AlertEditorView.test.js` 16 · `headPreview.test.js` 8 · `alertEntryPoints.test.js` 3; browser-verified 2026-10-17, the folded preview 2026-12-16, the step order 2026-12-17, where every link to a field lands and step 2 to 4's rows 2026-12-17, the group as the first tag, the held Continue and Save, the box's eye and the page bar without its rule, a tier's cross 2026-12-17 |
 | Contact points, mute schedules, snoozes | P5 | done; `configTabs.test.js` 5 · `configViews.test.js` 7; browser-verified 2026-10-21 |
 | Insights, Notifications | P6 | done; `learnTabs.test.js` 3 · `insights.test.js` 3 · `notificationLog.test.js` 4; browser-verified 2026-10-21 |
 | Platform integration, verification, docs (bulk actions built, then removed on review) | P7 | done; `platformAlerts.test.js` 4 · `alertEntryPoints.test.js` 3; every journey walked by keyboard in the browser 2026-10-21 |

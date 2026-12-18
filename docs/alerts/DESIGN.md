@@ -224,6 +224,11 @@ CubeAPM / Alerts                                        [↻ Refresh] [Auto: Off
   the one line above. "Updated …" moved to the page bar (D16). With no state left in the band, its "state as of now" label
   went too; the timeline's head names its range. The sketch above predates this. Home's alert card
   still leads with the worst firing rule (`worstFiring`, `bannerFacts`).
+  - **Revised 2026-12-17 (the user's call): the timeline is Insights'.** See D4's revision. The
+    band is now the stale line and, when nothing fires, the one line above, without its "Show
+    timeline"; while a rule fires and the data is fresh, nothing stands between the banners and
+    the rules. The band's skeleton (the timeline's three lanes) went with it, so a quiet day's line
+    arrives after the first load rather than in a held place (R44 weakened for that one line).
 
 ## D3. The rules list
 
@@ -282,7 +287,7 @@ the group they put a rule in, not one derived from its service or its contact po
 always groups by each rule's own group. The Service facet and the `service:` search still narrow by
 service (Q7 stands for those), and an old link's `group_by` is read past. "New rule" is the app's
 primary action button, `.hbtn.primary.run-btn`, as Run is on Logs and Traces. *Revised 2026-10-23:*
-New rule left the toolbar for two banners above the timeline, "Create a rule from a template" and
+New rule left the toolbar for two banners above the timeline (above the rules since 2026-12-17, the timeline Insights'), "Create a rule from a template" and
 "Create a rule from scratch"; the toolbar is the search alone.
 
 *Revised 2026-11-24: no groups at all.* The list is one list. A rule's group is shown as the first
@@ -401,6 +406,19 @@ labelled 0.2, 0.4…
 
 The cost is a new component, plus firing intervals from the data layer. The Insights table and the
 notification log are built from those same intervals, so the three can never disagree (D15).
+
+- **Revised 2026-12-17 (the user's call): the timeline moved from the Rules tab to Insights.**
+  - Production: "Recent Alerts", the stacked count, sits on the alerts list above the rules.
+  - Options: (a) keep it above the rules, folded; (b) move it to Insights, where the range's
+    history is; (c) both.
+  - Chosen (b), the user's call. In Insights it stands under the four figures and over the table,
+    open on arrival (folded on Rules, where it competed with the list), and holds every rule that
+    fired or pended, its SLO rules too, as Insights' table lists them (Rules leaves them out, D18).
+    A bar still opens its rule focused on that stretch and a drag still sets the page's range
+    (`useOpenRule`, shared by both tabs). Its styles moved to `alert-timeline.css`, which the
+    component brings.
+  - The cost: the Rules tab no longer shows when things fired, only what fires now; seeing the
+    stretch of an incident beside its rule takes a tab change, or the rule's page.
 
 ## D5. The rule page
 
@@ -557,7 +575,9 @@ CubeAPM / Alerts / New rule                                                     
 
 The cost is a wider layout. Below roughly 1280px the preview drops under section 1, Explore-style.
 *(Until 2026-12-16: the preview has been folded into the head since, and the steps take the
-page's width at every size; see "The preview folds into the head" below.)*
+page's width at every size; see "The preview folds into the head" below. The sketch is the
+design as first drawn: the Insert label menu beside Name went on 2026-12-17, as did the summary
+and runbook fields, and the Group field became the first tag; see D8.)*
 
 **As built (P4):**
 
@@ -570,7 +590,8 @@ page's width at every size; see "The preview folds into the head" below.)*
 - **What is missing waits for the first Save.** A new rule does not open covered in red. Before
   Save is pressed, only what was typed wrong shows inline: a query that won't run, a threshold
   that isn't a number, a reserved tag. The head said "N to finish" until 2026-11-11; each step says
-  it now, in the bar since 2026-12-16, once the step is left or Save is pressed.
+  it now, in the bar since 2026-12-16, once the step is left or Save is pressed, or (since
+  2026-12-17) once Continue, or a step past it, is pressed while it holds something missing.
 - **Status is a two-way control in the head**, Active / Paused, rather than a line that appears
   only for a paused clone.
   **Revised 2026-12-16 (the user's call): no status control.** The head's row is the name, then
@@ -593,17 +614,26 @@ a preview in view while the thresholds, hold and name are set, and drops product
 listed above (Next never stops on what is missing, and nothing is out of sight for good). *(The
 preview left the right on 2026-12-16 for the head, folded, and the steps then turned to run across
 the top of one panel, one showing; see both below. What the bullets here say of a step's header
-holds of its place in that bar, but for the one-line summary, which the bar does not carry.)*
+holds of its place in that bar, but for the one-line summary, which the bar does not carry. Since
+2026-12-17 the steps open in order and Continue stops on a step with something missing, saying
+what; see "The steps open in order" below. And since the same day the bar is drawn as the user's
+reference draws one: the mark holds no number, a line under it does ("Step N"), and "N to finish"
+stood under the title until the user dropped that line the same day, what is left then shown
+on the mark; see "the bar as the user's reference draws one" below.)*
 
 - **One step is open at a time**; every step's header stays in view with its mark (its number, a
   check once it has been seen and holds nothing missing), its title, its one-line summary and
   "N to finish". Any step opens from its header, in any order. A stored rule (Edit, Clone) opens
-  with every step already done.
+  with every step already done. *(In order since 2026-12-17: a step opens once every step before
+  it holds nothing missing.)*
 - **The open step ends with its own way on**: Back, Continue, and on the last, Save. Continue never
-  stops; a step left with something missing says so on its header and beside its fields.
+  stops; a step left with something missing says so on its header and beside its fields. *(Since
+  2026-12-17 it stops on a step with something missing: the step says what, and focus goes to the
+  first of it.)*
 - **Focus follows the step**: Back, Continue and a header hand it to the new step's header; the
   sentence's tokens, the list of what is missing and Insights' Tune open the step a field is in
-  and focus the field.
+  and focus the field. *(Since 2026-12-17 a field in a step the order holds back takes them to
+  the step holding it, and to its first missing field.)*
 - **The head is a banner**: the rule's name as a blank to fill in, the sentence under it, and at
   its right Cancel (outlined) and Save (solid). The status it saves with (Active / Paused, as
   glyphs named by their labels) and a hairline stood before them until 2026-12-16 (see "No
@@ -611,7 +641,8 @@ holds of its place in that bar, but for the one-line summary, which the bar does
   the list of what is missing (R22). The head carries no count of its own (removed on review,
   2026-11-11): a step left with something missing says so on its header. *(Cancel and Save left
   the head on 2026-12-16 for the folded preview; the last step's Save answers with the list, in
-  the same box. See "The preview folds into the head" below.)*
+  the same box. See "The preview folds into the head" below. Since 2026-12-17 it looks off while
+  anything is missing, still answering; see "The steps open in order".)*
   **Revised 2026-12-16 (the user's call): a rule started from scratch waits for its sentence.**
   Until step 1 holds a query and a threshold, the sentence could only read back a query nobody
   chose and "anything at all". It comes in once step 1 is complete (left with nothing missing,
@@ -631,22 +662,24 @@ holds of its place in that bar, but for the one-line summary, which the bar does
 - **The preview folds into the head, where Cancel and Save stood.** **Revised 2026-12-16 (the
   user's call).** The preview no longer stays on the right. The row's right holds one box,
   folded by default, as tall as the name beside it: the first series drawn small in its chart
-  colour, "Preview", the verdict ("Would have fired twice · 13m", "Wouldn't have fired", "No
-  threshold yet", "Can't run this query"), a dot in the tier's severity with "firing now ·
+  colour, the verdict ("Would have fired twice · 13m", "Wouldn't have fired", "No threshold
+  yet", "Can't run this query"), a dot in the tier's severity with "firing now ·
   warning" (or "· critical") when the range runs to now and ends inside a firing stretch. A range
   runs to now when it reaches the current minute, as every preset does and so does a zoom into
   the newest buckets; one picked to end earlier says nothing of now, though it stops inside a
   stretch (*on review, 2026-12-16*; *2026-12-17*: not the axis's test of whether it can count back
   from now, which held a day that stopped half an hour ago to be now, and a zoom that ends this
-  minute not to be), the tier in words so the hue is never alone (D17), "Suggests 100 ms" when the range offers a threshold (D7), and a
-  chevron pointing down (`HeadPreview`). The box gives way before the name: the name keeps 240px,
+  minute not to be), the tier in words so the hue is never alone (D17), "Suggests 100 ms" when the range offers a threshold (D7), and an
+  eye, struck through while open (`HeadPreview`; *a chevron pointing down until 2026-12-17, see the last revision below*). It shows no name: "Preview", the word it opened on, is
+  said to a screen reader only, before the verdict, as the button's name (*the user's call,
+  2026-12-17*). The box gives way before the name: the name keeps 240px,
   and as the row narrows the suggestion's words go first, then the verdict ellipses; the tier's
   words are never cut. The box opens the preview itself in a layer under it, over the steps, on
   the popovers' raised surface: right edges aligned, 600px wide or the page's width, as tall as
   the scrolling area and the window leave and scrolling inside itself past that. Unlike the
   module's dropdowns it is not portalled to the body: it hangs from the held row, and fitting
-  itself to the scrolling area and the window is what keeps it on screen. It folds on the
-  chevron, on Esc wherever focus is (focus back on the box when it was in the layer), on a press
+  itself to the scrolling area and the window is what keeps it on screen. It folds on the box
+  pressed again, on Esc wherever focus is (focus back on the box when it was in the layer), on a press
   elsewhere and when focus moves to something else. Focus falling back to the page is not a
   move: a press on something that takes no focus leaves it there (Safari's and macOS Firefox's on
   any button, the box's own included; every browser's on the time panel's title or a dialog's
@@ -661,8 +694,9 @@ holds of its place in that bar, but for the one-line summary, which the bar does
   what the preview never found). The verdict is said aloud from the box once per answer (the
   layer's sentence is no longer live, so it is not said twice). Only what the evaluator reads
   reruns the preview: the query and its tiers, the interval, the hold, the labels it reads
-  (severity, SLO, burn speed) and a quick query's model. Typing the name, summary or description,
-  or changing receivers, mutes, folder, tags or access, does not, so the box, in view in the held
+  (severity, SLO, burn speed) and a quick query's model. Typing the name or description (or,
+  until 2026-12-17, the summary, when its field went), or changing receivers, mutes, folder,
+  tags or access, does not, so the box, in view in the held
   row while all of them are edited, does not flicker (*widened from the name alone on review,
   2026-12-16*). The steps take the page's width. Cancel
   and Save leave the head: the crumbs and Back are the way out, guarded as before, and the last
@@ -683,24 +717,67 @@ holds of its place in that bar, but for the one-line summary, which the bar does
     set, which was the point of D6's original (c), the sticky rail, and of the 2026-11-11
     revision; the verdict is, in words, live, and
     the chart is one click away, but a press in the step folds it, so watching the line against a
-    threshold being typed means reopening it. Open, the layer covers the right of the steps (most
+    threshold being typed means reopening it. The box names itself only to a screen reader (since
+    2026-12-17): to the eye it is known by its line, its verdict and its eye (its chevron until
+    the revision below), and "No
+    threshold yet" on a new rule says least about what it is. Open, the layer covers the right of the steps (most
     of their width at 900px and under). An edit loses its one-press save: Save is at the end of
     step 4, reached from the bar or by Continue, where production's Done shows on steps 3 and
     4. No control says "leave without saving" any more; the crumbs say where, and the guard asks.
+  - **Revised 2026-12-17 (the user's calls): an eye at the box's end, struck through while open,
+    and no rule under the page bar.** The chevron is an eye (Lucide's `Eye`, 14px, muted), for
+    what a press does: show the preview; open, it is struck through (`EyeOff`, in secondary ink),
+    for what a press then does: hide it, as step 3's secret headers pair `Eye` with "Reveal" and
+    `EyeOff` with "Hide" (`DestinationCard`). Nothing turns where the chevron turned half a turn
+    open; open, the box also says so by its strong border. And the page bar's rule
+    under the crumbs is gone on the editor: the held row under it is the page's header, and its
+    card-coloured foot already covers what scrolls under. index.css rules off the page bar unless
+    a tab strip follows it, which carries its own rule under its tabs (the rule's page runs its
+    crumbs into its name row), or the layout Logs, Traces and Errors stitch to the bar: so under
+    a `.svc-main`, the trace page, Home, Dashboards and Explore, whatever starts them. The
+    editor's own sheet takes the rule off the form alone
+    (`.card-crumbs:has(+ .svc-main.ae-page)`), so every other `.svc-main` page keeps it, the
+    editor's not-found and SLO pages too.
+    - **Production:** neither arises there: it has no folded box (the preview is drawn in step 1
+      only, as above), and the page bar is the redesign's.
+    - **Options:** (a) keep the chevron and the rule; (b) an eye in the chevron's place, and no
+      rule under the bar on the editor; (c) (b) with an eye struck through while the layer is
+      open; (d) no rule under the bar on every page.
+    - **Chosen:** (c), the user's calls: (b) first, then the eye struck through while open the
+      same day, once review had found that step 3 already pairs the two eyes, so the open box's
+      plain eye said "show" on a press that hides, and that under a pointer the strong border is
+      also the box's hover, which left the eye's ink alone to tell open from folded. (d) reaches
+      pages the user did not point at, most of whose content starts under the bar with nothing
+      held to divide it.
+    - **The cost:** an eye can read as "visibility" rather than "open"; the box's
+      `aria-expanded` and `aria-haspopup` still say what it does to a screen reader. The icon
+      swaps as the box is pressed (both 14px, so nothing moves). The crumbs and the name row now read as one header, as the rule page's
+      crumbs and name row do, so the editor's top differs from the pages whose content follows
+      the bar under a rule (Infrastructure, Browse Templates, Home, Dashboards, Explore, the
+      trace page), its own not-found and SLO pages included, and the Dashboards builder, whose
+      held head (the title, Cancel, Save) is like its own; what scrolls under the
+      held row passes under a band of card colour with no line at its foot, as before. The rule
+      had been hiding a seam: on a 2x screen a hairline of the step bar's blue mark showed where
+      the held row meets the page's top edge as it scrolled under, so the row's card now starts
+      1px above that edge, where the page clips it, its content where it was (*found checking,
+      2026-12-17*).
 - **The steps run across, one showing.** **Revised 2026-12-16 (the user's calls).** The four steps
   are one panel: a bar of the four across its top, over a hairline, and under it only the step
-  showing, its fields and its way on (`EditorStepper`). The bar keeps the headers' mark (its
-  number, the brand fill while showing, a check once done), title and "N to finish", and any step
-  opens from it, in any order. The one-line summaries the headers carried since 2026-11-11 went
+  showing, its fields and its way on (`EditorStepper`). The bar kept the headers' mark (its
+  number, the brand fill while showing, a check once done), title and "N to finish" (drawn as the
+  user's reference draws a stepper since 2026-12-17; see the revision below), and any step
+  opens from it, in any order (in order since 2026-12-17; see the next bullet). The
+  one-line summaries the headers carried since 2026-11-11 went
   on review: the bar names the steps, the fields say what they hold, and the sentence reads the
-  rule back. It is four equal columns, each step centred in its own with its words under its
-  mark, so the marks hold still whichever step shows. "N to finish" sits beside the title, on its
-  line, so the bar never changes height under the cursor (as when a step's last missing field is
-  filled while it shows) and keeps no empty line under the titles for it (*the user's call,
-  2026-12-16: it was a line of its own, kept under every title*); the bar is inset 18px above and
-  7px below, the marks low and the words close over the hairline (the user's calls). Short of room
-  the title gives way first, to an ellipsis, and is whole in the step's hover title, the showing
-  step's too (*on review*). The title is on the step's face, inside the button, where it is a
+  rule back. It was four equal columns, each step centred in its own with its words under its
+  mark, so the marks held still whichever step showed, and "N to finish" sat beside the title, on
+  its line, so the bar never changed height under the cursor (as when a step's last missing field
+  is filled while it shows) and kept no empty line under the titles for it (*the user's call,
+  2026-12-16: it was a line of its own, kept under every title*); since 2026-12-17 each mark leads
+  its column and every step keeps three lines under it, the last of them where it stands (see the
+  revision below). The bar is inset 18px above and 7px below, the marks low and the words close
+  over the hairline (the user's calls). Short of room a line gives way, to an ellipsis, and is
+  whole in the step's hover title, the showing step's too (*on review*). The title is on the step's face, inside the button, where it is a
   tooltip only: on the button a screen reader reads it again as the button's description, and on
   the column as the list item's name (*on review, 2026-12-17*; it had moved from the button to
   the column). A line joins each mark to the next, filled once the step before
@@ -709,8 +786,10 @@ holds of its place in that bar, but for the one-line summary, which the bar does
   before, to its place in the bar, and Back and Continue bring the bar into view, whole and clear
   of the held head row, so the next step starts at its top (at 900px and under, where the row
   wraps to two lines, the page's scroll padding follows it: *fixed on review, 2026-12-16*). Every
-  step stays mounted, hidden while another shows, as production's do. At 720px and under the bar
-  keeps its marks and lines (the words for a screen reader and in each step's hover title), a step
+  step stays mounted, hidden while another shows, as production's do. At 720px and under (since
+  2026-12-17 wherever the panel is narrower than the 640px the words need; see the revision
+  below) the bar keeps its marks and lines (the words for a screen reader and in each step's
+  hover title; since 2026-12-17 the last step as wide as its mark), a step
   not showing with something left in it rings its mark in critical and wears a "!" (a shape as well
   as the hue, *on review*: the ring alone was the hue alone; the "!" holds 4.5:1 on its fill, white
   on the light theme's red and the darkest ink on the dark theme's, as D17's solid chips do), and
@@ -723,17 +802,164 @@ holds of its place in that bar, but for the one-line summary, which the bar does
     opens any step, each step as wide as its words beside its mark, production's look; (d) the
     same in four equal columns, the words under the marks; (e) (d) without the summaries.
   - **Chosen:** (e). Across, one showing, and no summaries are the user's calls; the marks, "N to
-    finish" and any-order opening are kept from 2026-11-11. (c) was built first and dropped: a step
+    finish" and any-order opening are kept from 2026-11-11 (any order until 2026-12-17). (c) was
+    built first and dropped: a step
     as wide as its words moved every mark by about 30px whenever the step showing changed (its
     summary hid) and as a summary filled in. (d) came next; its summaries went on review.
   - **The cost:** what a step holds is read by opening it. The sentence, once it shows (a rule
     from scratch has none until step 1 is complete), reads back the query, the thresholds, the
     hold, the interval and who is told; the folder, the grouping, mutes and access only their
-    steps say. At 720px and under there are no words in the bar at all: a step's "!" says something
+    steps say. Narrow there are no words in the bar at all: a step's "!" says something
   is left in it, not how much. A step's fields no longer
     sit under its title. The bar is not held like the head row: at the foot of a long step it is
-    scrolled away, and where you are shows again on Continue or by scrolling up. The marks are
-    centred in their columns, so the first does not line up with the fields' left edge.
+    scrolled away, and where you are shows again on Continue or by scrolling up. The marks were
+    centred in their columns, so the first did not line up with the fields' left edge (it does
+    since 2026-12-17).
+  - **Revised 2026-12-17 (the user's call: the bar "exactly like" a stepper they gave as
+    reference): the bar as the user's reference draws one.** Each step is a button whose mark
+    leads its column, its words left-aligned under the mark on three lines: "Step N" (12px,
+    secondary), the title (15px/500, primary) and where the step stands (12px): Completed in the
+    healthy ink once done, In Progress in the brand while showing, Pending muted until then, and,
+    once what is left in it shows (left behind, stopped at, or Save pressed), "N to finish" in
+    critical ink in their place, the showing step's too. The mark says the same in shape, 22px
+    round: a white check on the brand once done, a 2px brand ring round a 10px brand dot while
+    showing, a pale brand disc (the brand 28% into the card) otherwise; it holds no numeral, the
+    first line does. A 1px line runs from 4px past each mark to 4px short of the next, level with
+    their centres: `--border-strong`, the brand once the step before it is complete. Steps 1 to 3
+    share the width and the last is as wide as its words (a quarter at most), so the first mark
+    sits on the fields' left edge and the last words end as far from the panel's right; every
+    step keeps its three lines, so the marks hold still and the bar keeps its height whatever they
+    say. A step not showing answers a pointer with a 3px halo of the brand round its mark, outside
+    any ring it has (no underline). A locked step fades only once done (below). The words need
+    the panel 640px wide, a little over the 625 that three columns of "Evaluation & details" and
+    the last step's words take; under that the bar keeps its marks and lines, the panel's width
+    deciding rather than the window's (as below; *on review*: the nav's expanded rail takes 116px
+    of the window, and at 760px it cut three of the four titles, the last one's too, where the
+    window's 720px was the switch). Narrow, a step not yet done rings its pale disc in the muted
+    ink, as the marks then name the steps alone and the disc is 1.4:1 on the card (1.5:1 light; *on review*).
+    In forced colours the marks and lines keep their shapes in the theme's colours: Highlight for
+    the brand and the halo, the theme's text for the other rings, and narrow, for the "!" a disc
+    of the theme's text (*on review*: the halo had taken a pending mark's only ring). Each step's
+    hover title gives its title and where it stands ("Query & condition: In Progress"), and a
+    screen reader hears its words ("Step 1 of 4: Query & condition, In Progress"); the done step's
+    ", done" is now its Completed.
+    - **Production:** antd's Steps, not clickable (§6), whose default draws a numbered disc per
+      step, a check once finished, the title beside it and a line to the next; no state in words.
+    - **Options:** (a) keep the bar (numerals centred in four equal columns, the title and "N to
+      finish" on one line); (b) the reference as drawn, in its own indigo, green and grey; (c) the
+      reference's anatomy, states and words in the app's tokens: the brand for its indigo, the
+      healthy ink for its green, muted for its grey, with "N to finish" taking the standing's line
+      when something left shows, and a done step held back fading as before.
+    - **Chosen:** (c). The reference, its anatomy and its words (Completed, In Progress, Pending)
+      are the user's call; the tokens, "N to finish" on the standing's line, the last step as wide
+      as its words, the halo, keeping the fade for a done step, and the panel's width as the
+      switch to marks alone are ours. The app's tokens have no indigo: its brand is blue and its
+      one accent violet (the Rules tab's source tag); indigo is only among the charts' series
+      colours (`CHART_PALETTE` and the palettes like it), which say which line is which and
+      never where anything stands. So the reference's indigo, which marks where a step
+      stands, is the brand.
+    - **The cost:** the bar is taller, 136px where it was 80px (three lines under each mark where
+      there was one), so a step's fields start 56px lower. Completed, In Progress and Pending say
+      in words what the marks say in shape, as the reference does. A locked step not yet done
+      looks like one that would open until a pointer finds it (only the refused pointer, the
+      missing halo and its hover title tell them apart; a press answers as before). The bar gives
+      up its words sooner than at the window's 720px: under a 766px window with the nav's rail
+      folded (the default), under 882px with it expanded (777px and 893px where scrollbars take
+      room, as on Windows: the page keeps its scrollbar's gutter, `scrollbar-gutter: stable`, so
+      the panel's width never turns on whether the page scrolls, where the words making it scroll
+      had narrowed the panel into the marks, which then fit; *on review*). That gutter is an
+      11px strip at the page's right edge, kept even when nothing scrolls, on those systems.
+  - **Revised 2026-12-17 (the user's call): no line for where a step stands.** The third line
+    under each title (Completed, In Progress, Pending, "N to finish") is gone from the eye: a
+    screen reader still hears it ("Step 1 of 4: Query & condition, In Progress") and the hover
+    title still gives it. The marks say it in shape, as before, and what is left in a step not
+    showing, once it shows, is drawn on its mark at every width, a critical ring and a "!" at its
+    shoulder, as the narrow bar drew it since 2026-12-16 (*ours*: the count had no other place).
+    The bar is 112px, 24px less; 110px once "Step N" sat 4px over the title rather than 6px
+    (the user's call, the same day).
+    - **Production:** antd's Steps say no state in words (above).
+    - **Options:** (a) keep the line; (b) drop it, and with it "N to finish"; (c) drop it and
+      draw what is left on the mark, as narrow.
+    - **Chosen:** (c). Dropping the line is the user's call; the ring and "!" at every width are
+      ours.
+    - **The cost:** the bar no longer says how much is left in a step, only that something is
+      (the count is in the hover title, the held Continue's title and the stop note); the step
+      showing says nothing of it on the bar, its fields saying what is missing. The reference's
+      words for each state are gone from the eye.
+- **The steps open in order.** **Revised 2026-12-17 (the user's call).** A step opens only once
+  every step before it holds nothing missing; going back is always open (`stepOrder.js`'s
+  `stopFor`, which the bar's lock and a press's stop both read, so they cannot disagree).
+  Continue stops at the first step with something missing, which is the step showing unless an
+  earlier one has been emptied since (the name, from the head): that step shows, its missing
+  fields say so beside them (the bar said "N to finish" beside its title, then under it, until
+  2026-12-17; once another step shows, its mark rings in critical with a "!"), and focus goes to the
+  first of them, on the control that takes its value (a threshold's value, not its condition; the query's editor,
+  not the tabs above it; a card's first field, not its Send test or Remove (its Receiver Type, Test or Delete since 2026-12-17); a setting's select,
+  not its InfoTip: the controls a link lands on carry `data-ae-focus`, and short of one it is the
+  field's first control that takes a value, on review 2026-12-17). A screen reader hears the
+  stop from a live region that stays in the page: the step, how many are left and the first
+  ("Query & condition: 1 to finish. Set a Warning or a Critical threshold, or both."), since the
+  field focus lands on does not always say what is wrong with it; the words stand until the
+  draft next changes, so they never come back by themselves or outlast what they said. In the bar, a step held back is locked: no
+  answer to hover, the pointer refused, and its hover title and, to a screen reader, its name
+  saying which step to finish first ("Receivers: Pending; finish Evaluation & details first"; "Notifications" until 2026-12-17).
+  Its face and its line faded until 2026-12-17; since then only a done one's do (its check kept),
+  as one not yet done already says Pending, as the reference draws its pending steps. It
+  stays a button a keyboard reaches (`aria-disabled`, not `disabled`), and pressing it does what
+  Continue does at the step that holds it back. Every other way forward is held the same way: the
+  sentence's tokens and the template block's links take a field in a held step to the step that
+  holds it. Back and the bar's earlier steps are never held. The list Save answers with is
+  first shown on the last step, so a link in it to an earlier step is not held; it stays up, and
+  once one of its links has taken you back, a link to a later step is held like the sentence's.
+  Going back is always open even past a step left incomplete: the name, step 2's, can be emptied
+  from the head on step 4, and step 3 still opens; Continue from there stops at step 2. A stored
+  rule that holds nothing missing (every seeded rule but #437) opens all four steps as before.
+  - **Production:** antd's Steps, not clickable; Next disabled until the step is valid, with
+    nothing said of what is wrong (R22; "Empty rows silently disable Next behind a red border",
+    above).
+  - **Options:** (a) keep any order, and a Continue that never stops (2026-11-11); (b)
+    production's: Continue disabled until the step is complete, the bar's steps ahead not
+    clickable; (c) Continue always pressable, staying and saying what is missing, and the bar's
+    steps ahead locked but pressable, answering the same; (d) (c), with the steps ahead disabled
+    outright.
+  - **Chosen:** (c). The order is the user's call. A disabled Continue says nothing of why, the
+    fault (R22) this design set out to answer, so Continue answers as Save does. A locked step
+    stays pressable so that a press on it, by pointer or keyboard, learns why rather than nothing.
+  - **The cost:** a step's fields can no longer be seen or set before the steps before it are
+    complete: whom to notify waits on a threshold and a name. A stored rule holding something
+    missing is held the same way: #437's query, which Explore's PromQL parser (the editor's too) can't read (PLAN Known gaps),
+    keeps its steps 2–4 locked until the query is changed, where before they opened (though the
+    rule could not be saved either way). Pressing past a step never opened marks it red at once, as
+    leaving it would. A step done and then held back (an earlier step emptied) keeps its check,
+    faded.
+  - **Revised 2026-12-17 (the user's call): a way on that cannot go on looks it.** Continue, and
+    Save on the last step, look off while a step up to the one showing holds something missing:
+    as the app's disabled primary does (the muted brand at .38, the pointer refused), mixed into
+    its colours rather than faded with `opacity`, so a keyboard's focus ring keeps its strength.
+    Its hover title says what is left, step by step as the bar counts it, then the first of it
+    ("Query & condition: 1 to finish. Set a Warning or a Critical threshold, or both."; Save's
+    names every step with something missing; `stepOrder.js`'s `heldNote`). It stays a button a
+    keyboard reaches (`aria-disabled`, not `disabled`), heard as unavailable with the title as its
+    description, and a press still stops at what is missing and says so, as above. It turns solid
+    as the last of it is filled in. A query a parser refuses is named there by the parser's
+    reason, without the whole query its words quote ("The query cannot be parsed: unexpected
+    token "["; want ")"." on #437, whose words run to 392 characters and made a 424-character
+    title, read after the button's name whenever focus lands on it; on review). In full the words
+    show under the query in the Code tab and in the head's preview (its title, and its layer
+    opened: "The preview can't run this query: …"), and a screen reader hears them in the stop
+    note; the Builder shows no parse error of its own, so the title keeps the reason, cut past
+    160 characters, never inside a character or an escape. In forced colours (a Windows contrast theme) the mix gives way to the
+    theme's own colours, so the look is given as `GrayText`, a disabled button's.
+    - **Production:** Next disabled until the step is valid, saying nothing of why (R22).
+    - **Options:** (a) keep Continue and Save solid, answering when pressed (as revised above);
+      (b) production's, disabled outright; (c) off to look at, still pressable, with a title that
+      says why.
+    - **Chosen:** (c). The look is the user's call; staying pressable keeps the answer to R22: a
+      press, by pointer or keyboard, learns why rather than nothing.
+    - **The cost:** a button that looks off still answers a press, with the pointer refused over
+      it, as the bar's locked steps already are. A new rule opens on a Continue that looks off
+      until a threshold is set. The rule page's fade for `.hbtn[aria-disabled]` (.45), which
+      reaches the editor with its chart, is undone on it so the two do not stack.
 - **The type sits with the thresholds.** **Revised 2026-12-16 (the user's call).** Static / Anomaly
   moves from the top of step 1 to just above Warning and Critical, under the query and anything
   wrong with it: it decides what the thresholds compare (a value, or deviations from the expected
@@ -767,6 +993,21 @@ holds of its place in that bar, but for the one-line summary, which the bar does
   | Only Warning | base condition |
   | Only Critical | base condition + tag `severity=critical` |
   | Both | base = warning, additional = critical |
+
+  **Revised 2026-12-17 (the user's call: an icon for the link, a cross or a bin, centred in the
+  row): a cross empties a tier.** A tier holding a value has a cross right after it, before
+  anything said wrong with it (`X`, an `.hbtn icon-only` square as tall as the value box beside
+  it, centred in the row), named for its tier by `aria-label` and `title` ("Clear the Warning
+  threshold"). It was a
+  "Clear" link, which `.ae-link`'s `align-self: flex-start` pinned to the top of the row, above
+  the centre of the controls beside it. The cross goes with the value it empties, so focus goes
+  to that value rather than falling to the page (it fell with the link).
+  - **Production:** nothing empties a condition but deleting its number by hand.
+  - **Options:** (a) keep the link, centred; (b) a cross; (c) a bin.
+  - **Chosen:** (b). An icon centred in the row is the user's call, a cross or a bin; the cross
+    is ours: it is what removes a tag, a header, an access row and a destination in the same
+    editor, and a bin would say the tier goes, where only its value does.
+  - **The cost:** an icon where there was a word: the name and the hover title say it.
 
 - **The six operators stay verbatim**, as words in the select. The sentence shows the symbol.
 - **Thresholds carry their unit.** The suffix follows the CALCULATE choice: `%` for Error %, `ms`
@@ -815,20 +1056,99 @@ condition already holding is already firing.
 - **Name.**
   - Production explains Go templating in a paragraph (`{{ .Labels.service }}`, and
     `{{ index .Labels "host.name" }}` for dotted keys).
-  - Here, an **Insert label** menu lists the labels the preview's series actually carry and
-    inserts the right syntax. The rendered name shows beneath the field for the first few series.
-  - The note "env is added to notification titles automatically" stays, as a hint.
+  - Here, an **Insert label** menu listed the labels the preview's series actually carry and
+    inserted the right syntax, until 2026-12-17 (below). The rendered name shows beneath the field
+    for the first few series.
+  - The note "env is added to notification titles automatically" stayed, as a hint, until
+    2026-12-17 (below).
 - **The name and grouping are one decision.** In production a templated name needs Notification
   Grouping set to Off, and the only warning is a red hint on a different step. Here, inserting a
-  label switches **Send** to "One notification per series" and says why beside the field.
+  label switched **Send** to "One notification per series" and said why beside the field. A name
+  with labels in it, typed, has been warned of beside the field from the first build, with **Send
+  one per series** one press away, and again beside Send on step 3; since 2026-12-17 (the menu
+  gone) those warnings are the only way Send changes with the name. *Since 2026-12-17 (D9
+  revised) Send is production's Notification Grouping, On | Off, and both warnings read
+  production's "Notification Grouping should be Off for variables in Alert Name to be replaced
+  properly.", step 2's with "Turn Notification Grouping off".*
+- **The name is a field alone.** **Revised 2026-12-17 (the user's calls).** The Insert label menu
+  beside it and the environment note under it are gone; under it are only what is wrong with it,
+  the name as the first few series would read, and the grouping warning.
+  - **Production:** a 640px input under one paragraph of help: both spellings, and that the
+    environment joins titles when the query returns an `env` label, so the name should not
+    carry `{{ .Labels.env }}` (R29: a wall of text with a typo).
+  - **Options:** (a) keep both; (b) remove both; (c) remove both and move their words into an
+    InfoTip on the label, as Tags has.
+  - **Chosen:** (b), the user's calls.
+  - **The cost:** nothing on the page gives Go's spelling for a label, so a templated name is
+    written from memory or from production's docs; one written wrong shows as written, or as
+    `<no value>`, in the line under the field. Adding a label no longer switches Send (only the
+    menu did): the warning asks, one press. And nothing on step 2 says the environment joins
+    notification titles; only the head's notification preview notes it, and only when the
+    preview's first series carries `env`. A name carrying it shows it twice in every title.
 - **Group.** A combobox of existing groups, with "Create 'X'".
-- **Tags.** Key/value rows. Reserved keys (alertgroup, alertname, group, rule_id, query) are
-  rejected inline with the reason, not by a disabled Next.
+  - **Revised 2026-12-17 (the user's call): the group is the first tag.** The field went, and
+    with it the line under it, "A new group, “X”, is created when the rule is saved". The group
+    shows as the first row of Tags, the label it is stored as: `group = Default Group` on a rule
+    begun from scratch; on one from a template, its Sub-domain (docs/decisions/alerts-page.md);
+    from a service's card or the Errors drawer, the group most of the service's rules are in,
+    else its name (D13); from another entry point, the group it names (Infrastructure from a
+    host's CPU), else Default Group (the Logs bar, and the service page's Create and the Rules
+    tab's Start from a service, whose suggestion names none); the rule's own on an edit or a
+    clone. Its key is fixed (the input's frame, no fill,
+    secondary ink) and it has no remove, since every rule has a group; its value is one of the
+    groups, suggested as it is typed, or a new name, and left empty the rule is filed under
+    Default Group, as its placeholder says. The tags' help joins production's words for tags and
+    for the group, its "shown together on the alerts page" giving way (on review) to the Rules
+    tab's Group filter, the list having had no groups since 2026-11-24. A second tag keyed
+    `group` is refused where it is typed, naming the row to set instead ("has its own row, first
+    under Tags: set the group there"; on review it said "the first tag already", which a screen
+    reader's numbering of the user's own tags from 1 contradicted, then "set in its own row
+    above", which the head's list above the steps contradicted). The draft keeps the group apart from the tags (`draft.group`), so nothing it is
+    saved as changes.
+    - **Production:** a Group field of its own beside the tags (§6.4), whose help says groups are
+      listed together and a new name creates one; its tags' help names `group` reserved.
+    - **Options:** (a) keep the field; (b) the group as the first tag, its key fixed; (c) a tag
+      like any other, removable.
+    - **Chosen:** (b), the user's call. (c) would let the group be removed on screen while the
+      rule is still saved under Default Group, and come back on the next edit.
+    - **The cost:** a new group is no longer announced before Save, and most new rules name one
+      no rule has yet (in the seed, Default Group and every template's Sub-domain), so a rule is
+      filed in a new group unremarked, a mistyped one too; the Rules tab's Group filter then lists
+      it. The rule's page still shows the group apart from its tags, in its head and under Group;
+      the Rules list already showed it as the first of an open row's tags, as the editor now
+      does, and narrows to one group by that filter. Its key's fixed look is new on the page.
+- **Tags.** Key/value rows. Reserved keys (alertgroup, alertname, rule_id, query) are rejected
+  inline with the reason; so are `severity`, which the thresholds set, and `group`, which names
+  its own row. Since 2026-12-17, while one stands, Continue and Save look off and say it in
+  their title, still pressable (D6, "a way on that cannot go on looks it"), where production's
+  Next disables, silent (R22).
 - **Description and runbook.** These are new: a summary line and a runbook link, which the rule
   page and the notification preview show.
   - The API already carries `annotations.summary` and `.description`; the demo's synthetic rules
     use them. Production cannot edit them.
   - Whether the write schema accepts them is in PLAN.md's "Needs from the backend".
+  - **Revised 2026-12-17 (the user's call): the editor sets the description alone.** Step 2 ends
+    on the description; the summary line and runbook link it also set went.
+    - **Production:** none of the three.
+    - **Options:** (a) keep all three; (b) the description alone, a rule's summary and runbook
+      kept as they are (a template's summary still arrives with its rule; a stored rule keeps its
+      own; both still show on the rule's page, the summary in the notification preview); (c) the
+      description alone, and saving drops the other two.
+    - **Chosen:** (b). Removing the fields is the user's call; (c) would delete what a stored
+      rule holds on its next save, unasked. A clone, though, is a new rule, and starts without
+      its source's summary and runbook (on review, 2026-12-17): copied, they would ride along
+      unseen (R41's fault), a summary naming the source's service heading every notification of
+      a copy made for another. Its description, which step 2 shows, comes across.
+    - **The cost:** a summary or runbook can no longer be written, changed or cleared here: a
+      rule from scratch, a card's, a query bar's or a clone has neither, a rule from a template
+      carries the template's summary unseen until the preview's notification or the rule's page
+      shows it, and a stored rule's stay as stored (501, 502 and 514 carry both; 503 and the
+      monitor rules 426, 427, 428, 432 and 433 a summary), however the rule is edited: 503's
+      "Errors above 1% for half an hour" stays when its threshold or hold changes. A clone of
+      502 for another service loses its runbook link with the summary. A webhook payload has
+      the summary to read only where a template set one or a stored rule already carries one,
+      so the card's variables list the description too, and its placeholder reads the rule's
+      name and status (D9).
 
 ## D9. Notifications: contact points
 
@@ -848,6 +1168,8 @@ trap, Esc, restored focus. It holds:
 - per-type fields;
 - **Send test**, with the result inline;
 - per-integration "Notify when resolved".
+- *Since 2026-12-17 (below, revised) each integration is production's receiver card: "Receiver
+  Type", "Test" and "Delete", "Send notifications for resolved alerts".*
 
 **Delete.** While the contact point is in use, Delete is disabled with the reason and a link to the
 rules. Production disables it silently.
@@ -863,7 +1185,12 @@ rules". Production re-routes every rule that uses the group without a word.
   refresh links, over mock projects: changing the project clears the issue type and loads that
   project's types. On the playground Jira is off and simply absent.
 - Secrets such as the PagerDuty integration key are masked, with Reveal.
-- The webhook payload gets a variable reference and a rendered preview.
+- The webhook payload gets a variable reference and a rendered preview. *Since 2026-12-17 the
+  reference lists the description beside the summary, which only a template sets now (a stored
+  rule keeps its own; D8), and
+  the payload's placeholder reads `{{ .CommonLabels.alertname }} is {{ .Status }}`, which every
+  rule fills, in place of the summary.* *Both went on 2026-12-17 with production's card (below,
+  revised): production has neither.*
 
 **In the rule editor**, "Notify" is a multi-select of contact points plus "One-off destination", an
 inline integration card.
@@ -873,6 +1200,40 @@ inline integration card.
 - **Production's inline form misleads.** It shows a chosen group's receivers as disabled inputs,
   which look editable and aren't, and its "Add more" always adds the first group in the list, so
   duplicates appear.
+  - **Revised 2026-12-17 (the user's call): step 3 is production's Receivers, in its words and
+    journey.**
+    - Production (reference §6.5, §7, and the playground on the day): a step called "Receivers",
+      "Choose from pre-defined Receiver Groups or define custom receivers for this alert"; rows of
+      one select, "Custom" or a Receiver Group, with "Add more" and "Remove"; a chosen group's
+      receivers shown read-only, Test and Delete off; Custom's cards, each "Receiver Type" first,
+      "Add Receiver" adding a Webhook card; picking Custom copies the groups' receivers into
+      editable cards; a new rule starts on Custom with one empty Webhook card. Then "Notification
+      Grouping", On | Off, with its help and its warning for a templated name.
+    - Options: (a) keep ours, "Notify" over contact points plus a one-off destination; (b)
+      production's words over our flow; (c) production's words and journey, keeping what we
+      already put right.
+    - Chosen (c), the user's call. The step title is "Receivers"; the card's labels, help texts,
+      checkboxes and the Test answers are production's (the answers on the card, not in a toast).
+      Kept from ours: email addresses checked; the PagerDuty key and secret headers masked with
+      Reveal (R35); "Add more" offers only a group not yet chosen, and goes when all are (R32);
+      a chosen group's cards are drawn read-only and dimmed, not as live inputs. Changing a card's
+      Receiver Type empties it, as production's does. Test is off while the card cannot send, as
+      production's is, its hover title saying what the card still needs. The webhook warnings
+      carry production's "Connect with PagerDuty" and "Connect with Slack" links. The contact
+      point drawer uses the same card, so its integrations now read the same way. Choosing a
+      group from Custom starts without the rule's own cards; a rule stored with both (the editor
+      allowed both until this day) keeps its own, editable under the groups' read-only ones, and
+      saves both, rather than dropping them unseen on its next save (on review). The head's
+      sentence and the preview's "To" count only receivers that can send, so the empty Webhook
+      card is nobody yet, and call a rule's own receivers "custom receivers". Each select, Remove,
+      Test and Delete carries a name of its own ("Receivers, row 2", "Remove Platform team",
+      "Test receiver 1, Webhook"), and a press that takes the focused control away hands focus to
+      the row or card that took its place.
+    - The cost: the editor starts with an empty Webhook card rather than nothing chosen, so a new
+      rule's first gap in step 3 is a webhook URL, the least common choice (R23 reopened by the
+      user's call). The webhook payload's variable reference and rendered preview went, since
+      production has neither; `WEBHOOK_VARIABLES` and `renderWebhookPreview` stay for their tests.
+      Production's footer (Previous, Next, Done) is not taken: the request was the step only.
 
 **As built (P5):**
 
@@ -938,6 +1299,8 @@ Every cell links to the rule.
 
 **Here:**
 
+- **The range's Recent Timeline** stands under the figures and over the table (since 2026-12-17,
+  the user's call; D4 revised), open on arrival.
 - **Columns.** The same, plus:
   - median incident duration;
   - notifications sent;
@@ -1186,7 +1549,9 @@ filtered by Status (ALL / SUCCESS / ERROR / MUTE / SNOOZE) and Alert.
   background poll. Here a failed refresh shows one inline line, "Couldn't refresh, showing data
   from 15:02 · Retry", and the last good data stays visible.
 - **Loading** uses skeleton rows (the HomeSkeleton precedent). Space for the timeline is reserved,
-  so nothing jumps when it arrives.
+  so nothing jumps when it arrives. *Since 2026-12-17 the timeline is Insights' and the Rules
+  tab reserves nothing above the list; a calm day's one line arrives after the first load (D2
+  revised).*
 - **Every change confirms itself.** In production only "Test" ever shows a success toast; save,
   delete, pause, snooze and unsnooze all succeed silently.
   - Here each confirms in a toast.
@@ -1199,7 +1564,7 @@ filtered by Status (ALL / SUCCESS / ERROR / MUTE / SNOOZE) and Alert.
   (2026-10-23) they came out, with the count line above the rules; a rule changes from its own
   menus. ⌘Z / Ctrl+Z undoes while an Undo toast is up, since the toast is beyond keyboard reach
   in the 4.5 s it shows.
-- **The time picker shows only where the range applies:** Rules (its timeline), Insights,
+- **The time picker shows only where the range applies:** Rules (its timeline; since 2026-12-17 its calm line, "no alert fired in the last 1 hour"), Insights (its timeline since that day),
   Notifications and the rule page.
   - Production shows it on Receiver Groups and Mute Groups, where it does nothing.
   - PageBar gains a way to omit it; other pages are unchanged.
@@ -1286,7 +1651,7 @@ Two kinds of rule are created outside the editor. Both are in v1 (decided at sig
 |---|---|---|
 | Q1 | Tab labels | **Rules / Insights / Contact points / Mute schedules / Notifications.** The strip uses the service page's `.view-tabs` pattern through a shared `ViewTabs`, extracted from Browser's accessible copy; both existing pages move onto it unchanged. |
 | Q2 | Severity of a firing alert with no label | **Warning (amber).** Critical needs the critical tier or `severity=critical`. |
-| Q3 | Landing | **"Firing now" band** above the rules: summary pills, incident banner, timeline. *Revised 2026-10-21: the title, pills and banner removed; the band keeps the timeline (D2).* |
+| Q3 | Landing | **"Firing now" band** above the rules: summary pills, incident banner, timeline. *Revised 2026-10-21: the title, pills and banner removed; the band keeps the timeline (D2). Revised 2026-12-17 (the user's call): the timeline is Insights' (D4).* |
 | Q4 | Editor layout | **One page with a sticky preview**; stacked below ~1280px. *Revised 2026-11-11: a vertical stepper beside it. Revised 2026-12-16: the preview folded into the head, where Cancel and Save stood; the steps take the width, across the top of one panel, one showing (D6).* |
 | Q5 | Rule row click | **Expand in place, as production** (not the proposed drawer). The whole row toggles; the name stays a link. Notification rows follow suit. |
 | Q6 | v1 scope | **In:** per-rule custom permissions, Jira, SLO burn-rate rules in the list (read-only; later dropped from the Rules tab, 2026-11-26 — see D18), editing synthetic-managed rules. **Deferred:** the Mobile datasource (shown disabled). |

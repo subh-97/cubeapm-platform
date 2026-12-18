@@ -84,7 +84,8 @@ export default function QuerySection({ draft, onDraft, view, range, problems }) 
             ))}
           </div>
         </div>
-        <div className="ex-card-editor" role="tabpanel" aria-label={`${draft.datasource === 'prometheus' ? 'Metrics' : draft.datasource === 'vlogs' ? 'Logs' : 'Traces'} query editor`}>
+        {/* A link to the query lands in its editor, not on the tabs above it. */}
+        <div className="ex-card-editor" role="tabpanel" data-ae-focus="query" aria-label={`${draft.datasource === 'prometheus' ? 'Metrics' : draft.datasource === 'vlogs' ? 'Logs' : 'Traces'} query editor`}>
           {draft.datasource === 'prometheus' ? (
             <MetricsEditor state={editor} onChange={ed => onDraft(setEditor(draft, ed))} range={range} latencyInMs />
           ) : (

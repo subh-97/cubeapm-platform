@@ -1,0 +1,54 @@
+/* The alert timeline (D4), in its own file since it left the Rules tab for
+   Insights (2026-12-17, the user's call): whichever tab draws it brings it. */
+
+/* Visible overflow: a bar's tooltip rises above the first lane, past the
+   panel's own edge, and .panel would clip it. */
+.panel.rtab-tl { margin-bottom: 0; overflow: visible; }
+.rtab-tl .panel-head { padding: 10px 14px; }
+/* The whole head is the fold's button, its chevron as the filter sections':
+   up open, down folded. Its corners follow the panel's, inside its border. */
+.rtab-tl-head {
+  width: 100%; border: 0; border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
+  background: none; color: var(--text-primary); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer;
+}
+.rtab-tl.is-collapsed .rtab-tl-head { border-radius: calc(var(--radius-lg) - 1px); }
+.rtab-tl-head:hover { background: var(--panel); }
+.rtab-tl-head:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.rtab-tl-chevron { width: 16px; height: 16px; margin-right: -2px; color: var(--text-secondary); transition: transform .15s ease; }
+.rtab-tl.is-collapsed .rtab-tl-chevron { transform: rotate(180deg); }
+.rtab-tl-body { --rtab-lane: 22px; padding: 8px 14px 4px; }
+.rtab-tl-grid { display: grid; grid-template-columns: minmax(150px, 240px) minmax(0, 1fr); column-gap: 12px; }
+.rtab-tl-labels { min-width: 0; }
+.rtab-tl-label {
+  display: flex; align-items: center; gap: 7px; height: var(--rtab-lane); min-width: 0;
+  font-size: 11.5px; color: var(--text-primary);
+}
+.rtab-tl-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; }
+.rtab-tl-name:hover { color: var(--brand); text-decoration: underline; }
+.rtab-tl-name:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; border-radius: 2px; }
+.rtab-tl-sub { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 10.5px; color: var(--text-muted); }
+.rtab-tl-plot { position: relative; min-width: 0; cursor: crosshair; user-select: none; }
+.rtab-tl-svg { display: block; width: 100%; overflow: visible; }
+.rtab-tl-lane-bg { fill: var(--chart-plot-bg); }
+.rtab-tl-grid-line { stroke: var(--border-subtle); stroke-width: 1; }
+.rtab-tl-now { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 2 3; }
+.rtab-tl-tick-mark { stroke: var(--text-secondary); stroke-width: 1.5; }
+.rtab-tl-bar { cursor: pointer; }
+.rtab-tl-bar:focus { outline: none; }
+.rtab-tl-bar:focus-visible rect { stroke: var(--brand); stroke-width: 2; }
+.rtab-tl-bar:hover rect.rtab-tl-fill { filter: brightness(1.12); }
+.rtab-tl-select { fill: var(--brand); fill-opacity: .14; stroke: var(--brand); stroke-opacity: .6; pointer-events: none; }
+.rtab-tl-axis { position: relative; height: 18px; margin-top: 2px; font-size: 10px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.rtab-tl-axis-tick { position: absolute; top: 2px; transform: translateX(-50%); white-space: nowrap; }
+.rtab-tl-axis-tick.is-first { transform: none; }
+.rtab-tl-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; padding: 6px 0 2px; font-size: 10.5px; color: var(--text-muted); }
+.rtab-tl-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.rtab-tl-legend svg { width: 14px; height: 8px; flex-shrink: 0; }
+.rtab-tl-tip { position: absolute; z-index: 20; pointer-events: none; transform: translate(-50%, calc(-100% - 6px)); }
+.rtab-tl-tip-name { margin-bottom: 3px; color: var(--text-primary); font-weight: 600; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rtab-tl-empty { padding: 14px 0 12px; font-size: 12px; color: var(--text-muted); }
+.rtab-tl .series-budget { margin: 4px 0 0; padding: 6px 0 2px; }
+
+@media (max-width: 960px) {
+  .rtab-tl-grid { grid-template-columns: minmax(110px, 150px) minmax(0, 1fr); }
+}

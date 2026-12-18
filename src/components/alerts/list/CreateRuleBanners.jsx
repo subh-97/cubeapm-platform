@@ -6,7 +6,7 @@ import kafkaLogo from '@/assets/infra/kafka.svg'
 import kubernetesLogo from '@/assets/infra/kubernetes.svg'
 
 /**
- * The two ways to make a rule, side by side above the timeline: from a
+ * The two ways to make a rule, side by side above the rules: from a
  * template (white), a link to the template catalogue, Browse Templates
  * (/alerts/templates), or from scratch (the brand's blue), which opens the
  * editor blank. `onBrowse()` follows the link in the app; a modified click

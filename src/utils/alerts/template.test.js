@@ -6,7 +6,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { renderTemplate, usesTemplate, templateLabels, labelAction, templateDisplay, renderWebhookPreview, WEBHOOK_VARIABLES } from './template.js'
+import { renderTemplate, usesTemplate, templateLabels, templateDisplay, renderWebhookPreview, WEBHOOK_VARIABLES } from './template.js'
 
 const series = { labels: { service: 'payment-service', 'host.name': 'ip-10-0-142-133', root_name: 'POST /v1/payments' }, value: 14.2367 }
 
@@ -42,16 +42,6 @@ test('a name\'s labels are found in order of first use, whichever spelling', () 
   assert.equal(usesTemplate('Payment error rate high'), false)
 })
 
-test('Insert label writes the spelling Go needs, and it renders back to the label', () => {
-  assert.equal(labelAction('service'), '{{ .Labels.service }}')
-  assert.equal(labelAction('host.name'), '{{ index .Labels "host.name" }}')
-  assert.equal(labelAction('k8s-pod'), '{{ index .Labels "k8s-pod" }}')
-  for (const key of ['service', 'host.name', 'root_name']) {
-    assert.equal(renderTemplate(labelAction(key), series), series.labels[key], key)
-    assert.deepEqual(templateLabels(labelAction(key)), [key])
-  }
-})
-
 test('a templated name stands for all its series by naming the labels it reads', () => {
   assert.equal(templateDisplay('CPU high on {{ index .Labels "host.name" }}'), 'CPU high on ‹host.name›')
   assert.equal(templateDisplay('{{ .Labels.service }} at {{ printf "%.2f" .Value }}'), '‹service› at ‹value›')
@@ -64,6 +54,8 @@ test('a webhook payload previews against an example alert, and a misspelling sho
     '{"text": "[firing] payment-service error rate: payment-service is failing 13.85% of requests (1)"}',
   )
   assert.equal(renderWebhookPreview('{{ .CommonLabel.alertname }}'), '<no value>')
+  // The description, the one detail step 2 still sets, is there to read too (2026-12-17).
+  assert.equal(renderWebhookPreview('{{ .CommonAnnotations.description }}'), 'Card payments are failing at the gateway.')
   assert.equal(renderWebhookPreview(''), '')
   assert.ok(WEBHOOK_VARIABLES.every(v => v.description && v.example))
 })

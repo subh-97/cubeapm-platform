@@ -48,23 +48,6 @@ export function StaleLine({ stale, onRetry }) {
 
 const bone = (style, extra = '') => <span className={`ovsk-bone ${extra}`} style={style} aria-hidden="true" />
 
-/**
- * The band while the first load is out: the timeline's three lanes at the
- * size they will arrive at, so nothing below moves when they do (R44).
- */
-export function BandSkeleton() {
-  return (
-    <div className="rtab-band" aria-hidden="true">
-      <div className="panel rtab-tl">
-        <div className="panel-head is-divided">{bone({ width: 120, height: 11 })}</div>
-        <div className="rtab-tl-body">
-          {[72, 58, 40].map(w => <span key={w} className="ovsk-bone rtab-sk-lane" style={{ width: `${w}%`, marginLeft: `${100 - w}%` }} />)}
-        </div>
-      </div>
-    </div>
-  )
-}
-
 /** Skeleton rows, in the rows' own columns (the HomeSkeleton precedent). */
 export function RowsSkeleton({ rows = 6 }) {
   return (

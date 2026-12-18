@@ -89,7 +89,9 @@ export default function MutesAccessSection({ draft, onDraft, muteGroups, lookups
             {rows.map((r, i) => {
               const taken = new Set(rows.filter((_, j) => j !== i).map(x => x.entity))
               return (
-                <div key={i} className="ae-tag-row">
+                // A link to the access problem lands on the first row's team
+                // or person, or on Add when there is no row.
+                <div key={i} className="ae-tag-row" data-ae-focus={i === 0 ? 'access' : undefined}>
                   <ExSelect
                     value={r.entity || null}
                     searchable
@@ -112,7 +114,7 @@ export default function MutesAccessSection({ draft, onDraft, muteGroups, lookups
                 </div>
               )
             })}
-            <button type="button" className="ae-link" onClick={() => setRows([...rows, { entity: '', permission: 'viewer' }])}>
+            <button type="button" className="ae-link" data-ae-focus={rows.length ? undefined : 'access'} onClick={() => setRows([...rows, { entity: '', permission: 'viewer' }])}>
               <Plus aria-hidden="true" />Add a team or person
             </button>
           </>

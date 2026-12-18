@@ -1,0 +1,87 @@
+// Step 3, Receivers, in production's words and journey (docs/alerts/DESIGN.md
+// D9 as revised 2026-12-17, the user's call; reference §6.5 and §7). What it
+// guards: production's strings drifting; a new rule not starting on Custom
+// with one Webhook card; a chosen group's receivers being editable or sent
+// on; a stored rule's own receivers lost beside its groups; Custom not copying the groups' receivers; "Add more"
+// offering a group already chosen. Typing, focus and the dropdowns themselves
+// need a DOM and are checked in the running page.
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { renderToStaticMarkup } from 'react-dom/server.browser'
+import { alertsSeed } from '@/data/alerts'
+import { blankDraft, newDestination, ruleFromDraft, setTier, validateDraft } from '@/utils/alerts/editorDraft'
+import NotifySection from './NotifySection.jsx'
+
+const state = alertsSeed()
+const groups = state.receiverGroups
+const lookups = state.lookups ?? {}
+const text = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+
+function rendered(draft) {
+  let next = null
+  const html = renderToStaticMarkup(<NotifySection draft={draft} onDraft={d => { next = d }} receiverGroups={groups} lookups={lookups} problems={{}} />)
+  return { html, text: text(html), next: () => next }
+}
+
+test('a new rule starts as production\'s does: Custom, one Webhook card, grouping On', () => {
+  const { text: t, html } = rendered(blankDraft())
+  for (const s of [
+    'Receivers', 'Choose from pre-defined Receiver Groups or define custom receivers for this alert',
+    'Custom', 'Receiver Type', 'Webhook', 'Webhook URL', 'Enter Webhook URL to receive alerts ( documentation )',
+    'Headers', 'Add', 'Payload', 'Send notifications for resolved alerts', 'Test', 'Delete', 'Add Receiver',
+    'Notification Grouping', 'Whether to attempt to group multiple alerts into a single notification. If disabled, each alert will trigger a separate notification.',
+    'On', 'Off',
+  ]) assert.ok(t.includes(s), s)
+  assert.doesNotMatch(t, /Add more|Remove/)
+  assert.match(html, /role="radio" aria-checked="true"[^>]*>On</)
+})
+
+test('chosen Receiver Groups: their receivers read-only, Add more, no Add Receiver', () => {
+  // Choosing a group from Custom starts without the rule's own cards.
+  const draft = { ...blankDraft(), receiverGroupIds: [11], destinations: [] }
+  const { html, text: t } = rendered(draft)
+  assert.ok(t.includes('Add more'))
+  assert.doesNotMatch(t, /Add Receiver/)
+  assert.doesNotMatch(t, /Remove/, 'one row has no Remove')
+  // Payments on-call: Slack then PagerDuty, every Test and Delete off.
+  assert.equal((html.match(/class="ae-dest is-readonly"/g) ?? []).length, 2)
+  assert.equal((html.match(/<button[^>]*disabled=""[^>]*>(Test|Delete)</g) ?? []).length, 4)
+  assert.ok(t.includes('Recipient') && t.includes('Service Name') && t.includes('Integration Key'))
+  assert.ok(t.includes('Enabling resolved alerts notifications will also auto-resolve the corresponding incidents on PagerDuty.'))
+  const two = rendered({ ...draft, receiverGroupIds: [11, 12], destinations: [] })
+  assert.equal((two.html.match(/aria-label="Remove (Payments on-call|Checkout on-call)"/g) ?? []).length, 2, 'each Remove names its group')
+  assert.match(two.html, /aria-label="Receivers, row 2"/, 'each select carries the visible label')
+})
+
+test('a rule stored with groups and its own receivers keeps both, its own editable, and saves both', () => {
+  // The editor allowed both until 2026-12-17; the next save must not drop its own (on review).
+  const own = { ...newDestination('email'), to: 'a@b.io' }
+  const draft = { ...setTier(blankDraft(), 'critical', { value: '3' }), name: 'x', receiverGroupIds: [11], destinations: [own] }
+  const { html } = rendered(draft)
+  assert.equal((html.match(/class="ae-dest is-readonly"/g) ?? []).length, 2)
+  assert.match(html, /class="ae-dest" id="ae-field-destination-0"/, 'its own card is editable, anchored at its draft index')
+  assert.match(html, /aria-label="Delete receiver 3, Email"/)
+  assert.deepEqual(ruleFromDraft(draft).receiver.email_configs.map(c => c.to), ['a@b.io'])
+  assert.deepEqual(validateDraft(draft), [])
+})
+
+test('Test is off while the card cannot send, saying what it needs, as production\'s', () => {
+  const blank = rendered(blankDraft()).html
+  assert.match(blank, /<button type="button" class="hbtn" disabled="" title="Test needs a complete receiver: Enter a webhook URL starting with http:\/\/ or https:\/\/\." aria-label="Test receiver 1, Webhook">Test<\/button>/)
+  const ready = rendered({ ...blankDraft(), destinations: [{ ...newDestination('webhook'), url: 'https://hooks.example/a' }] }).html
+  assert.match(ready, /<button type="button" class="hbtn" aria-label="Test receiver 1, Webhook">Test<\/button>/)
+})
+
+test('the templated-name warning is production\'s, while grouping is On', () => {
+  const on = rendered({ ...blankDraft(), name: 'High errors on {{ $labels.service }}', groupingDisable: false })
+  assert.ok(on.text.includes('Notification Grouping should be Off for variables in Alert Name to be replaced properly.'))
+  const off = rendered({ ...blankDraft(), name: 'High errors on {{ $labels.service }}', groupingDisable: true })
+  assert.doesNotMatch(off.text, /should be Off/)
+})
+
+test('a new rule\'s only receiver gap is its Webhook URL', () => {
+  const d = { ...setTier(blankDraft(), 'critical', { value: '3' }), name: 'x' }
+  assert.deepEqual(validateDraft(d), [{ field: 'destination-0', message: 'Enter a webhook URL starting with http:// or https://.' }])
+  assert.deepEqual(validateDraft({ ...d, destinations: [] }), [{ field: 'notify', message: 'Choose a Receiver Group or add a receiver.' }])
+})

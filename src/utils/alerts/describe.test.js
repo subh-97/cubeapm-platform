@@ -69,7 +69,7 @@ test('the sentence names an endpoint\'s service, a host, several contact points,
     contactPoints: [{ name: 'Payments on-call' }, { name: 'Infra paging' }], receivers: [{ oneOff: true }], repeatSec: 14400 }
   assert.equal(ruleSentence(ep),
     'Alert when Error % of POST /v1/payments on payment-service is above 0.1% for 5 minutes, checked every minute. '
-    + 'Notify Payments on-call, Infra paging and 1 one-off destination and remind every 4 hours while it fires.')
+    + 'Notify Payments on-call, Infra paging and 1 custom receiver and remind every 4 hours while it fires.')
   const host = { metric: 'CPU', unit: '%', kind: 'static', scope: { host: 'ip-10-0-142-133' }, tiers: { critical: { op: '>', threshold: 85 } }, forSec: 0, intervalSec: 300, contactPoints: [] }
   assert.equal(ruleSentence(host), 'Alert when CPU of ip-10-0-142-133 is above 85% (critical), checked every 5 minutes. No one is notified.')
 })

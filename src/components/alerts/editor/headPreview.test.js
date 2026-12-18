@@ -10,8 +10,9 @@
 // current minute, or left unsaid of one that reaches it; a severity told by hue alone, a severity hue reaching the series glyph or a
 // series hue reaching the severity dot (CLAUDE.md rules 1 and 2, D17); the box
 // losing its words (rule 4); and the chart being drawn while folded. Opening,
-// Esc, a press outside, focus leaving or falling back, and the held answer's
-// dimming need a DOM and are checked in the running page.
+// the eye struck through while open, Esc, a press outside, focus leaving or
+// falling back, and the held answer's dimming need a DOM and are checked in
+// the running page.
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -101,11 +102,14 @@ test('folded, the box says it all and draws no chart', () => {
   const html = box(noisyResult)
   assert.match(html, /^<div class="ae-hp alr-tones"><button type="button" class="hbtn ae-hp-btn" aria-expanded="false" aria-haspopup="dialog" title="Would have fired once over last 1 hour/)
   assert.doesNotMatch(html, /aria-controls/, 'nothing to point at while folded')
-  assert.equal(
-    text(html.slice(0, html.indexOf('</button>'))),
-    'Preview Would have fired once · 1h firing now · warning Suggests 100 ms',
-    'the words the box shows, the label first (rule 4)',
-  )
+  // The words the box shows (rule 4), and before them its name, "Preview",
+  // for a screen reader only (since 2026-12-17): the line and the verdict say
+  // it to the eye.
+  const button = html.slice(0, html.indexOf('</button>'))
+  assert.equal(text(button.replace(/<span class="sr-only">[^<]*<\/span>/, '')), 'Would have fired once · 1h firing now · warning Suggests 100 ms', 'the words the box shows')
+  assert.match(button, /aria-haspopup="dialog"[^>]*><span class="ae-hp-glyph" aria-hidden="true">[\s\S]*?<\/span><span class="sr-only">Preview: <\/span><span class="ae-hp-verdict">/, 'named for a screen reader, before the verdict')
+  assert.equal(text(button), 'Preview: Would have fired once · 1h firing now · warning Suggests 100 ms', 'what a screen reader is told')
+  assert.doesNotMatch(html, /ae-hp-label/, 'no name shown')
   // The series glyph wears the chart's colour for the first series; the dot
   // the severity's tone, resolved from the state, beside the tier's word
   // (rules 1 and 2, D17).
@@ -114,7 +118,13 @@ test('folded, the box says it all and draws no chart', () => {
   assert.match(box(severeResult, severe), /<span class="ae-hp-now tone-critical"><span class="ae-hp-dot" aria-hidden="true"><\/span>firing now · critical<\/span>/)
   // The offer's words sit in their own span, so they can give way to the bulb.
   assert.match(html, /<span class="ae-hp-tip"><svg[^>]*class="lucide lucide-lightbulb"[^>]*>[\s\S]*?<\/svg><span class="ae-hp-tip-text">Suggests 100 ms<\/span><\/span>/)
-  assert.match(html, /<svg[^>]*class="lucide lucide-chevron-down ae-hp-chev" aria-hidden="true">/, 'a chevron pointing down')
+  // An eye at its end, for what a press does: folded, show (since 2026-12-17;
+  // a chevron until then). Struck through while open, checked in the page.
+  // Matched in the box itself, up to its own </svg> (no svg opens or closes
+  // within it) and the box's end, so nothing can follow it there unseen and
+  // an eye in some other button does not count (on review).
+  assert.match(button, /<svg[^>]*class="lucide lucide-eye ae-hp-eye" aria-hidden="true">(?:(?!<\/?svg\b)[\s\S])*<\/svg>$/, 'an eye, last in the box')
+  assert.doesNotMatch(html, /lucide-chevron|ae-hp-chev|lucide-eye-off/, 'no chevron, and folded, not struck through')
   // Said aloud from here, once per answer; the chart is not drawn folded.
   assert.match(html, /<span class="sr-only" aria-live="polite">Would have fired once over last 1 hour, for 1h \(100% of it\)\./)
   assert.doesNotMatch(html, /ae-hp-layer|alr-chart-panel|role="dialog"/)
@@ -130,14 +140,14 @@ test('the box speaks for one answer at a time, never an old one read against a n
   assert.equal(spokenAnswer({ result: noisyResult, stale: true, view: later, win }, null).result, null, 'nothing fresh yet: no answer')
   // So an answer worked out for another draft says nothing, and is not dimmed into saying it.
   const stale = box(noisyResult, noisy, true)
-  assert.match(text(stale), /^Preview Working it out…$/)
+  assert.match(text(stale), /^Preview: Working it out…$/)
   assert.doesNotMatch(stale, /stale/)
   assert.match(stale, /<span class="sr-only" aria-live="polite"><\/span>/)
   // A broken query says so in the problem's colour.
   const broken = box({ error: 'bad query' })
   assert.match(broken, /class="hbtn ae-hp-btn error"/)
   assert.match(broken, /class="lucide lucide-triangle-alert/)
-  assert.match(text(broken), /Preview Can't run this query/)
+  assert.match(text(broken), /Preview: Can't run this query/)
   // Before the first answer the glyph is a plain chart icon, and nothing is live yet.
   const first = box(null)
   assert.match(first, /class="lucide lucide-chart-line/)

@@ -10,7 +10,6 @@
 // own `<no value>`, for the same reason: blank would hide the mistake.
 
 const NO_VALUE = '<no value>'
-const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/
 
 // `{{ … }}`, with Go's `{{-` / `-}}` trim markers tolerated (and not trimmed:
 // a name is one line).
@@ -64,15 +63,6 @@ export function templateLabels(text) {
 }
 
 /**
- * The action that reads label `key`, in the spelling Go needs: a plain field
- * for an identifier, `index` for anything else (`host.name`, `k8s-pod`). What
- * "Insert label" puts at the cursor, so nobody has to learn the rule.
- */
-export function labelAction(key) {
-  return IDENT.test(key) ? `{{ .Labels.${key} }}` : `{{ index .Labels ${JSON.stringify(String(key))} }}`
-}
-
-/**
  * A templated name as one line for a rule with several series: each action
  * shown as what it reads — "CPU high on ‹host.name›", "‹value›" — since no one
  * series' value can stand for all of them. Each alert keeps its own rendered
@@ -93,7 +83,8 @@ export const WEBHOOK_VARIABLES = [
   { name: '.Receiver', description: 'The contact point the message went to', example: 'Payments on-call' },
   { name: '.CommonLabels.alertname', description: 'The rule\'s name, when every alert in the message shares it', example: 'payment-service error rate' },
   { name: '.CommonLabels.severity', description: '"critical" for the critical tier; absent otherwise', example: 'critical' },
-  { name: '.CommonAnnotations.summary', description: 'The rule\'s summary line', example: 'payment-service is failing 13.85% of requests' },
+  { name: '.CommonAnnotations.summary', description: 'The rule\'s summary line, if it has one (set by a template, or stored with the rule)', example: 'payment-service is failing 13.85% of requests' },
+  { name: '.CommonAnnotations.description', description: 'The rule\'s description, if it has one', example: 'Card payments are failing at the gateway.' },
   { name: '.GroupLabels.alertname', description: 'What the message was grouped by', example: 'payment-service error rate' },
   { name: '.ExternalURL', description: 'A link back to CubeAPM', example: 'https://cubeapm.example' },
   { name: 'len .Alerts', description: 'How many alerts the message carries', example: '1' },

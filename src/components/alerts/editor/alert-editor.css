@@ -7,18 +7,35 @@
    (what is left to finish, a rule that would be firing now), never on a
    series. */
 
-.ae-page { display: flex; flex-direction: column; gap: 14px; padding-bottom: 48px; scroll-padding-top: 72px; }
+/* The page keeps its scrollbar's gutter where scrollbars take room (Windows,
+   Linux, a Mac set to always show them), so the steps' panel is as wide
+   whether the page scrolls or not: the bar chooses its words or its marks by
+   that width, and a page the words made scroll would narrow the panel into
+   the marks, which then fit (on review, 2026-12-17). */
+.ae-page { display: flex; flex-direction: column; gap: 14px; padding-bottom: 48px; scroll-padding-top: 72px; scrollbar-gutter: stable; }
+/* No rule under the page bar (the user's call, 2026-12-17): the held row
+   under it is the page's header, and its card-coloured foot covers what
+   scrolls under. index.css draws the rule where a .svc-main follows the bar
+   (Logs, Traces and Errors stitch theirs to their body, and a tab strip
+   carries its own); this takes it off the editor's form, its not-found and
+   SLO pages keeping it, and outweighs that rule by a class, whichever sheet
+   loads last. */
+.card-crumbs:has(+ .svc-main.ae-page) { border-bottom: none; }
 
 /* ---- the head: a row on the page (the name; the folded preview), then, when shown, the sentence in a tinted box ---- */
 /* The row holds at the top of the page while it scrolls: its negative margins
    cancel the page's padding so it sits flush under the page bar and reaches
    both edges, and its 12px foot is card, so what passes under it is covered,
    though at rest the row sits where it did. The page keeps a focused field
-   clear of it (scroll-padding-top). The preview's layer hangs from it. */
+   clear of it (scroll-padding-top). The preview's layer hangs from it. Its
+   card starts 1px above the page's top edge, where the page clips it, its
+   content where it was: with no rule under the page bar (2026-12-17), a 2x
+   screen showed a hairline of what passed under (the step bar's blue mark)
+   through the seam where the row met that edge. */
 .ae-head-top {
-  position: sticky; top: calc(-1 * var(--svc-pad-top)); z-index: 6;
+  position: sticky; top: calc(-1 * var(--svc-pad-top) - 1px); z-index: 6;
   display: flex; align-items: center; justify-content: space-between; gap: 14px;
-  margin: calc(-1 * var(--svc-pad-top)) -16px -12px; padding: var(--svc-pad-top) 16px 12px;
+  margin: calc(-1 * var(--svc-pad-top) - 1px) -16px -12px; padding: calc(var(--svc-pad-top) + 1px) 16px 12px;
   background: var(--card);
 }
 .ae-head { flex: none; }
@@ -123,35 +140,51 @@
 .ae-tpl-restore svg { width: 13px; height: 13px; }
 
 /* ---- the steps: one panel, the four across its top, the step showing under them ---- */
+/* A container, so the bar gives up its words on the width it has rather than
+   the window's: the nav's expanded rail takes 116px of the window (on review,
+   2026-12-17), as on Infrastructure (index.css, .infra-main). */
 .ae-steps {
   min-width: 0; background: var(--card); border: 1px solid var(--border-panel); border-radius: var(--radius-md);
   box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  container-type: inline-size; container-name: ae-steps;
 }
-/* The bar: four equal columns, each step's mark centred in its own with its
-   words under it, so the marks hold still whichever step shows. Short of
-   room, the words give way (an ellipsis; the whole of them in the step's
-   hover title). Inset 18px above and 7px below (the user's calls, 2026-12-16): the
-   marks sit lower, the words close over the hairline. */
+/* The bar, as the user's reference draws one (2026-12-17): each step a
+   button whose mark leads its column, its words left-aligned under it on
+   two lines ("Step N", the title; where it stands, drawn under them until
+   the user's call the same day, is a screen reader's), and a line from
+   each mark to the next. Steps 1 to 3 share the width and the last is as wide
+   as its words (a quarter at most), so the bar runs the panel's width: its
+   first mark on the fields' left edge (18px in, with the face's 8px), its
+   last words as far from the right. Every step keeps its two lines, so the
+   marks hold still and the bar holds its height whichever step shows and
+   whatever they say. Inset 18px above and 7px below (the user's calls,
+   2026-12-16). The words need 640px of the panel, a little over the 625 they
+   take (three columns of the longest title, "Evaluation & details", 159px with
+   the face's padding, then the last step's 128.5 and the bar's 20); under
+   that the bar keeps only its marks (below). Should a line still run short
+   (another font), it gives way to an ellipsis, whole in the step's hover
+   title. */
 .ae-stepper {
   --ae-step-pad: 4px;
-  list-style: none; margin: 0; padding: 18px 8px 7px; min-width: 0; display: flex;
+  list-style: none; margin: 0; padding: 18px 10px 7px; min-width: 0; display: flex;
   border-bottom: 1px solid var(--border-subtle);
 }
-.ae-step { position: relative; flex: 1 1 0; min-width: 0; display: flex; justify-content: center; }
-/* The line to the next step, from beside this mark to beside the next (a
-   column on), level with them; filled once this step is complete, done or
-   still showing. The fill is the brand half mixed into the card, so it reads
-   as filled beside the empty line in both themes (brand-muted, the done
-   marks' fill, is all but the empty line's grey in the light one). */
+.ae-step { position: relative; flex: 1 1 0; min-width: 0; display: flex; }
+.ae-step:last-child { flex: none; max-width: 25%; }
+/* The line to the next step: 1px, level with the marks' centres, from 4px
+   past this mark to 4px short of the next (a column on, 8px into it); in
+   --border-strong, the brand once this step is complete, done or still
+   showing. It takes no pointer, as it crosses the button's box. */
 .ae-step:not(:last-child)::after {
-  content: ''; position: absolute; top: calc(var(--ae-step-pad) + 10px); left: calc(50% + 19px); right: calc(19px - 50%);
-  height: 2px; border-radius: 1px; background: var(--border-panel); transition: background-color .2s;
+  content: ''; position: absolute; pointer-events: none;
+  top: calc(var(--ae-step-pad) + 10.5px); left: 34px; right: -4px; height: 1px;
+  background: var(--border-strong); transition: background-color .2s;
 }
-.ae-step.is-complete:not(:last-child)::after { background: color-mix(in srgb, var(--brand) 55%, var(--card)); }
+.ae-step.is-complete:not(:last-child)::after { background: var(--brand); }
 .ae-step-toggle {
   display: flex; min-width: 0; max-width: 100%; padding: 0;
   background: none; border: none; border-radius: var(--radius-sm);
-  font-family: inherit; text-align: center; cursor: pointer; color: var(--text-primary);
+  font-family: inherit; text-align: left; cursor: pointer; color: var(--text-primary);
 }
 /* The button's face, the whole of it: the mark, the words under it, and the
    title that holds the words whole. The title is here rather than on the
@@ -159,61 +192,101 @@
    button's description, as the list item's name); so the face, not the
    button, holds the padding, and the title covers all of the button. */
 .ae-step-face {
-  display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; max-width: 100%;
+  display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 100%;
   padding: var(--ae-step-pad) 8px;
 }
 .ae-step.is-current .ae-step-toggle { cursor: default; }
 .ae-step-toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 0; }
+/* The mark, 22px round, says where the step stands in shape: a pale brand
+   disc (the brand 28% into the card) until it is done; then the brand, a
+   white check on it; while showing, a 2px brand ring round a 10px brand dot,
+   the card between. No numeral: the first line has it. A state's ring is
+   `--ae-ring` (none by default), so that the hover's halo adds to it rather
+   than taking its place. */
 .ae-step-mark {
-  display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 50%;
-  font-size: 11px; font-weight: 700; background: var(--card); color: var(--text-muted); box-shadow: inset 0 0 0 1.5px var(--border-strong);
-  transition: box-shadow .12s, color .12s;
+  --ae-ring: inset 0 0 transparent;
+  --ae-halo: color-mix(in srgb, var(--brand) 22%, transparent);
+  position: relative; display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 50%;
+  background: color-mix(in srgb, var(--brand) 28%, var(--card)); color: #fff;
+  box-shadow: var(--ae-ring); transition: box-shadow .12s;
 }
-.ae-step.is-current .ae-step-mark { background: var(--brand); color: #fff; box-shadow: none; }
-.ae-step.is-done .ae-step-mark { background: var(--brand-muted); color: var(--brand-on-muted); box-shadow: none; }
+.ae-step.is-done .ae-step-mark { background: var(--brand); }
+.ae-step.is-current .ae-step-mark { --ae-ring: inset 0 0 0 2px var(--brand); background: var(--card); }
+.ae-step.is-current .ae-step-mark::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--brand); }
 .ae-step-mark svg { width: 12px; height: 12px; stroke-width: 3; }
-/* A step not showing answers the pointer: its mark rings in brand (an
-   untouched one's numeral too) and its title comes up to primary. No
-   underline (on review). */
-.ae-step:not(.is-current) .ae-step-toggle:hover .ae-step-mark { box-shadow: inset 0 0 0 1.5px var(--brand); }
-.ae-step:not(.is-current):not(.is-done) .ae-step-toggle:hover .ae-step-mark { color: var(--brand); }
-.ae-step:not(.is-current) .ae-step-toggle:hover .ae-step-title { color: var(--text-primary); }
-/* The title, and beside it on its line what is left in the step, if anything
-   (what a step holds is said by its fields, not here: no summary since
-   review). One line whether or not anything is left, so the bar never changes
-   height under the cursor (as when a step's last missing field is filled in
-   while it shows) and holds no empty line for it under the titles (on review,
-   2026-12-16). Short of room, the title gives way first. */
-.ae-step-text { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; max-width: 100%; }
-.ae-step-title, .ae-step-issues { white-space: nowrap; }
-.ae-step-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 600; line-height: 18px; }
-.ae-step:not(.is-current):not(.is-done) .ae-step-title { color: var(--text-secondary); }
-.ae-step-issues { flex: none; font-size: 11px; line-height: 16px; font-weight: 600; color: var(--critical-fg); }
+/* A step not showing answers the pointer: a 3px halo of the brand round its
+   mark, outside whatever ring it has. No underline (on review). A locked
+   step does not. */
+.ae-step:not(.is-current):not(.is-locked) .ae-step-toggle:hover .ae-step-mark { box-shadow: var(--ae-ring), 0 0 0 3px var(--ae-halo); }
+/* A step that cannot open yet, as a step before it has something missing
+   (the steps open in order since 2026-12-17): the pointer refused, and its
+   hover title naming the step to finish first. One done before an earlier
+   step was emptied keeps its check, faded with its line; one not yet done is
+   not, its pale mark already saying it (the reference's).
+   Pressed, it still answers: the page stops at that step, as Continue does. */
+.ae-step.is-locked .ae-step-toggle { cursor: not-allowed; }
+.ae-step.is-locked.is-done .ae-step-face, .ae-step.is-locked.is-done:not(:last-child)::after { opacity: .5; }
+/* The words, 14px under the mark: "Step N" in 12px secondary, 4px on the
+   title in 15px/500 primary (the user's call, 2026-12-17; 6px until then). */
+.ae-step-text { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 100%; margin-top: 14px; }
+.ae-step-num, .ae-step-title { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ae-step-num { font-size: 12px; line-height: 16px; color: var(--text-secondary); }
+.ae-step-title { margin-top: 4px; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--text-primary); }
+/* Where the step stands is not drawn (the user's call, 2026-12-17): the mark
+   says it in shape, and the words are a screen reader's and the hover
+   title's. What is left in a step not showing is drawn on its mark instead
+   (below). */
+.ae-step-status { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* A step not showing with something left in it, once that shows, rings its
+   mark in critical and wears a "!" at its shoulder: a shape as well as the
+   hue (on review, 2026-12-16). The "!" holds 4.5:1 on its fill, as text on a
+   solid severity fill does (D17): white on the light theme's red, the
+   darkest ink on the dark theme's brighter one, on which white reads 3.8:1
+   (on review, 2026-12-17). The step showing keeps its ring; its fields say
+   what is missing. In forced colours the ring is the theme's text, 2px, the
+   "!" its text's disc. */
+.ae-step.has-issues:not(.is-current) .ae-step-mark { --ae-ring: inset 0 0 0 1.5px var(--critical); }
+.ae-step.has-issues:not(.is-current) .ae-step-mark::after {
+  content: '!'; position: absolute; top: -5px; right: -7px; width: 14px; height: 14px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--critical); color: #fff; font-size: 10px; font-weight: 800; line-height: 1;
+  box-shadow: 0 0 0 2px var(--card);
+}
+:root:not([data-theme="light"]) .ae-step.has-issues:not(.is-current) .ae-step-mark::after { color: var(--slate-950); }
+/* In forced colours (a Windows contrast theme) the marks' fills and rings and
+   the lines would go with the theme's background: they keep their shapes in
+   its colours instead, the brand as Highlight, the hover's halo too. */
+@media (forced-colors: active) {
+  .ae-step-mark { forced-color-adjust: none; --ae-ring: inset 0 0 0 1px CanvasText; --ae-halo: Highlight; background: Canvas; color: HighlightText; }
+  .ae-step.is-done .ae-step-mark { --ae-ring: inset 0 0 transparent; background: Highlight; }
+  .ae-step.is-current .ae-step-mark { --ae-ring: inset 0 0 0 2px Highlight; background: Canvas; }
+  .ae-step.is-current .ae-step-mark::before { background: Highlight; }
+  .ae-step.has-issues:not(.is-current) .ae-step-mark { --ae-ring: inset 0 0 0 2px CanvasText; }
+  .ae-step.has-issues:not(.is-current) .ae-step-mark::after,
+  :root:not([data-theme="light"]) .ae-step.has-issues:not(.is-current) .ae-step-mark::after { background: CanvasText; color: Canvas; box-shadow: 0 0 0 2px Canvas; }
+  .ae-step:not(:last-child)::after { forced-color-adjust: none; background: GrayText; }
+  .ae-step.is-complete:not(:last-child)::after { background: Highlight; }
+}
 /* The step showing is named by a heading in its panel: a screen reader's
    while the bar says it, everyone's when narrow. */
 .ae-step-name {
   position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
   font-size: 14px; font-weight: 600;
 }
-/* Narrow, the bar keeps its marks and lines (each step's words for a screen
-   reader and in its hover title), the panel shows the step's name, and a
-   step not showing with something left in it rings its mark in critical and
-   wears a "!" at its shoulder: a shape as well as the hue, as "N to finish"
-   is gone with the words (on review, 2026-12-16). The "!" holds 4.5:1 on its
-   fill, as text on a solid severity fill does (D17): white on the light
-   theme's red, the darkest ink on the dark theme's brighter one, on which
-   white reads 3.8:1 (on review, 2026-12-17). The step showing keeps its
-   fill; its fields say what is missing. */
-@media (max-width: 720px) {
-  .ae-step-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Narrow, the panel under 640px (the words' room, above), the bar keeps its
+   marks and lines (each step's words for a screen reader and in its hover
+   title), the last step as wide as its mark, and the panel shows the step's
+   name. With the words gone the marks name the steps alone, so a step not
+   yet done (and nothing shown left in it, whose mark rings in critical)
+   rings its pale disc in the muted ink, 3:1 and more on the card where the
+   disc is 1.4:1 (1.5:1 light) (WCAG 1.4.11; on review, 2026-12-17); in forced colours, in
+   the theme's text. */
+@container ae-steps (max-width: 639px) {
+  .ae-step-text { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .ae-step-name { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; }
-  .ae-step.has-issues:not(.is-current) .ae-step-mark { position: relative; color: var(--critical-fg); box-shadow: inset 0 0 0 1.5px var(--critical); }
-  .ae-step.has-issues:not(.is-current) .ae-step-mark::after {
-    content: '!'; position: absolute; top: -5px; right: -7px; width: 14px; height: 14px; border-radius: 50%;
-    display: grid; place-items: center; background: var(--critical); color: #fff; font-size: 10px; font-weight: 800; line-height: 1;
-    box-shadow: 0 0 0 2px var(--card);
+  .ae-step:not(.is-current):not(.is-done):not(.has-issues) .ae-step-mark { --ae-ring: inset 0 0 0 1.5px var(--text-muted); }
+  @media (forced-colors: active) {
+    .ae-step:not(.is-current):not(.is-done):not(.has-issues) .ae-step-mark { --ae-ring: inset 0 0 0 1px CanvasText; }
   }
-  :root:not([data-theme="light"]) .ae-step.has-issues:not(.is-current) .ae-step-mark::after { color: var(--slate-950); }
 }
 /* The step showing: its fields, then its way on. */
 .ae-step-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -221,6 +294,27 @@
 .ae-step-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
 .ae-step-foot .hbtn { gap: 6px; height: 32px; padding: 0 14px; }
 .ae-step-foot svg { width: 13px; height: 13px; }
+/* Held (the user's call, 2026-12-17): Continue, or Save on the last step,
+   while a step up to the one showing holds something missing. It looks as
+   the app's disabled primary does (index.css: the muted brand, at .38, with
+   not-allowed), mixed into the colours rather than by opacity, so the focus
+   ring keeps its strength: it stays `aria-disabled` and in the tab order, a
+   press still stopping at what is missing and saying so. Opacity 1 undoes
+   the rule page's `.hbtn[aria-disabled="true"]` (.45), which reaches here. */
+.ae-step-foot .hbtn.primary[aria-disabled="true"],
+.ae-step-foot .hbtn.primary[aria-disabled="true"]:hover {
+  background: color-mix(in srgb, var(--brand-muted) 38%, transparent);
+  border-color: color-mix(in srgb, var(--brand-muted) 38%, transparent);
+  color: color-mix(in srgb, var(--brand-on-muted) 38%, transparent);
+  opacity: 1; cursor: not-allowed;
+}
+/* Forced colours (Windows contrast themes) replace the mix above with the
+   button's own colours, so the held look is given in the system's word for
+   it, as a disabled button's (on review, 2026-12-17). */
+@media (forced-colors: active) {
+  .ae-step-foot .hbtn.primary[aria-disabled="true"],
+  .ae-step-foot .hbtn.primary[aria-disabled="true"]:hover { color: GrayText; border-color: GrayText; }
+}
 
 /* ---- fields ---- */
 .ae-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -276,14 +370,22 @@ textarea.ae-input { resize: vertical; }
   font-size: 12px; color: var(--text-secondary); padding: 6px 9px; background: var(--panel-2);
   border: 1px solid var(--border-subtle); border-left: none; border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
+/* A tier's cross (since 2026-12-17; a "Clear" link until then, which
+   .ae-link's flex-start pinned to the row's top): a square as tall as the
+   value box beside it, centred in the row as its other controls are, the
+   icon without the buttons' 2px right margin so it sits in the middle. */
+.ae-tier .ae-tier-clear { flex: none; width: 32px; height: 32px; padding: 0; justify-content: center; }
+.ae-tier .ae-tier-clear svg { width: 14px; height: 14px; margin: 0; }
 
 /* ---- the preview, folded at the head row's right (D6 as revised 2026-12-16) ---- */
 /* The box: as tall as the name beside it, outlined as the page bar's buttons
    above it are (.hbtn's subtle border, the strong one under a pointer, and
-   while open, when the chevron turns). No fill while open, as the time
+   while open). No fill while open, as the time
    button has: the panel's would take the warning's ink under 4.5:1 in the
    light theme. Its glyph is the first series, small, in the
-   chart's own colour for it. It gives way before the name does: as the row
+   chart's own colour for it. It shows no name: "Preview" is a screen
+   reader's alone (since 2026-12-17, the user's call), and to the eye the
+   line and the verdict say what it is. It gives way before the name does: as the row
    narrows, the suggestion's words go first, then the verdict ellipses; the
    tier's words are never cut. */
 .ae-hp { flex: 0 1 auto; display: flex; min-width: 0; max-width: 100%; }
@@ -300,7 +402,6 @@ textarea.ae-input { resize: vertical; }
 .ae-hp-btn .ae-hp-glyph svg { width: 100%; height: 100%; }
 .ae-hp-btn .ae-hp-glyph .lucide { width: 15px; height: 15px; }
 .ae-hp-glyph polyline { vector-effect: non-scaling-stroke; }
-.ae-hp-label { flex: none; color: var(--text-secondary); }
 .ae-hp-verdict { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 /* A rule that would be firing now: a dot in the tier's severity, and the tier in words (D17). */
 .ae-hp-now { flex: none; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; color: var(--tone-fg); }
@@ -314,19 +415,22 @@ textarea.ae-input { resize: vertical; }
 }
 .ae-hp-tip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ae-hp-btn .ae-hp-tip svg { flex: none; width: 13px; height: 13px; color: var(--brand); }
-/* The chevron points down while folded and turns half a turn open. */
-.ae-hp-btn .ae-hp-chev { flex: none; width: 14px; height: 14px; color: var(--text-muted); transition: transform .14s; }
-.ae-hp-btn.open .ae-hp-chev { transform: rotate(180deg); color: var(--text-secondary); }
+/* An eye at the box's end, for what a press does: show the preview, or,
+   struck through (EyeOff) while it is open, hide it (since 2026-12-17, the
+   user's calls; a chevron that turned half a turn open until then). Neither
+   turns; both are 14px, so the swap moves nothing; open, its ink is stronger. */
+.ae-hp-btn .ae-hp-eye { flex: none; width: 14px; height: 14px; color: var(--text-muted); }
+.ae-hp-btn.open .ae-hp-eye { color: var(--text-secondary); }
 .ae-hp-btn :is(.ae-hp-glyph, .ae-hp-verdict, .ae-hp-now, .ae-hp-tip) { transition: opacity .15s; }
 .ae-hp-btn.stale :is(.ae-hp-glyph, .ae-hp-verdict, .ae-hp-now, .ae-hp-tip) { opacity: .6; }
 .ae-hp-btn.error :is(.ae-hp-glyph, .ae-hp-verdict) { color: var(--critical-fg); }
 /* Narrower still (here, after the rules it overrides), the box keeps its
-   answer: the glyph goes, the offer is its bulb alone, and "Preview" and the
-   offer's words are kept for a screen reader only. */
+   answer: the glyph goes, and the offer is its bulb alone, its words kept
+   for a screen reader only. */
 @media (max-width: 600px) {
   .ae-hp-glyph { display: none; }
   .ae-hp-tip { flex: none; }
-  .ae-hp-label, .ae-hp-tip-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ae-hp-tip-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 /* The layer: hung from the held row (its containing block), 6px under the
    box, right edges aligned, over the steps; on the popovers' raised surface,
@@ -373,13 +477,21 @@ textarea.ae-input { resize: vertical; }
 .ae-notify-line { color: var(--text-secondary); }
 .ae-notify-to, .ae-notify-note { color: var(--text-muted); font-size: 11.5px; }
 
+/* ---- steps 2 to 4: their rows ----
+   Each field, card and row of a step stands 16px under the one before it, as
+   the first stands 16px under the bar (the step's inset); a field's own parts
+   (its label, its control, what is wrong with it, its hint) sit 6px apart, and
+   a card's 10px (on review, 2026-12-17: the rows had no gap between them, so a
+   field's hint sat on the next field's label). */
+.ae-details, .ae-notify, .ae-mutes { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
 /* ---- evaluation & details ---- */
 .ae-settings { gap: 18px; align-items: flex-end; }
 .ae-setting { display: flex; flex-direction: column; gap: 6px; }
-.ae-name-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.ae-name-row .ae-input.wide { flex: 1 1 320px; }
-.ae-name-row q { color: var(--text-primary); }
 .ae-tag-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* The group's key, the first tag's (2026-12-17): fixed, so it reads as set,
+   not as a box to type in: the input's frame, no fill, secondary ink. */
+.ae-tag-fixed { display: inline-flex; align-items: center; align-self: stretch; background: none; color: var(--text-secondary); cursor: default; }
 .ae-tag-row .hbtn.icon-only { padding: 6px; }
 .ae-tag-row svg, .ae-dest-head .hbtn svg { width: 14px; height: 14px; }
 
@@ -389,9 +501,18 @@ textarea.ae-input { resize: vertical; }
   border-radius: var(--radius-sm); background: var(--panel); min-width: 0;
 }
 .ae-dest.invalid, .ae-mute.invalid { border-color: var(--border-strong); }
-.ae-dest-head { display: flex; align-items: center; gap: 8px; }
-.ae-dest-type { font-size: 12.5px; font-weight: 600; color: var(--text-primary); margin-right: auto; }
+/* A receiver card has no fill, its border alone (the user's call, 2026-12-17). */
+.ae-dest { background: none; }
+/* Production's card (reference §7.1): "Receiver Type" first, Test and
+   Delete at its top right; Delete in the critical ink, as antd's danger. */
+.ae-dest-head { display: flex; align-items: flex-start; gap: 8px; }
+.ae-dest-head > .ae-field { margin-right: auto; }
 .ae-dest-head .hbtn { padding: 5px 9px; }
+.ae-dest .hbtn.danger:not(:disabled) { color: var(--critical-fg); }
+.ae-dest .hbtn:disabled { opacity: .45; cursor: not-allowed; }
+.ae-dest.is-readonly .ae-input { color: var(--text-secondary); }
+#ae-field-grouping .seg-toggle { align-self: flex-start; }
+.ae-dest .ae-hint a { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
 .ae-readonly { font-size: 12.5px; color: var(--text-primary); display: inline-flex; align-items: center; gap: 8px; }
 .ae-readonly.mono { font-family: var(--font-mono); font-size: 12px; }
 .ae-checks { display: flex; gap: 14px; flex-wrap: wrap; }
@@ -409,7 +530,6 @@ textarea.ae-input { resize: vertical; }
 .ae-week-track { position: relative; height: 10px; background: var(--panel-2); border-radius: 2px; }
 .ae-week-bar { position: absolute; top: 0; bottom: 0; background: var(--text-muted); border-radius: 2px; opacity: .75; }
 .ae-week-axis { display: flex; justify-content: space-between; margin-left: 40px; font-size: 10px; color: var(--text-muted); font-family: var(--font-mono); }
-.ae-access { gap: 10px; }
 .ae-access legend { margin-bottom: 6px; }
 
 /* A webhook payload's variable reference and rendered preview (D9). */

@@ -38,6 +38,16 @@ test('Insights: the first twenty rules, the chronic one first, flagged and offer
   assert.match(html, />Download CSV</)
 })
 
+test('Insights: the Recent Timeline under the figures, open (moved from Rules, 2026-12-17)', () => {
+  const html = render(<InsightsTab alerts={alerts} win={HOUR} setTimeRange={() => {}} />)
+  const strip = html.indexOf('class="ins-strip"')
+  const tl = html.indexOf('class="panel rtab-tl"')
+  const toolbar = html.indexOf('class="cfg-toolbar"')
+  assert.ok(strip >= 0 && strip < tl && tl < toolbar, 'figures, then the timeline, then the table')
+  assert.match(html, /<button type="button" class="panel-head rtab-tl-head[^"]*" aria-expanded="true"[^>]*><span>Recent Timeline<\/span>/)
+  assert.match(html, /<a class="rtab-tl-name" href="\/alerts\/501"[^>]*>payment-service error rate</, 'the incident has its lane')
+})
+
 test('Notifications: production\'s rule_id link shows that rule\'s sends only, under a chip that clears it', () => {
   const url = parseAlertsSearch('?tab=alert-logs&rule_id=514')
   const html = render(<NotificationsTab alerts={alerts} url={url} onUrlChange={() => {}} />)
