@@ -212,7 +212,11 @@ test('dashboard paths: the list, a dashboard, the builder new and edit', () => {
 test('PostgreSQL Query Insights paths round-trip, production slugs included', async () => {
   const { pgUrl } = await import('./route.js')
   const pg = p => parseRoute(p).pg
-  assert.deepEqual(pg('/infrastructure/postgresql'), { instance: null, tab: 'top-queries', queryId: null })
+  assert.deepEqual(pg('/infrastructure/postgresql'), { instance: null, tab: 'metrics', queryId: null })
+  // An instance opens on Metrics, as production's does; `insights` is Top Queries.
+  assert.deepEqual(pg('/infrastructure/postgresql/aurora-pg-insights'), { instance: 'aurora-pg-insights', tab: 'metrics', queryId: null })
+  assert.equal(pgUrl({ instance: 'aurora-pg-insights' }), '/infrastructure/postgresql/aurora-pg-insights/metrics')
+  assert.equal(canonicalUrl('/infrastructure/postgresql/aurora-pg-insights', ''), '/infrastructure/postgresql/aurora-pg-insights/metrics')
   assert.deepEqual(pg('/infrastructure/postgresql/aurora-pg-insights/insights'), { instance: 'aurora-pg-insights', tab: 'top-queries', queryId: null })
   assert.deepEqual(pg('/infrastructure/postgresql/aurora-pg-insights/insights/dimensions'), { instance: 'aurora-pg-insights', tab: 'top-queries', queryId: null })
   assert.deepEqual(pg('/infrastructure/postgresql/aurora-pg-insights/insights/top-queries/6866536492582542706'), { instance: 'aurora-pg-insights', tab: 'query', queryId: '6866536492582542706' })

@@ -14,7 +14,7 @@ import {
   PG_INSTANCES, PG_SLICE_IDS, pgInstance, pgQueriesForWindow, pgBlockingForWindow,
   pgFleetForWindow, pgMetricsForWindow, pgNearestSnapshot, pgBusiestSnapshotIn, lockEpisodeIn,
 } from '@/data/postgres'
-import { pgUrl, PG_TABS } from '@/utils/route'
+import { pgUrl, PG_TABS, DEFAULT_PG_TAB } from '@/utils/route'
 import { infraColor } from '@/utils/chartPalette'
 import { statusForDbLoad, statusForBlocked, STATUS } from '@/utils/status'
 import { changeText } from '@/utils/changeText'
@@ -52,7 +52,7 @@ export default function PostgresView({ goHome, pg, timeRange, setTimeRange, sett
   const location = useLocation()
   const params = useMemo(() => new URLSearchParams(location.search), [location.search])
   const inst = pg?.instance ? pgInstance(pg.instance) : null
-  const tab = PG_TABS.includes(pg?.tab) ? pg.tab : 'top-queries'
+  const tab = PG_TABS.includes(pg?.tab) ? pg.tab : DEFAULT_PG_TAB
 
   // One navigation for a place and its query string: `next` changes the path
   // (instance, tab, query), `patch` the keys (null removes one). Changing only
@@ -87,8 +87,8 @@ export default function PostgresView({ goHome, pg, timeRange, setTimeRange, sett
       {inst && (
         <>
           <span className="sep">/</span>
-          <span className={tab === 'top-queries' ? 'current mono' : 'crumb-static mono'}>{inst.id}</span>
-          {tab !== 'top-queries' && (
+          <span className={tab === DEFAULT_PG_TAB ? 'current mono' : 'crumb-static mono'}>{inst.id}</span>
+          {tab !== DEFAULT_PG_TAB && (
             <>
               <span className="sep">/</span>
               <span className="current">{TAB_META[tab].label}</span>
