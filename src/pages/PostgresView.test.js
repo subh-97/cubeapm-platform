@@ -78,12 +78,18 @@ test('Top Queries is production\'s table, its first seven columns, ranked by loa
   assert.doesNotMatch(table, /system queries hidden/, 'the title\'s scope says which queries are listed')
 })
 
-test('Query Detail opens on the top query when none is named: its load, charts and plan, no findings or scorecards', () => {
+test('Query Detail opens on the top query when none is named: its per-call scorecards, load, charts and plan, no findings', () => {
   const html = render({ instance: PG_INSTANCES[0].id, tab: 'query', queryId: '6866536492582542706' })
   assert.match(html, /Execution plan \(estimated\)/)
   assert.match(html, /Highest cost/)
   assert.doesNotMatch(html, /aria-label="Findings"/, 'no findings note')
-  assert.doesNotMatch(html, /class="kpi-grid"/, 'no scorecards')
+  // Production's last four Top Queries columns, as scorecards over the load panel.
+  const kpis = html.slice(html.indexOf('class="kpi-grid"'), html.indexOf('class="panel pg-load-panel"'))
+  assert.ok(html.indexOf('class="panel pg-sql-panel"') < html.indexOf('class="kpi-grid"'), 'under the SQL')
+  assert.ok(html.indexOf('class="kpi-grid"') < html.indexOf('class="panel pg-load-panel"'), 'over the load panel')
+  assert.deepEqual([...kpis.matchAll(/<span class="lbl">([^<]+)</g)].map(m => m[1]), ['Rows / call', 'Blocks hit / call', 'Blocks read / call', 'Temp blocks written'])
+  assert.match(kpis, /title="24,890 per call\. Shared buffer blocks one call found in cache/, 'the exact figure on hover')
+  assert.doesNotMatch(kpis, STATUS_HEX)
   // One place says which query this is: the SQL panel, whose head switches it.
   assert.doesNotMatch(html, /class="endpoint-strip/, 'no Query strip over the SQL')
   const sqlHead = html.slice(html.indexOf('class="ex-genq-head"'), html.indexOf('class="ex-genq-body'))

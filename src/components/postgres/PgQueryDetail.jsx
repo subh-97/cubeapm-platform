@@ -7,9 +7,12 @@ import { SortableTable } from '@/components/shared/SortableTable'
 import CardMenu from '@/components/CardMenu'
 import InfoTip from '@/components/shared/InfoTip'
 import FilterSelect from '@/components/shared/FilterSelect'
+import KpiCardRow from '@/components/shared/KpiCardRow'
 import { pgQueriesForWindow, pgQuerySeries, pgSamplesForQuery } from '@/data/postgres'
-import { noiseAt, spreadTimes } from '@/data/timeWindow'
+import { noiseAt, shiftWindow, spreadTimes } from '@/data/timeWindow'
 import { RESOURCE_COLORS } from '@/utils/chartPalette'
+import { STATUS } from '@/utils/status'
+import { changeText } from '@/utils/changeText'
 import { tokenizeSql } from '@/utils/sql/tokenizeSql'
 import { collapseSpacing, formatSql } from '@/utils/sql/formatSql'
 import { copyText } from '@/utils/clipboard'
@@ -23,6 +26,40 @@ import PgSessionDrawer from './PgSessionDrawer'
 // What the query's own load panel can split it by: who ran it and what it
 // waited on. Query and Database are left out, since both are this one query's.
 const QUERY_SLICES = ['wait_type', 'wait_event', 'user', 'application', 'client']
+
+// The four per-query figures Top Queries leaves out of its table
+// (production's last four columns), as scorecards over the load panel: three
+// per call, and temp blocks over the range. A per-call figure needs a call, so
+// a query that did not run reads "—", and it is compared with the previous
+// period only when the query ran then too (CLAUDE.md rule 6). Neutral: none of
+// the four has a threshold in status.js.
+function queryScorecards(q, prev) {
+  const ran = q.totalCalls > 0
+  const ranBefore = prev != null && prev.totalCalls > 0
+  const period = 'previous period'
+  const exact = v => (Number.isFinite(v) ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '—')
+  const perCall = (lbl, key, about) => ({
+    lbl,
+    val: fmtNum(ran ? q[key] : null),
+    unit: '',
+    status: STATUS.neutral,
+    change: ran && ranBefore ? changeText(q[key], prev[key], period) : null,
+    title: ran ? `${exact(q[key])} per call. ${about}` : about,
+  })
+  return [
+    perCall('Rows / call', 'rowsPerCall', 'Rows returned or affected by one call, on average.'),
+    perCall('Blocks hit / call', 'blocksHitPerCall', 'Shared buffer blocks one call found in cache, on average.'),
+    perCall('Blocks read / call', 'blocksReadPerCall', 'Shared buffer blocks one call had to read from disk or the OS cache, on average.'),
+    {
+      lbl: 'Temp blocks written',
+      val: fmtNum(q.tempBlocksWritten),
+      unit: '',
+      status: STATUS.neutral,
+      change: prev ? changeText(q.tempBlocksWritten, prev.tempBlocksWritten, period) : null,
+      title: `${exact(q.tempBlocksWritten)} over the range. Blocks the query wrote to temporary files: sorts and hashes that outgrew work_mem and spilled to disk.`,
+    },
+  ]
+}
 
 // Client spans that ran this query, slowest first, for the Slow Requests list
 // (D5 panel 9). Only a query a traced service runs has any.
@@ -41,9 +78,9 @@ function slowExecutions(win, q) {
 
 /**
  * Query Detail (docs/query-insights/DESIGN.md D5, as reviewed): what the query
- * is, its load by a slice, production's six charts, its plan, the blocking it
- * took part in, what the server saw, which requests waited on it, and who
- * calls it.
+ * is, its per-call figures, its load by a slice, production's six charts, its
+ * plan, the blocking it took part in, what the server saw, which requests
+ * waited on it, and who calls it.
  */
 export default function PgQueryDetail({ win, instanceId, queryId, onOpenLink, onOpenTrace, onOpenService, onOpenQuery, onOpenLocks, syncId, onFocus }) {
   const [sampleKey, setSampleKey] = useState(null)
@@ -53,6 +90,7 @@ export default function PgQueryDetail({ win, instanceId, queryId, onOpenLink, on
 
   const queries = useMemo(() => pgQueriesForWindow(win, instanceId), [win, instanceId])
   const q = useMemo(() => queries.find(r => r.id === queryId) ?? null, [queries, queryId])
+  const prev = useMemo(() => pgQueriesForWindow(shiftWindow(win, win.spanSec), instanceId).find(r => r.id === queryId) ?? null, [win, instanceId, queryId])
   // The SQL panel's switcher lists the application queries by load, as Top
   // Queries ranks them, each as its SQL on one line. A system query opened
   // from a link heads the list, so the one on screen is always in it.
@@ -156,6 +194,8 @@ export default function PgQueryDetail({ win, instanceId, queryId, onOpenLink, on
           </button>
         </div>
       </div>
+
+      <KpiCardRow cards={queryScorecards(q, prev)} />
 
       <PgLoadPanel
         win={win}
