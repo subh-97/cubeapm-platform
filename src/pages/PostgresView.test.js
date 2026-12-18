@@ -90,6 +90,8 @@ test('Query Detail opens on the top query when none is named: its per-call score
   assert.deepEqual([...kpis.matchAll(/<span class="lbl">([^<]+)</g)].map(m => m[1]), ['Rows / call', 'Blocks hit / call', 'Blocks read / call', 'Temp blocks written'])
   assert.match(kpis, /title="24,890 per call\. Shared buffer blocks one call found in cache/, 'the exact figure on hover')
   assert.doesNotMatch(kpis, STATUS_HEX)
+  // A figure that held says nothing: no "No change" line under it.
+  assert.doesNotMatch(kpis, /No change/)
   // One place says which query this is: the SQL panel, whose head switches it.
   assert.doesNotMatch(html, /class="endpoint-strip/, 'no Query strip over the SQL')
   const sqlHead = html.slice(html.indexOf('class="ex-genq-head"'), html.indexOf('class="ex-genq-body'))
