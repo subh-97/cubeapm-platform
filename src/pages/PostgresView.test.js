@@ -54,7 +54,14 @@ test('the fleet and every tab of both instances render on every window, with no 
 
 test('the frame: an Instance strip and no other filter, five tabs, Locks counting its roots, no scorecards', () => {
   const html = render({ instance: PG_INSTANCES[0].id, tab: 'top-queries' })
-  for (const label of ['Top Queries', 'Query Detail', 'Locks', 'Active Queries', 'Metrics']) assert.match(html, new RegExp(`>${label}<`))
+  // Metrics first, and the tab an instance opens on, as production has it.
+  const tabRow = html.slice(html.indexOf('class="view-tabs'))
+  const order = ['Metrics', 'Top Queries', 'Query Detail', 'Locks', 'Active Queries'].map(label => tabRow.search(new RegExp(`>${label}<`)))
+  assert.ok(order.every(at => at >= 0), 'all five tabs')
+  assert.deepEqual([...order].sort((a, b) => a - b), order, 'Metrics, Top Queries, Query Detail, Locks, Active Queries')
+  const activeTab = h => h.match(/class="view-tab active"[^>]*>(?:<svg[\s\S]*?<\/svg>)?([^<]+)</)?.[1]
+  assert.equal(activeTab(render({ instance: PG_INSTANCES[0].id })), 'Metrics', 'an instance opens on Metrics')
+  assert.equal(activeTab(html), 'Top Queries')
   assert.match(html, /title="Instance: aurora-pg-insights"/)
   assert.doesNotMatch(html, /title="Database: ALL"/, 'no Database filter')
   assert.doesNotMatch(html, /title="User: ALL"/, 'no User filter')
@@ -114,6 +121,15 @@ test('Query Detail opens on the top query when none is named: its per-call score
   assert.match(unnamed, /Query ID/)
   // Samples scrolls inside its own panel, under its head and column header.
   assert.match(html, /class="panel pg-samples"><div class="panel-head">[\s\S]*?class="table-scroll pg-samples-scroll"><table><thead>/)
+})
+
+test('Active Queries: PID, Query, State, Blocked by, Database, User, Application; longest running first', () => {
+  const html = render({ instance: PG_INSTANCES[0].id, tab: 'active' })
+  const table = html.slice(html.indexOf('Active queries'))
+  const head = table.slice(table.indexOf('<thead>'), table.indexOf('</thead>'))
+  const labels = [...head.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map(m => m[1].replace(/<[^>]+>/g, '').trim())
+  assert.deepEqual(labels, ['PID', 'Query', 'State', 'Blocked by', 'Database', 'User', 'Application'])
+  assert.match(table, /<tbody>[\s\S]*?<td/, 'the snapshot\'s sessions are listed')
 })
 
 test('Locks opens grouped by query, and By snapshot is production\'s tree, fixed', () => {

@@ -5,9 +5,8 @@ import FilterSelect from '@/components/shared/FilterSelect'
 import CardMenu from '@/components/CardMenu'
 import InfoTip from '@/components/shared/InfoTip'
 import { pgSnapshotAt, pgSnapshotTimes } from '@/data/postgres'
-import { statusForIdleTxn } from '@/utils/status'
 import { collapseSpacing } from '@/utils/sql/formatSql'
-import { fmtDur, fmtTime, fmtWait } from './pgFormat'
+import { fmtTime } from './pgFormat'
 import PgSessionDrawer from './PgSessionDrawer'
 
 /**
@@ -47,17 +46,13 @@ export default function PgActiveQueries({ win, instanceId, snapMs, onSnap, onOpe
     if (next != null) onSnap(next)
   }
 
+  // The user's columns and order (review, 2026-12-18): who, what, and what
+  // holds it up first. Query age, transaction age, wait and client are the
+  // session drawer's fields; rows stay longest running first.
   const columns = [
     { key: 'pid', label: 'PID', align: 'left', mono: true },
+    { key: 'query', label: 'Query', align: 'left', sortable: false, render: s => <span className="pg-sql-clamp mono" title={s.query}>{collapseSpacing(s.query)}</span> },
     { key: 'state', label: 'State', align: 'left' },
-    { key: 'queryAgeMs', label: 'Query age', render: s => fmtDur(s.queryAgeMs) },
-    {
-      key: 'xactAgeMs', label: 'Transaction age',
-      render: s => (s.state === 'idle in transaction'
-        ? <span className={`pg-idle ${statusForIdleTxn((cur - s.stateChangeMs) / 1000)}`}>{fmtDur(s.xactAgeMs)} · idle {fmtDur(cur - s.stateChangeMs)}</span>
-        : fmtDur(s.xactAgeMs)),
-    },
-    { key: 'wait', label: 'Wait', align: 'left', sortKey: 'waitType', render: s => fmtWait(s.waitType, s.waitEvent) },
     {
       key: 'blockedBy', label: 'Blocked by', align: 'left', sortable: false,
       render: s => (s.blockingPids.length
@@ -69,8 +64,6 @@ export default function PgActiveQueries({ win, instanceId, snapMs, onSnap, onOpe
     { key: 'database', label: 'Database', align: 'left' },
     { key: 'user', label: 'User', align: 'left' },
     { key: 'app', label: 'Application', align: 'left' },
-    { key: 'client', label: 'Client', align: 'left', mono: true },
-    { key: 'query', label: 'Query', align: 'left', sortable: false, render: s => <span className="pg-sql-clamp mono" title={s.query}>{collapseSpacing(s.query)}</span> },
   ]
 
   const di = drawerKey ? active.findIndex(s => s.key === drawerKey) : -1

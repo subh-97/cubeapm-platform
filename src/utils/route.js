@@ -145,9 +145,11 @@ export const DASHBOARDS_URL = '/dashboards'
 
 const PG_BASE = '/infrastructure/postgresql'
 
-/** The instance page's tabs, in their order (DESIGN.md D1). */
-export const PG_TABS = ['top-queries', 'query', 'locks', 'active', 'metrics']
-export const DEFAULT_PG_TAB = 'top-queries'
+/** The instance page's tabs, in their order, and the one an instance opens
+ * on: Metrics, first and the default, as production has it (DESIGN.md D1 and
+ * its "As built"). */
+export const PG_TABS = ['metrics', 'top-queries', 'query', 'locks', 'active']
+export const DEFAULT_PG_TAB = 'metrics'
 
 const decodeSeg = seg => {
   try {
@@ -157,10 +159,11 @@ const decodeSeg = seg => {
   }
 }
 
-// `…/<instance>` and `…/<instance>/insights` are Top Queries; `dimensions`
-// (production's Waits & Dimensions) lands there too, its table being Top
-// Queries' legend now. `top-queries/<id>` is a query; `active-queries` is ours,
-// production's slug for that tab not having been captured.
+// `…/<instance>` opens the default tab (Metrics). `…/<instance>/insights` is
+// Top Queries, and `dimensions` (production's Waits & Dimensions) lands there
+// too, its table being Top Queries' legend now. `top-queries/<id>` is a query;
+// `active-queries` is ours, production's slug for that tab not having been
+// captured.
 function parsePgPath(pathname) {
   const [instance, area, section, sub] = pathname.slice(PG_BASE.length).split('/').filter(Boolean).map(decodeSeg)
   if (!instance) return { instance: null, tab: DEFAULT_PG_TAB, queryId: null }
@@ -169,6 +172,7 @@ function parsePgPath(pathname) {
     if (section === 'top-queries' && sub) return { instance, tab: 'query', queryId: sub }
     if (section === 'locks') return { instance, tab: 'locks', queryId: null }
     if (section === 'active-queries') return { instance, tab: 'active', queryId: null }
+    return { instance, tab: 'top-queries', queryId: null }
   }
   return { instance, tab: DEFAULT_PG_TAB, queryId: null }
 }

@@ -563,6 +563,12 @@ Each item is a decision's detail that changed once built. The reason follows eac
   - It is the same `FilterSelect` (searchable, the application queries ranked by load), drawn as Copy's small bordered button through a new `display` prop that shows a fixed action in place of the value.
   - `GeneratedQuery` gained an `actions` slot for it.
   - What was lost: the query's name no longer rides along while the page scrolls. Switching scrolls the page back to the top, where the SQL is.
+- **D1, tab order and default (review, 2026-12-18).** Metrics is the first tab again, and the tab an instance opens on, as production has it, at the user's request: `Metrics · Top Queries · Query Detail · Locks · Active Queries`. This reverses O8.
+  - An instance's bare path (`…/<instance>`, and a fleet row) opens `…/metrics`. `…/insights` and its `dimensions` slug still open Top Queries; every other URL is as it was.
+  - The breadcrumb names the tab after the instance on every tab but Metrics, the instance's own page now.
+- **D8, columns (review, 2026-12-18).** Active Queries' table has seven columns, in the user's order: `PID`, `Query`, `State`, `Blocked by`, `Database`, `User`, `Application`. Production has eleven.
+  - `Query age`, `Transaction age`, `Wait` and `Client` left the table. Each is still a field in the session drawer (`duration_ms`, `transaction_age_ms`, `wait_event_type` / `wait_event`, `client_addr`).
+  - Rows are still longest running first, though the age that orders them is no longer a column. The idle-in-transaction warning (R9) is no longer drawn here; Locks' By snapshot tree still draws it.
 - **D1, filters (review, 2026-12-07).** The instance strip's Database and User filters were removed at the user's request; the strip holds the Instance picker alone.
   - Neither filter is production's, and they applied unevenly across the tabs (Locks' grouping and Metrics ignored them).
   - The load chart's Database and User slices still show load by database and by role, and Top Queries' search still takes `database:` and `user:`.
@@ -627,7 +633,7 @@ The user asked for the build to go ahead, with Claude taking each open decision.
 | O5 | Estimated plans only |
 | O6 | No full-table view in this build |
 | O7 | Backend-dependent parts built on mock data |
-| O8 | Top Queries is the default tab |
+| O8 | Top Queries is the default tab (Metrics since review, 2026-12-18) |
 
 ## Questions still open
 
@@ -640,4 +646,4 @@ The user asked for the build to go ahead, with Claude taking each open decision.
 | O5 | Estimated plans only (production)? | Yes; actual plans need `auto_explain` |
 | O6 | A full-table view of Top Queries with production's eleven columns? | Not in the first build; add a `ViewToggle` if readers ask |
 | O7 | Build the parts that need backend work on mock data now (By query grouping, Slow executions, Called by)? | Yes, behind PLAN.md's backend list |
-| O8 | Default tab: Top Queries (D1) or production's Metrics? | Top Queries |
+| O8 | Default tab: Top Queries (D1) or production's Metrics? | Top Queries; Metrics since review (2026-12-18, As built) |
