@@ -10,6 +10,8 @@ import { insightRows, insightsSummary, insightsCsv, FLAG_TEXT } from '@/utils/al
 import { downloadCsv } from '@/utils/explore/csv'
 import { alertRuleUrl, alertEditorUrl } from '@/utils/route'
 import ScoreFigure from '@/components/shared/ScoreFigure'
+import AlertTimeline from '@/components/alerts/list/AlertTimeline'
+import { useOpenRule } from '@/components/alerts/list/useOpenRule'
 import './insights.css'
 
 const isPlain = e => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)
@@ -25,9 +27,16 @@ const isFlagged = r => r.flags.alwaysFiring || r.flags.flapping || r.flags.never
  * previous period. Every rule is listed, so "Never fired" can be said at all;
  * the flagged ones lead, each with Tune, which opens the rule's editor at the
  * same range with its preview already offering a threshold (D7).
+ *
+ * Under the figures, the range's Recent Timeline (D4): one lane per rule that
+ * fired or pended, its SLO rules too, as the table below lists them. It was
+ * the Rules tab's, above the list, until 2026-12-17 (the user's call); here it
+ * arrives open, since nothing on the tab competes with it. A bar opens its
+ * rule focused on that stretch; a drag makes the span the page's range.
  */
-export default function InsightsTab({ alerts, win }) {
+export default function InsightsTab({ alerts, win, setTimeRange }) {
   const navigate = useNavigate()
+  const onOpenRule = useOpenRule(setTimeRange, win.nowSec)
   const [only, setOnly] = useState('all')
   const before = useMemo(() => alerts.statsBefore?.() ?? null, [alerts])
   const rows = useMemo(() => insightRows(alerts.rules, alerts.stats, before), [alerts.rules, alerts.stats, before])
@@ -111,6 +120,15 @@ export default function InsightsTab({ alerts, win }) {
           No comparison: the period before {range} reaches past the 8 days the rules are evaluated over.
         </p>
       )}
+      <AlertTimeline
+        timeline={alerts.timeline ?? []}
+        byId={alerts.byId}
+        seriesFor={alerts.seriesFor}
+        win={win}
+        onOpenRule={onOpenRule}
+        setTimeRange={setTimeRange}
+        defaultOpen
+      />
       <div className="cfg-toolbar">
         <div className="seg-toggle" role="radiogroup" aria-label="Which rules" onKeyDown={radioGroupKeyDown}>
           {[['all', `All rules (${rows.length})`], ['flagged', `Flagged (${rows.filter(isFlagged).length})`]].map(([k, label]) => (

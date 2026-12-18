@@ -61,7 +61,8 @@ test('a contact point\'s Save says how many rules it re-routes; a new one just s
   const edit = render(<ContactPointDrawer mode="edit" group={payments} usedBy={usageByContactPoint(alerts.rules).get(11)} others={[]} lookups={alerts.lookups} onSave={noop} onDelete={noop} onClose={noop} />)
   assert.match(edit, />Save · changes routing for 3 rules</)
   assert.match(edit, /aria-disabled="true" title="Used by 3 rules: move them to another contact point first\."/)
-  assert.deepEqual([...edit.matchAll(/class="ae-dest-type">([^<]+)</g)].map(m => m[1]), ['Slack', 'PagerDuty'])
+  // Each integration is production's receiver card, its type in "Receiver Type".
+  assert.deepEqual([...edit.matchAll(/aria-label="Receiver Type, receiver \d+"[\s\S]*?>([^<]+)</g)].map(m => m[1]), ['Slack', 'PagerDuty'])
   assert.deepEqual([...edit.matchAll(/class="cfg-type"[^>]*>(?:<svg[\s\S]*?<\/svg>)?([^<]+)</g)].map(m => m[1]),
     ['Email', 'Slack', 'PagerDuty', 'Jira', 'Opsgenie', 'Google Chat', 'Microsoft Teams', 'Webhook'])
   const fresh = render(<ContactPointDrawer mode="new" group={null} usedBy={[]} others={[]} lookups={alerts.lookups} onSave={noop} onDelete={noop} onClose={noop} />)

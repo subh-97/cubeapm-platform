@@ -10,7 +10,8 @@ const DEBOUNCE_MS = 350
  * `status`, which a preview ignores. Everything else is left out: the name
  * (and the `alertname` annotation it fills), the summary and description,
  * receivers, mutes, folder, tags and access. The preview's box sits in the
- * held head row, in view while all of those are typed, and would otherwise dim
+ * held head row, in view while those are typed or chosen (all but the summary,
+ * which a template sets and, since 2026-12-17, nothing here), and would otherwise dim
  * and brighten at every pause; the notification preview reads them from the
  * rule as it stands, not from the answer. A test changes every field left out
  * and checks that the evaluator's answer does not move

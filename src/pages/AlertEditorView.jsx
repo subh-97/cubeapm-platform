@@ -7,6 +7,7 @@ import AlertDialog from '@/components/alerts/shared/AlertDialog'
 import UndoMessage from '@/components/alerts/shared/UndoMessage'
 import EditorHead from '@/components/alerts/editor/EditorHead'
 import EditorStepper from '@/components/alerts/editor/EditorStepper'
+import { heldNote, liveStopNote, nextStopNote, stopFor } from '@/components/alerts/editor/stepOrder'
 import TemplateBanner from '@/components/alerts/editor/TemplateBanner'
 import QuerySection from '@/components/alerts/editor/QuerySection'
 import DetailsSection from '@/components/alerts/editor/DetailsSection'
@@ -21,7 +22,7 @@ import { ruleView } from '@/utils/alerts/model'
 import { displayName } from '@/utils/alerts/describe'
 import { RECEIVER_TYPES } from '@/utils/alerts/catalog'
 import {
-  blankDraft, draftFromRule, draftFromPayload, draftFromSuggestion, ruleFromDraft, validateDraft, isDirty, setTier,
+  blankDraft, draftFromRule, draftFromPayload, draftFromSuggestion, ruleFromDraft, validateDraft, isDirty, setTier, destinationProblem,
 } from '@/utils/alerts/editorDraft'
 import { groupForService } from '@/utils/alerts/editorPayloads'
 import { templateOfDraft, templateDrift, restoreTemplate } from '@/utils/alerts/templateDrift'
@@ -39,19 +40,28 @@ const SECTION_OF = field => (/^(query|kind|tiers|tier-)/.test(field) ? 1
   : /^(name|group|tag-|forSec|intervalSec|repeatSec)/.test(field) ? 2
     : /^(notify|destination-)/.test(field) ? 3 : 4)
 const STEPS = 4
+const STEP_TITLES = { 1: 'Query & condition', 2: 'Evaluation & details', 3: 'Receivers', 4: 'Mutes & access' }
 // What shows inline before the first Save: only what was typed wrong. What is
-// missing waits until someone tries to save, or leaves the step it is in, so
-// a new rule does not open red.
+// missing waits until someone tries to save, leaves the step it is in, or
+// tries to go on past it, so a new rule does not open red.
 const EARLY = field => /^(query|tier-|tag-)/.test(field)
+// Where a link to a field lands, short of a control marked for it
+// (`data-ae-focus`): the field's first control that takes a value. Not a tab
+// (pressed, it would switch the datasource or the editor), an InfoTip (focus
+// opens its bubble), a card's head (Send test, Remove), a radio left unchecked
+// (pressed, it would switch the choice), nor one switched off (on review,
+// 2026-12-17: Continue and the bar reach a field this way now).
+const CONTROL = 'input, textarea, select, button'
+const LANDING = `:is(${CONTROL}):not([role="tab"], .infotip-btn, .ae-dest-head *, [role="radio"]:not([aria-checked="true"]), [aria-disabled="true"], :disabled)`
 
 const isPlain = e => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)
 
 /**
  * /alerts/new and /alerts/:id/edit (docs/alerts/DESIGN.md D6): one page for
  * New, Edit and Clone. Production's four stages are a stepper in one panel,
- * a bar of the four across its top (each its mark, its title and what is
- * left in it) and one step showing under it (EditorStepper; across since
- * 2026-12-16). Above them, a row
+ * a bar of the four across its top (each its mark, "Step N", its title and
+ * where it stands) and one step showing under it (EditorStepper; across since
+ * 2026-12-16), opening in order (since 2026-12-17). Above them, a row
  * with the rule's name and the preview folded at its right (HeadPreview, since
  * 2026-12-16 where Cancel and Save stood): what the rule would have done
  * before it is saved, in words, opening the chart over the steps. Under the row, the rule as a sentence and, for a rule
@@ -97,11 +107,14 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
   const [draft, setDraft] = useState(initial)
   const [attempted, setAttempted] = useState(false)
   // The stepper: the open step, the steps opened so far (a step is done once
-  // it has been seen and holds nothing missing), and the steps left behind,
-  // whose missing fields now say so. A stored rule has nothing left to see.
+  // it has been seen and holds nothing missing), and the steps whose missing
+  // fields now say so: left behind going back, or stopped at going on. A
+  // stored rule has nothing left to see.
   const [current, setCurrent] = useState(1)
   const [visited, setVisited] = useState(() => new Set(mode === 'new' ? [1] : [1, 2, 3, 4]))
-  const [left, setLeft] = useState(() => new Set())
+  const [checked, setChecked] = useState(() => new Set())
+  // What the last stop said, for a screen reader, and the draft it was said of (`stopAt`).
+  const [stopNote, setStopNote] = useState(null)
   const [listAsk, setListAsk] = useState(0)
   const headFocus = useRef(false)
   const [leaveAsk, setLeaveAsk] = useState(null)
@@ -114,18 +127,21 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const rule = useMemo(() => (draft ? ruleFromDraft(draft) : null), [draft])
-  const view = useMemo(() => (rule
-    ? ruleView({ ...rule, id: rule.id ?? 'draft', state: 'inactive', health: 'ok', alerts: null, seriesCount: 1, lastEvaluation: null, lastError: '' }, { ...ctx, history: null, nowSec: ALERTS_NOW })
-    : null), [rule, ctx])
+  // The head's sentence names only receivers that can send: the empty Webhook
+  // card a new rule starts on (production's start) is nobody yet.
+  const told = useMemo(() => (draft ? ruleFromDraft({ ...draft, destinations: draft.destinations.filter(d => !destinationProblem(d)) }) : null), [draft])
+  const view = useMemo(() => (told
+    ? ruleView({ ...told, id: told.id ?? 'draft', state: 'inactive', health: 'ok', alerts: null, seriesCount: 1, lastEvaluation: null, lastError: '' }, { ...ctx, history: null, nowSec: ALERTS_NOW })
+    : null), [told, ctx])
   const { result, stale } = useRulePreview(rule, win, ctx)
   const issues = useMemo(() => (draft ? validateDraft(draft) : []), [draft])
   const problems = useMemo(() => {
     const out = {}
-    for (const it of issues) if (!(it.field in out) && (attempted || EARLY(it.field) || left.has(SECTION_OF(it.field)))) out[it.field] = it.message
+    for (const it of issues) if (!(it.field in out) && (attempted || EARLY(it.field) || checked.has(SECTION_OF(it.field)))) out[it.field] = it.message
     return out
-  }, [issues, attempted, left])
+  }, [issues, attempted, checked])
   const missingIn = n => issues.filter(it => SECTION_OF(it.field) === n).length
-  const sectionIssues = n => (attempted || left.has(n) ? missingIn(n) : 0)
+  const sectionIssues = n => (attempted || checked.has(n) ? missingIn(n) : 0)
   // A rule started from scratch holds its sentence back until the first step
   // is complete (the user's call, 2026-12-16): before then the sentence could
   // only read back a query nobody chose and "anything at all". It comes in
@@ -186,7 +202,7 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
   // would leave the bar's top under the head.
   const goTo = (n, { focusHead = true } = {}) => {
     if (n === current) return
-    setLeft(l => (l.has(current) ? l : new Set(l).add(current)))
+    setChecked(c => (c.has(current) ? c : new Set(c).add(current)))
     setVisited(v => (v.has(n) ? v : new Set(v).add(n)))
     headFocus.current = focusHead
     setCurrent(n)
@@ -199,16 +215,50 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
     head?.focus({ preventScroll: true })
   }, [current])
 
-  const focusField = (field) => {
+  // A field, in its step: the step shows, and focus goes to the control a
+  // link to the field names (`data-ae-focus`: a threshold's value rather than
+  // its condition, the query's editor rather than its tabs, or the first
+  // control taking a value inside what it marks), or else the field's first
+  // control taking a value (LANDING).
+  const showField = (field) => {
     goTo(SECTION_OF(field), { focusHead: false })
     requestAnimationFrame(() => {
       const el = document.getElementById(`ae-field-${field}`)
       if (!el) return
       el.scrollIntoView({ block: 'center', behavior: 'smooth' })
-      const target = el.matches('input, textarea, button') ? el : el.querySelector('input, textarea, button:not([aria-disabled="true"])') ?? el
+      const mark = el.querySelector(`[data-ae-focus~="${field}"]`)
+      const target = el.matches(CONTROL) ? el
+        : (mark && (mark.matches(CONTROL) ? mark : mark.querySelector(LANDING))) ?? el.querySelector(LANDING) ?? el
       target.focus({ preventScroll: true })
     })
   }
+
+  // The steps open in order (the user's call, 2026-12-17): a step opens only
+  // once every step before it holds nothing missing; going back is always
+  // open. Every way on goes through `open`: Continue, the bar, and every link
+  // to a field (the sentence's, the template block's, the list of what is
+  // missing, Tune's arrival). Asked past a step with something missing, it
+  // stops there instead (`stopAt`): the step shows, its missing fields say
+  // so, the bar says how many, and focus goes to the first of them. A screen
+  // reader hears why (on review, 2026-12-17): the step, how many are left and
+  // the first, from a live region that stays in the page, since the field
+  // focus lands on does not always say what is wrong with it.
+  const blocker = n => stopFor(n, current, missingIn)
+  const firstIn = k => issues.find(it => SECTION_OF(it.field) === k)
+  const stopAt = (k) => {
+    setChecked(c => (c.has(k) ? c : new Set(c).add(k)))
+    const first = firstIn(k)
+    if (!first) return
+    setStopNote(s => nextStopNote(s, draft, `${STEP_TITLES[k]}: ${missingIn(k)} to finish. ${first.message}`))
+    showField(first.field)
+  }
+  const open = (n, field) => {
+    const k = blocker(n)
+    if (k) stopAt(k)
+    else if (field) showField(field)
+    else goTo(n)
+  }
+  const focusField = field => open(SECTION_OF(field), field)
 
   // Insights' Tune opens here on the thresholds (D11), where its preview is
   // already offering a better one for the same range (named in the head's
@@ -293,37 +343,50 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
 
   const groups = [...new Set(alerts.rules.map(v => v.group).filter(Boolean))].sort()
   const chosen = alerts.receiverGroups.filter(g => draft.receiverGroupIds.includes(g.id)).map(g => g.name)
-  const oneOff = draft.destinations.map(d => RECEIVER_TYPES.find(t => t.type === d.type)?.label).filter(Boolean)
+  const oneOff = draft.destinations.filter(d => !destinationProblem(d)).map(d => RECEIVER_TYPES.find(t => t.type === d.type)?.label).filter(Boolean)
   const destinationsText = [...chosen, ...oneOff].join(', ')
   const saveLabel = mode === 'edit' ? 'Save changes' : 'Save rule'
   // The open step's way on: Back to the one before, Continue to the next, and
-  // on the last, Save. Continue never stops on what is missing; the step left
-  // behind says what it still needs.
-  const footer = n => (
-    <>
-      {n > 1 && (
-        <button type="button" className="hbtn ae-step-back" onClick={() => goTo(n - 1)}>
-          <ArrowLeft aria-hidden="true" />Back
-        </button>
-      )}
-      {n < STEPS ? (
-        <button type="button" className="hbtn primary ae-step-next" onClick={() => goTo(n + 1)}>
-          Continue<ArrowRight aria-hidden="true" />
-        </button>
-      ) : (
-        <button type="button" className="hbtn primary ae-step-next" onClick={save}>{saveLabel}</button>
-      )}
-    </>
-  )
+  // on the last, Save. Continue goes on only once every step up to the one
+  // showing holds nothing missing; otherwise it stops at the first that does,
+  // the step showing unless an earlier one has been emptied since (the name,
+  // from the head), and that step says what it needs, focus on the first of
+  // it (since 2026-12-17; it used to go on and leave the step to say so
+  // behind it). While it cannot go on, Continue (and Save on the last step)
+  // looks it: off, as the app's disabled primary, its hover title saying what
+  // is left (the user's call, 2026-12-17). It stays `aria-disabled`, not
+  // `disabled`, so a keyboard still reaches it and a press still says why.
+  const footer = n => {
+    const held = heldNote(n, missingIn, STEP_TITLES, k => { const it = firstIn(k); return it?.brief ?? it?.message })
+    const off = held ? { 'aria-disabled': true, title: held } : {}
+    return (
+      <>
+        {n > 1 && (
+          <button type="button" className="hbtn ae-step-back" onClick={() => goTo(n - 1)}>
+            <ArrowLeft aria-hidden="true" />Back
+          </button>
+        )}
+        {n < STEPS ? (
+          <button type="button" className="hbtn primary ae-step-next" {...off} onClick={() => open(n + 1)}>
+            Continue<ArrowRight aria-hidden="true" />
+          </button>
+        ) : (
+          <button type="button" className="hbtn primary ae-step-next" {...off} onClick={save}>{saveLabel}</button>
+        )}
+      </>
+    )
+  }
   // Complete: seen, with nothing missing in it. Done: complete and not
   // showing (its mark a check). The bar's line on from a step fills once it is
   // complete, so a step finished in place says so before it is left.
   const complete = n => visited.has(n) && missingIn(n) === 0
-  const step = (n, title, body) => ({
+  const step = (n, body) => ({
     n,
-    title,
+    title: STEP_TITLES[n],
     complete: complete(n),
     done: current !== n && complete(n),
+    // Ahead of the step showing, and a step before it has something missing.
+    lockedBy: blocker(n) ? STEP_TITLES[blocker(n)] : null,
     issues: sectionIssues(n),
     footer: footer(n),
     body,
@@ -379,22 +442,30 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
         )}
         <EditorStepper
           current={current}
-          onOpen={n => goTo(n)}
+          onOpen={n => open(n)}
           steps={[
-            step(1, 'Query & condition', (
+            step(1, (
               <QuerySection draft={draft} onDraft={setDraft} view={view} range={timeRange} problems={problems} />
             )),
-            step(2, 'Evaluation & details', (
+            step(2, (
               <DetailsSection draft={draft} onDraft={setDraft} series={result?.series} groups={groups} problems={problems} />
             )),
-            step(3, 'Notifications', (
+            step(3, (
               <NotifySection draft={draft} onDraft={setDraft} receiverGroups={alerts.receiverGroups} lookups={alerts.lookups} problems={problems} />
             )),
-            step(4, 'Mutes & access', (
+            step(4, (
               <MutesAccessSection draft={draft} onDraft={setDraft} muteGroups={alerts.muteGroups} lookups={alerts.lookups} problems={problems} nowSec={ALERTS_NOW} />
             )),
           ]}
         />
+        {/* The stop's words stand until the draft next changes: they say
+            what was missing when it stopped, so they never come back by
+            themselves, nor stand once it has moved on (on review,
+            2026-12-17). Each stop is a new node, so pressing on again is
+            heard again. */}
+        <div className="sr-only" role="status">
+          {liveStopNote(stopNote, draft) && <span key={stopNote.n}>{stopNote.text}</span>}
+        </div>
       </div>
       {leaveAsk && (
         <LeaveDialog

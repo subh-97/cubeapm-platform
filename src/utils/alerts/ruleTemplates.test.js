@@ -116,7 +116,9 @@ test('"Use template" hands the editor the full name, the Sub-domain as folder, t
 for (const t of RULE_TEMPLATES.filter(x => !x.blocked)) {
   test(`${fullName(t)}: a rule whose only gap is who to tell, ${t.needs ? `waiting on ${t.needs}` : 'reading real data'}`, () => {
     const draft = draftFromPayload(templatePayload(t))
-    assert.deepEqual(validateDraft(draft).map(p => p.field), ['notify'])
+    // Who to tell: production's new rule starts on Custom with one empty
+    // Webhook card (since 2026-12-17), so its URL is the gap.
+    assert.deepEqual(validateDraft(draft).map(p => p.field), ['destination-0'])
     const preview = previewRule(ruleOf(t), hour)
     assert.equal(preview.error, null)
     if (t.needs) assert.equal(preview.series.length, 0, 'the demo has none of it, and the card says which source it waits on')

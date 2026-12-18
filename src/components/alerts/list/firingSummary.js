@@ -1,6 +1,6 @@
 // The words above the rules (docs/alerts/DESIGN.md D2): the worst rule firing
-// (Home's alert card leads with it, and the Rules tab opens its timeline for
-// it), the one line the band collapses to when nothing fires, and how old the
+// (Home's alert card leads with it; the Rules tab's band steps aside for it,
+// its timeline Insights' since 2026-12-17), the one line the band collapses to when nothing fires, and how old the
 // list is. Pure, so the sentences are tested as sentences.
 
 import { formatLocal } from '@/utils/timeRange'

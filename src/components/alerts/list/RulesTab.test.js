@@ -47,15 +47,14 @@ const ENTITIES = { '&#x27;': '\'', '&amp;': '&', '&gt;': '>', '&lt;': '<', '&quo
 const text = html => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;|&amp;|&gt;|&lt;|&quot;/g, e => ENTITIES[e]).replace(/\s+/g, ' ').trim()
 const attr = (tag, name) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? null
 
-test('above the rules: the timeline, with no title, state pills, banner or "Updated" line', () => {
+test('above the rules: nothing while something fires; no timeline, title, state pills, banner or "Updated" line', () => {
   // The State facet's counts and the first row already say what is
   // firing now, so the band does not say it again; how old the data is sits
-  // in the page bar beside Auto (AlertsView.test).
+  // in the page bar beside Auto (AlertsView.test); the timeline is Insights'
+  // since 2026-12-17 (the user's call; learnTabs.test).
   const html = page()
   const band = html.slice(0, html.indexOf('class="rtab-frame"'))
-  assert.match(band, /class="panel rtab-tl is-collapsed"/, 'the timeline is there while something fires, folded to its head')
-  assert.match(band, /<button type="button" class="panel-head rtab-tl-head" aria-expanded="false"/)
-  for (const gone of [/Firing now/, /summary-pill/, /rtab-banner/, /state as of now/, /Updated /]) assert.doesNotMatch(band, gone)
+  for (const gone of [/rtab-tl/, /Recent Timeline/, /rtab-band/, /Firing now/, /summary-pill/, /rtab-banner/, /state as of now/, /Updated /]) assert.doesNotMatch(band, gone)
   assert.equal(rowIds(html)[0], '501', 'the payment incident leads the rules instead')
 })
 
@@ -330,7 +329,7 @@ test('one stale line however many refreshes failed, and the data stays', () => {
   assert.ok(rowIds(html).length > 10, 'the last good rows are still listed')
 })
 
-test('loading draws skeletons in the rows\' and band\'s own shapes, and nothing else', () => {
+test('loading draws skeletons in the rows\' own shapes, and nothing else', () => {
   const html = page('', { loading: true })
   assert.ok((html.match(/ovsk-bone/g) ?? []).length > 20)
   assert.equal(rowIds(html).length, 0)
@@ -354,11 +353,11 @@ test('filters that match nothing name themselves, a seeded value at 0 included, 
   assert.match(html, /class="search-empty-clear">Clear filters</)
 })
 
-test('a calm day is one line, with the timeline closed until asked for', () => {
+test('a calm day is one line, with no timeline to ask for', () => {
   const html = page('', { alerts: quietAlerts(hour) })
   assert.match(html, /Nothing firing · no alert fired in the last 1 hour/)
   assert.doesNotMatch(html, /rtab-banner/)
-  assert.doesNotMatch(html, /class="panel rtab-tl"/)
+  assert.doesNotMatch(html, /rtab-tl|Show timeline/)
 })
 
 test('the toolbar is Home\'s table search; a rule starts from the banners above; no Group by', () => {

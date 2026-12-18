@@ -46,7 +46,11 @@ const MATCH_OPS = new Set(['=', '!=', '=~', '!~'])
 const quote = v => JSON.stringify(String(v))
 
 function fail(p, detail, pos) {
-  return new PromqlError(`cannot parse ${quote(p.src)}: ${detail}`, Number.isFinite(pos) ? pos : p.src.length)
+  const err = new PromqlError(`cannot parse ${quote(p.src)}: ${detail}`, Number.isFinite(pos) ? pos : p.src.length)
+  // The reason alone, without the query the message quotes, as LogsqlError
+  // keeps it: the alert editor names it where the whole message is too long.
+  err.detail = detail
+  return err
 }
 
 const peek = p => p.tokens[p.i]

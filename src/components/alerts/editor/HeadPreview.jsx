@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { AlertTriangle, ChartLine, ChevronDown, Lightbulb } from 'lucide-react'
+import { AlertTriangle, ChartLine, Eye, EyeOff, Lightbulb } from 'lucide-react'
 import Sparkline from '@/components/charts/Sparkline'
 import PreviewPanel from '@/components/alerts/editor/PreviewPanel'
 import { previewSentence, previewVerdict, spokenAnswer } from '@/components/alerts/editor/previewVerdict'
@@ -10,13 +10,15 @@ import { statusForAlertState } from '@/utils/status'
  * The preview, folded into the head (docs/alerts/DESIGN.md D6 as revised
  * 2026-12-16, the user's call): at the row's right, where Cancel and Save
  * stood, one box that says what the preview found — the first series drawn
- * small in its chart colour, "Preview", the verdict ("Would have fired twice ·
- * 13m"), and when they hold, that the rule would be firing now (a dot in the
- * tier's severity, and the tier in words) and that a better threshold is on
- * offer — and a chevron. The box opens the preview itself (PreviewPanel) in a
- * layer under it, over the steps, and folds it again; it arrives folded.
+ * small in its chart colour, the verdict ("Would have fired twice · 13m"), and
+ * when they hold, that the rule would be firing now (a dot in the tier's
+ * severity, and the tier in words) and that a better threshold is on offer —
+ * and an eye, struck through while open (a chevron until 2026-12-17). Its name, "Preview", is said to a screen reader only, before
+ * the verdict (since 2026-12-17, the user's call): to the eye, the line and
+ * the verdict say what it is. The box opens the preview itself (PreviewPanel)
+ * in a layer under it, over the steps, and folds it again; it arrives folded.
  *
- * Open, the layer folds on the chevron, on Esc (focus back on the box when it
+ * Open, the layer folds on the box pressed again, on Esc (focus back on the box when it
  * was in the layer), on a press anywhere else, and when focus moves to
  * something else. A press or focus inside what it opened counts as inside:
  * the Expand modal is portalled to the body, so "inside" is the React tree's,
@@ -123,7 +125,8 @@ export default function HeadPreview({ result, stale, rule, view, win, nowSec, on
             ? <AlertTriangle />
             : points.length > 1 ? <Sparkline data={points} color={browserColor(0)} height={14} /> : <ChartLine />}
         </span>
-        <span className="ae-hp-label">Preview</span>
+        {/* Its name, for a screen reader only: the line and the verdict say it to the eye. */}
+        <span className="sr-only">Preview: </span>
         <span className="ae-hp-verdict">{verdict.text}</span>
         {verdict.firingNow && (
           <span className={`ae-hp-now tone-${tone}`}>
@@ -135,7 +138,11 @@ export default function HeadPreview({ result, stale, rule, view, win, nowSec, on
             <Lightbulb aria-hidden="true" /><span className="ae-hp-tip-text">Suggests {verdict.suggestion}</span>
           </span>
         )}
-        <ChevronDown className="ae-hp-chev" aria-hidden="true" />
+        {/* An eye for what a press does: show the preview, or, struck through
+            while it is open, hide it, as step 3's Reveal and Hide pair them
+            (the user's calls, 2026-12-17; a chevron until then, which turned
+            while open). */}
+        {open ? <EyeOff className="ae-hp-eye" aria-hidden="true" /> : <Eye className="ae-hp-eye" aria-hidden="true" />}
       </button>
       <span className="sr-only" aria-live="polite">{said.result ? sentence : ''}</span>
       {open && (

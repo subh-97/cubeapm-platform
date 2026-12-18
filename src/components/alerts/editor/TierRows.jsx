@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import ExSelect from '@/components/explore/ExSelect'
 import { STATIC_OPERATORS, ANOMALY_OPERATORS } from '@/utils/alerts/catalog'
 
@@ -19,12 +20,18 @@ export default function TierRows({ kind, rows, unit, onTier, problems }) {
   const anomaly = kind === 'anomaly'
   const options = anomaly ? ANOMALY_OPTIONS : STATIC_OPTIONS
   const suffix = anomaly ? 'deviations' : unit === 'count' ? '' : unit === 'x' ? '×' : unit
+  // Where a link to the thresholds as a whole lands: the tier that is set, or
+  // Warning, the first, when both or neither are (on review, 2026-12-17: Tune
+  // on a Critical-only rule landed on Warning's empty value).
+  const isSet = name => String(rows[name]?.value ?? '').trim() !== ''
+  const whole = !isSet('warning') && isSet('critical') ? 'critical' : 'warning'
   return (
     <div className="ae-tiers" id="ae-field-tiers" tabIndex={-1}>
       {['warning', 'critical'].map(name => {
         const row = rows[name]
         const problem = problems[`tier-${name}`]
         const label = name === 'warning' ? 'Warning' : 'Critical'
+        const unset = name === whole && problems.tiers
         return (
           <div key={name} className={`ae-tier ${name}`} id={`ae-field-tier-${name}`}>
             <span className="ae-tier-name">{label} when</span>
@@ -42,15 +49,33 @@ export default function TierRows({ kind, rows, unit, onTier, problems }) {
                 value={row.value}
                 placeholder="Not set"
                 aria-label={`${label} threshold${suffix ? ` in ${suffix}` : ''}`}
-                aria-invalid={problem ? true : undefined}
-                aria-describedby={problem ? `ae-tier-${name}-problem` : undefined}
+                aria-invalid={problem || unset ? true : undefined}
+                aria-describedby={[problem && `ae-tier-${name}-problem`, unset && 'ae-tiers-problem'].filter(Boolean).join(' ') || undefined}
+                // Where a link to the thresholds lands (the editor's showField):
+                // the value, not the condition before it.
+                data-ae-focus={name === whole ? `tiers tier-${name}` : `tier-${name}`}
                 onChange={e => onTier(name, { value: e.target.value })}
               />
               {suffix && <span className="ae-tier-unit">{suffix}</span>}
             </span>
+            {/* A cross empties the tier, right after its value (2026-12-17:
+                an icon, a cross or a bin, centred, was the user's call, the
+                cross ours; a "Clear" link until then, pinned to the row's
+                top). It goes with the value, so focus goes to the value it
+                emptied. */}
             {row.value !== '' && (
-              <button type="button" className="ae-link" onClick={() => onTier(name, { value: '' })}>
-                Clear
+              <button
+                type="button"
+                className="hbtn icon-only ae-tier-clear"
+                aria-label={`Clear the ${label} threshold`}
+                title={`Clear the ${label} threshold`}
+                onClick={e => {
+                  const input = e.currentTarget.parentElement?.querySelector('input')
+                  onTier(name, { value: '' })
+                  input?.focus()
+                }}
+              >
+                <X aria-hidden="true" />
               </button>
             )}
             {problem && <span id={`ae-tier-${name}-problem`} className="ae-field-problem">{problem}</span>}
@@ -63,7 +88,7 @@ export default function TierRows({ kind, rows, unit, onTier, problems }) {
           draws the usual range as a grey band; a reading outside it by the number set here fires.
         </p>
       )}
-      {problems.tiers && <p className="ae-field-problem" role="status">{problems.tiers}</p>}
+      {problems.tiers && <p id="ae-tiers-problem" className="ae-field-problem" role="status">{problems.tiers}</p>}
     </div>
   )
 }

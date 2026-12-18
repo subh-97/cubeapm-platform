@@ -1,80 +1,165 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { Plus, X } from 'lucide-react'
 import ExSelect from '@/components/explore/ExSelect'
-import { RECEIVER_TYPES } from '@/utils/alerts/catalog'
-import { newDestination, nameIsTemplated, contactPointText } from '@/utils/alerts/editorDraft'
+import { radioGroupKeyDown } from '@/components/alerts/shared/alertShared'
+import { newDestination, destinationsOf, nameIsTemplated } from '@/utils/alerts/editorDraft'
 import DestinationCard from './DestinationCard.jsx'
 
-const SEND_OPTIONS = [
-  { value: false, label: 'One notification for all series', description: 'Series firing together arrive as one message.' },
-  { value: true, label: 'One notification per series', description: 'Each series gets its own message, and its own name.' },
-]
+const CUSTOM = 'custom'
 
 /**
- * Section 3, Notifications (docs/alerts/DESIGN.md D9): who hears about it,
- * and in how many messages.
+ * Step 3, Receivers (docs/alerts/DESIGN.md D9, as revised 2026-12-17: the
+ * user's call, production's terms and journey, reference §6.5).
  *
- * Contact points are a multi-select, each option saying where it sends, and a
- * one-off destination is an inline card for a rule that needs somewhere no
- * contact point covers. A rule must notify someone, as in production, but it
- * starts with nobody chosen and says so (R23) — production starts with an
- * empty Webhook card, the least common destination there is. Its "Add more"
- * that always added the first group, duplicates and all (R32), is gone: the
- * select cannot pick a contact point twice.
+ * "Choose from pre-defined Receiver Groups or define custom receivers for
+ * this alert": rows of one select each, "Custom" or a Receiver Group. With
+ * groups chosen, their receivers show below read-only, "Add more" adds a row
+ * and each row has "Remove" while there is more than one; with Custom, the
+ * rule's own receiver cards, "Add Receiver" adding a Webhook card. Picking
+ * Custom copies the chosen groups' receivers into editable cards, as
+ * production does. A new rule starts on Custom with one empty Webhook card,
+ * as production's does. Then "Notification Grouping", On or Off.
+ *
+ * Where we part from production: "Add more" adds the first group not chosen
+ * yet, where production adds the first group whatever is chosen, so a group
+ * could be chosen twice (R32), and it goes when every group is chosen. A rule
+ * stored with both groups and receivers of its own (the editor allowed both
+ * until 2026-12-17) keeps its own, editable under the groups', rather than
+ * losing them on its next save; choosing a group from Custom starts without.
+ * A press that takes away the focused control (Remove, Delete, the last Add
+ * more) hands focus on, to the row or card that took its place.
  */
 export default function NotifySection({ draft, onDraft, receiverGroups, lookups, problems }) {
-  // The destination just added, whose card takes focus as it appears.
+  const rootRef = useRef(null)
+  // The receiver just added, whose card takes focus as it appears.
   const added = useRef(null)
-  useEffect(() => { added.current = null })
-  const options = useMemo(() => receiverGroups.map(g => ({ value: g.id, label: g.name, description: contactPointText(g, lookups) })), [receiverGroups, lookups])
+  // Where focus goes once a press has taken the focused control away.
+  const handTo = useRef(null)
+  useEffect(() => {
+    added.current = null
+    const sel = handTo.current
+    handTo.current = null
+    if (sel) (rootRef.current?.querySelector(sel) ?? rootRef.current?.querySelector('#ae-field-notify button'))?.focus()
+  })
   const set = patch => onDraft({ ...draft, ...patch })
+  const byId = useMemo(() => new Map(receiverGroups.map(g => [g.id, g])), [receiverGroups])
+  const options = useMemo(() => [{ value: CUSTOM, label: 'Custom' }, ...receiverGroups.map(g => ({ value: g.id, label: g.name }))], [receiverGroups])
+  const ids = draft.receiverGroupIds
+  const custom = ids.length === 0
+  const rows = custom ? [CUSTOM] : ids
+  const rowSel = i => `[data-ae-row="${i}"] button`
+  const cardSel = i => `#ae-field-destination-${i} button`
+
+  const pick = (i, value) => {
+    if (value === CUSTOM) {
+      if (custom) return
+      // The chosen groups' receivers, copied into the rule's own cards, after
+      // any it already had.
+      const copied = ids.flatMap(id => destinationsOf(byId.get(id)?.receiver))
+      set({ receiverGroupIds: [], destinations: [...draft.destinations, ...copied] })
+      return
+    }
+    const next = custom ? [value] : ids.map((x, j) => (j === i ? value : x))
+    set({ receiverGroupIds: [...new Set(next)], destinations: custom ? [] : draft.destinations })
+  }
+  const nextGroup = receiverGroups.find(g => !ids.includes(g.id))
+  const groupCards = custom ? [] : ids.flatMap(id => destinationsOf(byId.get(id)?.receiver))
+  const removeCard = (i) => {
+    const left = draft.destinations.filter((_, j) => j !== i)
+    handTo.current = left.length ? cardSel(Math.min(i, left.length - 1)) : (custom ? '[data-ae-add-receiver]' : rowSel(0))
+    set({ destinations: left })
+  }
+
   return (
-    <div className="ae-notify">
+    <div className="ae-notify" ref={rootRef}>
       <div className="ae-field" id="ae-field-notify" tabIndex={-1}>
-        <span className="ae-label">Notify</span>
-        <ExSelect
-          multiple
-          searchable
-          value={draft.receiverGroupIds}
-          options={options}
-          onChange={ids => set({ receiverGroupIds: ids })}
-          placeholder="Choose contact points"
-          ariaLabel="Contact points to notify"
-          width={360}
-        />
+        <span className="ae-label" aria-hidden="true">Receivers</span>
+        <span className="ae-hint">Choose from pre-defined Receiver Groups or define custom receivers for this alert</span>
+        {rows.map((value, i) => {
+          const name = value === CUSTOM ? 'Custom' : byId.get(value)?.name ?? 'group'
+          return (
+            <div key={i} className="ae-row" data-ae-row={i}>
+              <ExSelect
+                value={value}
+                searchable
+                options={options.filter(o => o.value === value || o.value === CUSTOM || !ids.includes(o.value))}
+                onChange={v => pick(i, v)}
+                ariaLabel={rows.length > 1 ? `Receivers, row ${i + 1}` : 'Receivers'}
+                width={320}
+              />
+              {!custom && rows.length > 1 && (
+                <button
+                  type="button"
+                  className="hbtn"
+                  aria-label={`Remove ${name}`}
+                  onClick={() => { handTo.current = rowSel(Math.max(0, i - 1)); set({ receiverGroupIds: ids.filter((_, j) => j !== i) }) }}
+                >
+                  <X aria-hidden="true" />Remove
+                </button>
+              )}
+              {!custom && i === 0 && nextGroup && (
+                <button
+                  type="button"
+                  className="hbtn primary"
+                  onClick={() => {
+                    // The last group chosen takes Add more away: focus goes to its row.
+                    if (receiverGroups.filter(g => !ids.includes(g.id)).length === 1) handTo.current = rowSel(ids.length)
+                    set({ receiverGroupIds: [...ids, nextGroup.id] })
+                  }}
+                >
+                  <Plus aria-hidden="true" />Add more
+                </button>
+              )}
+            </div>
+          )
+        })}
         {problems.notify && <span className="ae-field-problem">{problems.notify}</span>}
       </div>
 
+      {groupCards.map((d, i) => <DestinationCard key={`g${i}`} index={i} dest={d} lookups={lookups} readOnly />)}
       {draft.destinations.map((d, i) => (
         <DestinationCard
           key={i}
-          index={i}
+          index={custom ? i : groupCards.length + i}
+          anchor={i}
           dest={d}
           lookups={lookups}
           problem={problems[`destination-${i}`]}
           onChange={next => set({ destinations: draft.destinations.map((x, j) => (j === i ? next : x)) })}
-          onRemove={() => set({ destinations: draft.destinations.filter((_, j) => j !== i) })}
+          onRemove={() => removeCard(i)}
           autoFocus={added.current === i}
         />
       ))}
-      <div className="ae-row">
-        <ExSelect
-          value={null}
-          options={RECEIVER_TYPES.map(t => ({ value: t.type, label: t.label }))}
-          onChange={(type) => { added.current = draft.destinations.length; set({ destinations: [...draft.destinations, newDestination(type)] }) }}
-          placeholder="Add a one-off destination"
-          ariaLabel="Add a one-off destination of type"
-          width={240}
-        />
-        <span className="ae-hint">For somewhere no contact point covers. It belongs to this rule only.</span>
-      </div>
+      {custom && (
+        <div>
+          <button type="button" className="hbtn" data-ae-add-receiver onClick={() => { added.current = draft.destinations.length; set({ destinations: [...draft.destinations, newDestination('webhook')] }) }}>
+            <Plus aria-hidden="true" />Add Receiver
+          </button>
+        </div>
+      )}
 
-      <div className="ae-field" id="ae-field-grouping">
-        <span className="ae-label">Send</span>
-        <ExSelect value={draft.groupingDisable} options={SEND_OPTIONS} onChange={v => set({ groupingDisable: v })} ariaLabel="How many notifications to send" width={300} />
+      <fieldset className="ae-field" id="ae-field-grouping">
+        <legend className="ae-label">Notification Grouping</legend>
+        <span className="ae-hint">Whether to attempt to group multiple alerts into a single notification. If disabled, each alert will trigger a separate notification.</span>
+        <div className="seg-toggle" role="radiogroup" aria-label="Notification Grouping" onKeyDown={radioGroupKeyDown}>
+          {[[false, 'On'], [true, 'Off']].map(([disable, label]) => (
+            <button
+              key={label}
+              type="button"
+              role="radio"
+              aria-checked={draft.groupingDisable === disable}
+              className={`seg${draft.groupingDisable === disable ? ' active' : ''}`}
+              tabIndex={draft.groupingDisable === disable ? 0 : -1}
+              onClick={() => set({ groupingDisable: disable })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         {nameIsTemplated(draft) && !draft.groupingDisable && (
-          <span className="ae-hint warn">The name has labels in it, so it reads right only with one notification per series.</span>
+          <span className="ae-field-problem">Notification Grouping should be Off for variables in Alert Name to be replaced properly.</span>
         )}
-      </div>
+      </fieldset>
     </div>
   )
 }

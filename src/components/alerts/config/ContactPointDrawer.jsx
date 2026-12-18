@@ -11,9 +11,10 @@ import { focusFirstIssue } from './focusIssue'
 
 /**
  * A contact point's drawer (docs/alerts/DESIGN.md D9): its name, and its
- * integrations, each the same card the rule editor's one-off destinations use
- * — production's per-type fields, Send test inline, Notify when resolved — so
- * the two places cannot drift apart.
+ * integrations, each the same card as the rule editor's custom receivers —
+ * production's receiver card: Receiver Type, its per-type fields, Test and
+ * Delete, "Send notifications for resolved alerts" — so the two places cannot
+ * drift apart.
  *
  * Integrations are added from a labelled grid of production's eight types, in
  * its order, rather than production's "Add Receiver" that always adds a

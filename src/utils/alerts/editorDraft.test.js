@@ -8,12 +8,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { alertsSeed } from '@/data/alerts'
-import { NEEDS_CLOSING_PIPE } from '@/data/alertsEngine'
+import { NEEDS_CLOSING_PIPE, UNSUPPORTED_VARIABLES } from '@/data/alertsEngine'
 import { buildQuickQuery, emptyPair } from '@/utils/explore/builders'
 import { tiersOf } from './condition'
 import {
   blankDraft, draftFromRule, draftFromPayload, draftFromSuggestion, ruleFromDraft, validateDraft, isDirty,
-  setKind, setDatasource, setTab, setTier, insertLabel, needsClosingPipe, queryOf, modelOf,
+  setKind, setDatasource, setTab, setTier, needsClosingPipe, queryOf, modelOf,
   destinationsOf, receiverOf, destinationProblem, newDestination, muteWindowsOf, muteOf, muteWindowProblem, newMuteWindow,
 } from './editorDraft'
 
@@ -63,6 +63,14 @@ test('a clone is a new rule called "Copy of …", and keeps the status it will b
   const custom = { ...byId.get(501), permissions: [{ entity_type: 'team', entity_id: 'team-payments', permission: 'editor' }] }
   assert.equal(draftFromRule(custom).access.mode, 'custom')
   assert.equal(draftFromRule(custom, { clone: true }).access.mode, 'role', 'permissions are not cloned, as production\'s are not')
+  // The summary and runbook, which the editor no longer shows or sets, are
+  // not cloned either (2026-12-17); the description, which it shows, is.
+  for (const id of [501, 502, 503, 514, 426]) {
+    const source = byId.get(id).annotations
+    const copy = ruleFromDraft(draftFromRule(byId.get(id), { clone: true })).annotations
+    assert.ok(source.summary, `${id} has a summary to leave behind`)
+    assert.deepEqual([copy.summary, copy.runbook_url, copy.description], [undefined, undefined, source.description], `${id}`)
+  }
 })
 
 test('switching kind keeps each kind\'s thresholds, and anomaly reads Metrics only', () => {
@@ -101,11 +109,50 @@ test('a Logs query with no closing pipe is caught before Save, in words', () => 
   assert.ok(validateDraft(d).some(v => v.field === 'query' && v.message === NEEDS_CLOSING_PIPE))
 })
 
+test('a query a parser refuses says why for a button, without the query its words quote', () => {
+  // The parsers quote the whole query: a held Continue's title gives their
+  // reason alone, PromQL's and LogsQL's alike, since the Builder shows no
+  // parse error of its own; the full words stay the issue's message (on
+  // review, 2026-12-17).
+  const query = d => validateDraft(draftFromPayload(d)).find(v => v.field === 'query')
+  const prom = query({ datasource: 'prometheus', query: 'sum(rate(x[5m]) by (service)' })
+  assert.equal(prom.message, 'cannot parse "sum(rate(x[5m]) by (service)": unexpected token "by"; want ")"')
+  assert.equal(prom.brief, 'The query cannot be parsed: unexpected token "by"; want ")".')
+  const logs = query({ datasource: 'vlogs', query: '* | stats count() as n | math n / ( as y' })
+  assert.equal(logs.brief, 'The query cannot be parsed: cannot parse "math" pipe: unexpected token "y"; want ")".')
+  assert.ok(logs.message.includes('query=* | stats count()') && !logs.brief.includes('query='), 'the query quoted in the message, not in the brief')
+  // A builder's stats filter left half typed: its whole reason, 121 characters.
+  const traces = query({ datasource: 'traces', query: '* | stats count() if (status_code:=) as "n"' })
+  assert.equal(traces.brief, 'The query cannot be parsed: cannot parse "stats" pipe: cannot parse \'stats\' entry: compound token cannot start with ")"; put it into quotes if needed.')
+  // A reason past 160 characters (a long token quoted back) is cut; one of
+  // 160 is not (on review). PromQL quotes a string token back escaped, so
+  // `foo "x…x"` gives a reason 23 longer than its run of x.
+  const prefix = 'The query cannot be parsed: '
+  const long = query({ datasource: 'prometheus', query: `foo "${'x'.repeat(300)}"` })
+  assert.equal(long.brief.length, prefix.length + 160)
+  assert.ok(long.brief.endsWith('x…'))
+  const whole = query({ datasource: 'prometheus', query: `foo "${'x'.repeat(137)}"` })
+  assert.equal(whole.brief, `${prefix}unexpected token "\\"${'x'.repeat(137)}\\"".`, 'a reason of 160, whole')
+  // One more is cut, and the cut, falling inside the escape that closes the
+  // token, drops it rather than leave half of it before the ellipsis.
+  const cut = query({ datasource: 'prometheus', query: `foo "${'x'.repeat(138)}"` })
+  assert.equal(cut.brief, `${prefix}unexpected token "\\"${'x'.repeat(138)}…`, 'a reason of 161, cut')
+  // Nor does a cut split a character: an emoji where it falls goes whole.
+  const emoji = query({ datasource: 'prometheus', query: `foo "${'x'.repeat(138)}\u{1F600}${'y'.repeat(100)}"` })
+  assert.equal(emoji.brief, `${prefix}unexpected token "\\"${'x'.repeat(138)}…`)
+  assert.ok(emoji.brief.isWellFormed(), 'no lone surrogate')
+  // The engine's own sentences are short already, and have no short form.
+  const pipe = validateDraft(draftFromPayload({ datasource: 'vlogs', query: 'service:payment level:error' })).find(v => v.field === 'query')
+  assert.deepEqual(pipe, { field: 'query', message: NEEDS_CLOSING_PIPE })
+  const vars = validateDraft(draftFromPayload({ datasource: 'prometheus', query: 'sum(rate(x[$__range]))' })).find(v => v.field === 'query')
+  assert.deepEqual(vars, { field: 'query', message: UNSUPPORTED_VARIABLES })
+})
+
 test('a disabled Save lists what is missing, each item naming its field', () => {
   assert.deepEqual(validateDraft(blankDraft()), [
     { field: 'tiers', message: 'Set a Warning or a Critical threshold, or both.' },
     { field: 'name', message: 'Name the rule.' },
-    { field: 'notify', message: 'Choose a contact point or add a destination.' },
+    { field: 'destination-0', message: 'Enter a webhook URL starting with http:// or https://.' },
   ])
   let d = setTier(blankDraft(), 'warning', { value: '1.' })
   assert.ok(validateDraft(d).every(v => v.field !== 'tier-warning'), '"1." is a number in mid-keystroke')
@@ -113,13 +160,17 @@ test('a disabled Save lists what is missing, each item naming its field', () => 
   assert.deepEqual(validateDraft(d).find(v => v.field === 'tier-critical'), { field: 'tier-critical', message: 'Critical must be a number.' })
   d = { ...d, tags: [{ key: 'group', value: 'x' }, { key: 'team', value: 'a' }, { key: 'team', value: 'b' }, { key: 'severity', value: 'high' }, { key: '', value: 'orphan' }] }
   assert.deepEqual(validateDraft(d).filter(v => v.field.startsWith('tag-')).map(v => v.field), ['tag-0', 'tag-2', 'tag-3', 'tag-4'])
-  d = { ...d, tags: [], name: 'x', receiverGroupIds: [11], access: { mode: 'custom', rows: [{ entity: 'team:team-sre', permission: 'viewer' }] } }
+  // The group is the first tag, always there (2026-12-17): a second says where
+  // to set it, by its row, not a number nor "above", since it is read in the
+  // head's list too (on review).
+  assert.equal(validateDraft(d).find(v => v.field === 'tag-0').message, '"group" has its own row, first under Tags: set the group there.')
+  d = { ...d, tags: [], name: 'x', receiverGroupIds: [11], destinations: [], access: { mode: 'custom', rows: [{ entity: 'team:team-sre', permission: 'viewer' }] } }
   assert.deepEqual(validateDraft(setTier(d, 'critical', { value: '3' })), [{ field: 'access', message: 'Give at least one team or person Editor access.' }])
   assert.deepEqual(validateDraft(validReady()), [])
 })
 
 function validReady() {
-  return { ...setTier(blankDraft(), 'critical', { value: '3' }), name: 'fleet errors', receiverGroupIds: [11] }
+  return { ...setTier(blankDraft(), 'critical', { value: '3' }), name: 'fleet errors', receiverGroupIds: [11], destinations: [] }
 }
 
 test('destinations: every type stores in production\'s shape and says what it still needs', () => {
@@ -145,14 +196,6 @@ test('a mute window stores as production\'s interval, and an overnight one by it
   assert.equal(muteWindowProblem(newMuteWindow('UTC')), 'Set a start time (HH:MM).')
   assert.equal(muteWindowProblem({ ...newMuteWindow('UTC'), start: '09:00' }), 'Mute for at least a minute.')
   assert.equal(muteWindowProblem({ ...newMuteWindow('UTC'), start: '09:00', minutes: 30 }), null)
-})
-
-test('inserting a label into the name switches Send to one notification per series', () => {
-  const { draft, switched } = insertLabel({ ...blankDraft(), name: 'CPU high on' }, 'host.name')
-  assert.equal(draft.name, 'CPU high on {{ index .Labels "host.name" }}')
-  assert.equal(draft.groupingDisable, true)
-  assert.equal(switched, true)
-  assert.equal(insertLabel(draft, 'service').switched, false, 'already per series')
 })
 
 test('an entry point\'s payload opens prefilled, and an incoming model loses its stale options', () => {

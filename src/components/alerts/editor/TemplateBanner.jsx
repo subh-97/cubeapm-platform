@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { ArrowRight, Info, RotateCcw } from 'lucide-react'
 
 // Which field a moved setting jumps to.
-const FIELD_FOR = { source: 'query', query: 'query', kind: 'kind', warning: 'tiers', critical: 'tiers', forSec: 'forSec', intervalSec: 'intervalSec' }
+const FIELD_FOR = { source: 'query', query: 'query', kind: 'kind', warning: 'tier-warning', critical: 'tier-critical', forSec: 'forSec', intervalSec: 'intervalSec' }
 
 /**
  * The editor's word on a rule started from a template (templateDrift.js),
