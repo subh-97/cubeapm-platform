@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronRight, ExternalLink, Plus, X } from 'lucide-react'
 import ExSelect from '@/components/explore/ExSelect'
 import { radioGroupKeyDown } from '@/components/alerts/shared/alertShared'
 import { newDestination, destinationsOf, destSummary, nameIsTemplated, contactPointText } from '@/utils/alerts/editorDraft'
 import { contactPointsHref } from '@/components/alerts/rule/links'
 import DestinationCard from './DestinationCard.jsx'
+import ContactPointDrawer from '@/components/alerts/config/ContactPointDrawer.jsx'
+import '@/components/alerts/config/alerts-config.css'
 
 const CUSTOM = 'custom'
 
@@ -37,8 +40,15 @@ const CUSTOM = 'custom'
  * "Show receiver settings" and "Edit in Receiver groups" beside it; each
  * option in the select says where its group sends; the rule's own cards are
  * titled and numbered from 1; picking Custom says how many it copied.
+ *
+ * A group is made without leaving the rule (the user's call, 2026-12-22;
+ * production sends you to Contact points, losing the draft): "New receiver
+ * group" beside the first row opens the Receiver groups tab's own drawer, and
+ * the group it saves is chosen for this rule, added as a row, or, from
+ * Custom, put in place of Custom only while its cards are untouched, so typed
+ * receivers are never dropped (it is then in the select, and said so).
  */
-export default function NotifySection({ draft, onDraft, receiverGroups, lookups, problems }) {
+export default function NotifySection({ draft, onDraft, receiverGroups, lookups, problems, onNewGroup }) {
   const rootRef = useRef(null)
   // The receiver just added, whose card takes focus as it appears.
   const added = useRef(null)
@@ -86,10 +96,11 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
       // any it already had.
       const copied = ids.flatMap(id => destinationsOf(byId.get(id)?.receiver))
       const destinations = [...draft.destinations, ...copied]
-      saidFor.current = destinations
+      const none = []
+      saidFor.current = { destinations, ids: none }
       setSaid(`Copied ${copied.length} receiver${copied.length === 1 ? '' : 's'} from ${ids.length} Receiver Group${ids.length === 1 ? '' : 's'} into Custom`)
       ids.forEach(forget)
-      set({ receiverGroupIds: [], destinations })
+      set({ receiverGroupIds: none, destinations })
       return
     }
     setSaid('')
@@ -98,6 +109,33 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
     set({ receiverGroupIds: [...new Set(next)], destinations: custom ? [] : draft.destinations })
   }
   const nextGroup = receiverGroups.find(g => !ids.includes(g.id))
+  const [creating, setCreating] = useState(false)
+  const untouched = draft.destinations.every(d => JSON.stringify(d) === JSON.stringify(newDestination(d.type)))
+  const created = (group) => {
+    const saved = onNewGroup(group)
+    setCreating(false)
+    if (!saved) return
+    // The status line is read while the cards and the rows are these very
+    // ones (above), so a later Remove or Add more clears it (on review).
+    let destinations = draft.destinations
+    let chosen = ids
+    if (!custom) {
+      chosen = [...ids, saved.id]
+      handTo.current = rowSel(ids.length)
+      set({ receiverGroupIds: chosen })
+      setSaid(`Created ${saved.name} and added it to this rule's receivers`)
+    } else if (untouched) {
+      destinations = []
+      chosen = [saved.id]
+      handTo.current = rowSel(0)
+      set({ receiverGroupIds: chosen, destinations })
+      setSaid(`Created ${saved.name} and chose it for this rule`)
+    } else {
+      handTo.current = '[data-ae-new-group]'
+      setSaid(`Created ${saved.name}. Your custom receivers are kept; choose ${saved.name} under Receivers to use it instead`)
+    }
+    saidFor.current = { destinations, ids: chosen }
+  }
   const removeCard = (i) => {
     const left = draft.destinations.filter((_, j) => j !== i)
     handTo.current = left.length ? cardSel(Math.min(i, left.length - 1)) : (custom ? '[data-ae-add-receiver]' : rowSel(0))
@@ -148,6 +186,18 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
                   <Plus aria-hidden="true" />Add more
                 </button>
               )}
+              {i === 0 && onNewGroup && (
+                <button
+                  type="button"
+                  className="hbtn"
+                  data-ae-new-group=""
+                  title="Make a receiver group here, without leaving this rule"
+                  aria-haspopup="dialog"
+                  onClick={() => setCreating(true)}
+                >
+                  <Plus aria-hidden="true" />New receiver group
+                </button>
+              )}
             </div>
           )
           if (!group) return <div key={i} data-ae-row={i}>{row}</div>
@@ -195,7 +245,7 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
           )
         })}
         {problems.notify && <span className="ae-field-problem">{problems.notify}</span>}
-        <span className="sr-only" role="status">{draft.destinations === saidFor.current ? said : ''}</span>
+        <span className="sr-only" role="status">{saidFor.current && draft.destinations === saidFor.current.destinations && draft.receiverGroupIds === saidFor.current.ids ? said : ''}</span>
       </div>
 
       {/* A rule stored with groups and its own receivers keeps both (above):
@@ -251,6 +301,22 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
           <span className="ae-field-problem">Notification Grouping should be Off for variables in Alert Name to be replaced properly.</span>
         )}
       </fieldset>
+      {/* On the body, as the Receiver groups tab's sits on its page: inside
+          the steps it would be held by their container's layout containment
+          and stacking (on review). */}
+      {creating && createPortal(
+        <ContactPointDrawer
+          mode="new"
+          group={null}
+          usedBy={[]}
+          others={receiverGroups.map(g => g.name)}
+          lookups={lookups}
+          onSave={created}
+          onDelete={() => {}}
+          onClose={() => setCreating(false)}
+        />,
+        document.body,
+      )}
     </div>
   )
 }

@@ -1367,6 +1367,21 @@ inline integration card.
       text keep the old word.
     - **The cost:** "receiver" now names both a group and one destination in it ("Payments
       on-call receiver 1"), where Contact points and receivers were two words.
+  - **Revised 2026-12-22 (the user's call): a receiver group is made from step 3.**
+    - **Production:** step 3 only chooses among groups; a new one is made on the Contact
+      points page, which leaves the draft (§8).
+    - **Options:** (a) as production, with "Edit in Receiver groups" the way out; (b) a link that
+      opens the tab in a new browser tab; (c) "New receiver group" in step 3, opening the tab's
+      own drawer over the editor.
+    - **Chosen:** (c), the user's call. The button sits on the first row, after Add more; the
+      drawer is `ContactPointDrawer` as the tab has it, so its fields, checks and Save are the
+      same. What it saves is the user's to keep (it is in the tab at once) and is chosen for this
+      rule: added as a row beside the groups chosen, or put in place of Custom while Custom's
+      cards are untouched. Custom with receivers typed keeps them and says the new group is in
+      the select, since choosing a group from Custom drops its cards (ours). No Undo on its
+      toast, as the draft may already send to it.
+    - **The cost:** the group is saved before the rule; cancelling the rule leaves it in
+      Receiver groups, to delete there.
 
 **As built (P5):**
 

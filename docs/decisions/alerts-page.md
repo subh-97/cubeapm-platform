@@ -159,7 +159,7 @@ not re-deriving.
   receiver settings", a rule's own cards titled "Receiver 2 · Webhook · host"), cards
   led by "Receiver Type" with Test and Delete, "Add Receiver", a new rule on one empty Webhook
   card, and "Notification Grouping" On | Off; it was "Notifications", a contact-point
-  multi-select and a one-off destination. The receiver group drawer (the Contact points tab until 2026-12-22, the user's call; D9 revised) shares the card; in step 3 every field takes the card's width (since 2026-12-22, the user's call), in the drawer they keep theirs. A clone starts
+  multi-select and a one-off destination. The receiver group drawer (the Contact points tab until 2026-12-22, the user's call; D9 revised) shares the card; in step 3 every field takes the card's width (since 2026-12-22, the user's call), in the drawer they keep theirs. "New receiver group" on step 3's first row opens that drawer over the editor and chooses what it saves for the rule, keeping Custom's typed receivers (since 2026-12-22, the user's call; D9 revised). A clone starts
   without its source's summary and runbook, which the editor no longer shows or sets. The line on from a step fills once it is complete. Above it, a row with the rule's
   name (flush under the page bar, with no rule between them since 2026-12-17) and, at its right where Cancel and Save stood until 2026-12-16, the preview folded (opening, without taking focus and ending above the thresholds, as a
   threshold value takes focus since 2026-12-18, the user's call): a box
