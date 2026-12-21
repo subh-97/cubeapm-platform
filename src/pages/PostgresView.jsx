@@ -165,7 +165,6 @@ function Fleet({ win, syncId, setTimeRange, onOpen }) {
 function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTimeRange, onOpenLink, onOpenTrace, drawerHost, setDrawerHost, setToast }) {
   const drawerCtx = useMemo(() => ({ host: drawerHost, onOpenLink, setToast }), [drawerHost, onOpenLink, setToast])
   const slice = PG_SLICE_IDS.includes(params.get('slice')) ? params.get('slice') : 'wait_type'
-  const lockView = params.get('view') === 'by-snapshot' ? 'by-snapshot' : 'by-query'
   const snapParam = Number(params.get('snap'))
   const snapMs = Number.isFinite(snapParam) && snapParam > 0 ? snapParam : null
   const rootFilter = params.get('root') || null
@@ -187,7 +186,9 @@ function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTim
     if (mainRef.current) mainRef.current.scrollTop = 0
   }, [tab, queryId])
   const openQuery = id => go({ tab: 'query', queryId: id })
-  const openLocksAt = ms => go({ tab: 'locks', queryId: null }, { view: 'by-snapshot', snap: ms, root: null })
+  // Locks has one view now (Blocking Samples); `view: null` drops the key a
+  // link made while it had two (`?view=by-snapshot`) still carries.
+  const openLocksAt = ms => go({ tab: 'locks', queryId: null }, { view: null, snap: ms, root: null })
   const onOpenService = serviceId => onOpenLink?.({ view: 'service', serviceId, subTab: 'db' })
 
   const episode = lockEpisodeIn(win)
@@ -200,7 +201,7 @@ function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTim
     if (!chains.length) return
     const near = chains.reduce((a, c) => (Math.abs(c.ms - ms) < Math.abs(a.ms - ms) ? c : a), chains[0])
     if (Math.abs(near.ms - ms) > 5 * 60 * 1000) return
-    go({}, { view: 'by-snapshot', snap: near.ms, root: null })
+    go({}, { view: null, snap: near.ms, root: null })
   }
 
   let body
@@ -216,7 +217,7 @@ function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTim
       ? <PgQueryDetail key={queryId} win={win} instanceId={inst.id} queryId={queryId} onOpenLink={onOpenLink} onOpenTrace={onOpenTrace} onOpenService={onOpenService} onOpenQuery={openQuery} onOpenLocks={() => go({ tab: 'locks', queryId: null }, { view: null, snap: null, root: null })} syncId={syncId} onFocus={setTimeRange} />
       : <div className="panel"><div className="err-empty">No query ran on this instance in this range.</div></div>
   } else if (tab === 'locks') {
-    // With no snapshot asked for, By snapshot opens on production's first:
+    // With no snapshot asked for, Blocking Samples opens on production's first:
     // the most blocked, the latest of those (the picker's order).
     const lockSnap = snapMs ?? [...blocking.chains]
       .filter(c => !rootFilter || c.rootQueryId === rootFilter)
@@ -226,16 +227,16 @@ function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTim
         <PgLoadPanel
           win={win} instanceId={inst.id} slice={slice} onSlice={s => setParam('slice', s === 'wait_type' ? null : s)}
           syncId={syncId} onFocus={setTimeRange} intervals={shade}
-          marker={lockView === 'by-snapshot' && lockSnap ? { ms: lockSnap, label: fmtTime(lockSnap) } : null}
+          marker={lockSnap ? { ms: lockSnap, label: fmtTime(lockSnap) } : null}
           defaultSelected="Lock"
           onPick={pickLockSnap}
           info={<>Average active sessions by wait. Shaded where sessions were blocked{blocking.peakBlocked ? `, up to ${blocking.peakBlocked} at once` : ''}: click the shading to open the snapshot there.</>}
         />
         <PgLocks
-          win={win} instanceId={inst.id} view={lockView} onView={v => setParam('view', v === 'by-query' ? null : v)}
+          win={win} instanceId={inst.id}
           snapMs={lockSnap} onSnap={ms => setParam('snap', ms)} onOpenQuery={openQuery}
           rootFilter={rootFilter} onRootFilter={id => setParam('root', id)}
-          onViewSnapshot={(root, ms) => go({}, { view: 'by-snapshot', snap: ms, root })}
+          onViewSnapshot={(root, ms) => go({}, { view: null, snap: ms, root })}
         />
       </>
     )
@@ -261,7 +262,7 @@ function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTim
       <div className="card-tab-strip">
         <div className="subtab-row">
           <div className="subtab-left">
-            <FilterSelect className="is-endpoint pg-instance-select" label="Instance" value={inst.id} options={PG_INSTANCES.map(i => i.id)} onSelect={id => id && go({ instance: id, queryId: null }, { snap: null, root: null })} />
+            <FilterSelect className="is-endpoint pg-field pg-instance-select" label="Instance" value={inst.id} options={PG_INSTANCES.map(i => i.id)} onSelect={id => id && go({ instance: id, queryId: null }, { snap: null, root: null })} />
           </div>
         </div>
         <ViewTabs tabs={tabs} active={tab} onSelect={id => go({ tab: id, queryId: id === 'query' ? queryId : null })} ariaLabel="Instance views" />

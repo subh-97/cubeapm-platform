@@ -407,7 +407,7 @@ Locks uses the same nudge for its worst root blocker (D7).
 | `…/insights/<active slug>` | Active Queries, once production's slug is known |
 | `…/metrics` | Metrics |
 
-Query keys for the rest: `?slice=wait_type`, `?view=by-snapshot`, `?snap=<ms>`, `?db=`, `?user=`.
+Query keys for the rest: `?slice=wait_type`, `?view=by-snapshot` (gone with By query, 2026-12-21), `?snap=<ms>`, `?db=`, `?user=`.
 
 **Cost.** Infra gains its first URL state, for this source only. Other sources stay as they are.
 
@@ -566,9 +566,17 @@ Each item is a decision's detail that changed once built. The reason follows eac
 - **D1, tab order and default (review, 2026-12-18).** Metrics is the first tab again, and the tab an instance opens on, as production has it, at the user's request: `Metrics · Top Queries · Query Detail · Locks · Active Queries`. This reverses O8.
   - An instance's bare path (`…/<instance>`, and a fleet row) opens `…/metrics`. `…/insights` and its `dimensions` slug still open Top Queries; every other URL is as it was.
   - The breadcrumb names the tab after the instance on every tab but Metrics, the instance's own page now.
-- **D8, columns (review, 2026-12-18).** Active Queries' table has seven columns, in the user's order: `PID`, `Query`, `State`, `Blocked by`, `Database`, `User`, `Application`. Production has eleven.
-  - `Query age`, `Transaction age`, `Wait` and `Client` left the table. Each is still a field in the session drawer (`duration_ms`, `transaction_age_ms`, `wait_event_type` / `wait_event`, `client_addr`).
-  - Rows are still longest running first, though the age that orders them is no longer a column. The idle-in-transaction warning (R9) is no longer drawn here; Locks' By snapshot tree still draws it.
+- **D8, columns (review, 2026-12-18; 2026-12-21).** Active Queries' table leads with the user's seven columns, in the user's order: `PID`, `Query`, `State`, `Blocked by`, `Database`, `User`, `Application`.
+  - Production's other four, `Query age`, `Transaction age`, `Wait` and `Client`, left the table on 2026-12-18 and came back after the seven on 2026-12-21, at the user's request, in production's order. All eleven of production's columns are shown again.
+  - Rows are longest running first. The idle-in-transaction warning (R9) is drawn in `Transaction age` again.
+- **D7, one view (review, 2026-12-21).** Locks' panel is **Blocking Samples**, production's By snapshot alone, at the user's request. The `By query` view (Datadog's Blocking Overview) and the `By query | By snapshot` switch were removed.
+  - The rows of By query were statements grouped over the range, not samples. Each snapshot's tree is a sample, as Datadog's Blocking Samples are.
+  - Its columns lead with `PID`, then `Query` (moved from last), then production's others in its order: `Blocking`, `State`, `Wait`, `Lock mode`, `Locked table`, `Waiting`, `Transaction age`, `Application`.
+  - The nudge's `View snapshot` still opens the samples at the worst chain, narrowed to its root (the removable chip). `View its snapshots →` went with By query, and so did the `?view=` key: a link that carries it opens the same samples, and moving to a snapshot drops it.
+  - The range-wide grouping (`pgBlockingForWindow`) still feeds the Locks tab's count, the nudge, and Query Detail's Blocking section, which shows it for one query.
+- **D7, D8, snapshot picker (review, 2026-12-21).** The snapshot pickers on Locks › By snapshot and Active Queries are the Instance picker's field, at the user's request: `FilterSelect` with `is-endpoint`, outlined, reading `Snapshot: 15:07:20 · 3 blocked ▾`, the ‹ › buttons squared to its 30 px.
+  - They had drawn as the bare filter pill, grey and label-less on Locks, which read as a disabled bar. Locks' separate "Snapshot" caption went, the label being inside the field now.
+  - The field is one class, `pg-field`, which the Instance picker now draws through as well; only the widths differ.
 - **D1, filters (review, 2026-12-07).** The instance strip's Database and User filters were removed at the user's request; the strip holds the Instance picker alone.
   - Neither filter is production's, and they applied unevenly across the tabs (Locks' grouping and Metrics ignored them).
   - The load chart's Database and User slices still show load by database and by role, and Top Queries' search still takes `database:` and `user:`.
@@ -594,6 +602,7 @@ Each item is a decision's detail that changed once built. The reason follows eac
 - **D5, panel 9.** Slow executions uses `RequestTraceSplit` (list and trace preview) without the histogram above it.
   - The Slow Requests panel's histogram is built on `requestLatency.js`'s endpoint model, which a query does not have.
   - The preview opens the trace `buildTrace` resolves for the id. For these ids it is a stand-in of the seeded traces' shape, not the request itself (Known gaps).
+  - **A query no traced service runs (review, 2026-12-21)** had only a line saying so, which was most queries on the aurora instance (the lock chain, `customer-orders`, `reports`, `oltp`). At the user's request it lists the ten longest executions the server's samples caught instead, longest first, in Samples' columns (`Running for`, `Time`, `PID`, `Wait`, `Blocked by`, `Application`), under the line "From the database's samples: transfer runs this query without traces". A row opens the session drawer, as a Samples row does. A query with neither traces nor samples keeps the line.
 - **D6.**
   - A node's attributes are listed under the table for the selected node (the costliest, until another is clicked), rather than as fold-out rows. Mixing key/value rows into the tree made the cost column unreadable.
   - JSON is shown in `GeneratedQuery` with Copy, so the drawer's JSON view was not extracted.

@@ -123,24 +123,52 @@ test('Query Detail opens on the top query when none is named: its per-call score
   assert.match(html, /class="panel pg-samples"><div class="panel-head">[\s\S]*?class="table-scroll pg-samples-scroll"><table><thead>/)
 })
 
-test('Active Queries: PID, Query, State, Blocked by, Database, User, Application; longest running first', () => {
+test('Slow executions: an untraced query lists the samples\' ten longest, longest first; a traced one keeps its traces', () => {
+  const transfer = render({ instance: PG_INSTANCES[0].id, tab: 'query', queryId: '9400689230595851307' })
+  const panel = transfer.slice(transfer.indexOf('class="panel pg-slow-panel"'), transfer.indexOf('Called by'))
+  assert.match(panel, /From the database&#x27;s samples: <strong>transfer<\/strong> runs this query without traces/)
+  const head = panel.slice(panel.indexOf('<thead>'), panel.indexOf('</thead>'))
+  const labels = [...head.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map(m => m[1].replace(/<[^>]+>/g, '').trim())
+  assert.deepEqual(labels, ['Running for', 'Time', 'PID', 'Wait', 'Blocked by', 'Application'])
+  const durations = [...panel.slice(panel.indexOf('<tbody>')).matchAll(/<tr[^>]*><td[^>]*>([^<]+)</g)].map(m => m[1])
+  assert.equal(durations.length, 10, 'ten executions')
+  assert.doesNotMatch(panel, /No traced service ran this query/)
+  // A query traced services run (order-service, shipment-service) keeps its traces' split.
+  const traced = pgQueriesForWindow(REFERENCE_WINDOW, PG_INSTANCES[0].id).find(r => r.callers.length && r.totalCalls > 0)
+  assert.ok(traced, 'a traced query runs on the instance')
+  const html = render({ instance: PG_INSTANCES[0].id, tab: 'query', queryId: traced.id })
+  const tp = html.slice(html.indexOf('class="panel pg-slow-panel"'), html.indexOf('Called by'))
+  assert.match(tp, /slowreq-split/)
+  assert.doesNotMatch(tp, /From the database/)
+})
+
+test('Active Queries: PID, Query, State, Blocked by, Database, User, Application, then production\'s other four', () => {
   const html = render({ instance: PG_INSTANCES[0].id, tab: 'active' })
   const table = html.slice(html.indexOf('Active queries'))
   const head = table.slice(table.indexOf('<thead>'), table.indexOf('</thead>'))
   const labels = [...head.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map(m => m[1].replace(/<[^>]+>/g, '').trim())
-  assert.deepEqual(labels, ['PID', 'Query', 'State', 'Blocked by', 'Database', 'User', 'Application'])
+  assert.deepEqual(labels, ['PID', 'Query', 'State', 'Blocked by', 'Database', 'User', 'Application', 'Query age', 'Transaction age', 'Wait', 'Client'])
+  assert.match(html, /class="filter-select is-endpoint pg-field pg-snap-select"[^>]*title="Snapshot: /, 'the same snapshot field as Locks')
   assert.match(table, /<tbody>[\s\S]*?<td/, 'the snapshot\'s sessions are listed')
 })
 
-test('Locks opens grouped by query, and By snapshot is production\'s tree, fixed', () => {
-  const byQuery = render({ instance: PG_INSTANCES[0].id, tab: 'locks' })
-  assert.match(byQuery, /Root blocking query/)
-  assert.match(byQuery, /View its snapshots/)
-  const bySnap = render({ instance: PG_INSTANCES[0].id, tab: 'locks' }, '1h', '?view=by-snapshot')
-  assert.match(bySnap, /1 direct · 3 total/, 'R11')
-  assert.match(bySnap, /Root blocker/)
-  assert.match(bySnap, /idle \d/, 'R9: how long the holder sat idle')
-  assert.doesNotMatch(bySnap, /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z/, 'R7: no UTC ISO times')
+test('Locks is Blocking Samples alone: production\'s tree, fixed, the query right after the PID', () => {
+  const html = render({ instance: PG_INSTANCES[0].id, tab: 'locks' })
+  assert.match(html, /<span>Blocking Samples<\/span>/)
+  assert.doesNotMatch(html, /aria-label="Blocking view"|>By query<|>By snapshot<|Root blocking query|View its snapshots/, 'no By query view, no switch')
+  // A link made while Locks had two views opens the same samples.
+  assert.equal(render({ instance: PG_INSTANCES[0].id, tab: 'locks' }, '1h', '?view=by-snapshot'), html)
+  const table = html.slice(html.indexOf('<span>Blocking Samples</span>'))
+  const head = table.slice(table.indexOf('<thead>'), table.indexOf('</thead>'))
+  const labels = [...head.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map(m => m[1].replace(/<[^>]+>/g, '').trim())
+  assert.deepEqual(labels.slice(0, 3), ['PID', 'Query', 'Blocking'])
+  assert.equal(labels.at(-1), 'Application')
+  assert.match(html, /class="filter-select is-endpoint pg-field pg-snap-select"[^>]*title="Snapshot: [^"]+ blocked"/, 'the snapshot picker is the Instance picker\'s field, its label inside')
+  assert.match(html, /class="filter-select is-endpoint pg-field pg-instance-select"/)
+  assert.match(html, /1 direct · 3 total/, 'R11')
+  assert.match(html, /Root blocker/)
+  assert.match(html, /idle \d/, 'R9: how long the holder sat idle')
+  assert.doesNotMatch(html, /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z/, 'R7: no UTC ISO times')
 })
 
 test('one duration formatter and one wait wording (R8, R18, C3)', () => {
