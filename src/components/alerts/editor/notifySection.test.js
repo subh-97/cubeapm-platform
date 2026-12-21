@@ -136,3 +136,16 @@ test('step 3\'s cards take the card\'s width; the drawer\'s keep their fixed wid
   assert.doesNotMatch(drawer, /is-fill/)
   assert.match(drawer, /class="ex-select" style="width:256px"/, 'the type select keeps its width in the drawer')
 })
+
+test('"New receiver group" sits beside the first row only, labelled, when the editor can save one (2026-12-22)', () => {
+  const draft = blankDraft()
+  const without = rendered(draft).html
+  assert.doesNotMatch(without, /data-ae-new-group/, 'no button where nothing can save a group')
+  const html = renderToStaticMarkup(<NotifySection draft={draft} onDraft={() => {}} receiverGroups={groups} lookups={lookups} problems={{}} onNewGroup={g => g} />)
+  assert.match(html, /<button type="button" class="hbtn" data-ae-new-group="" title="Make a receiver group here, without leaving this rule" aria-haspopup="dialog">.*?New receiver group<\/button>/)
+  const two = { ...draft, receiverGroupIds: groups.slice(0, 2).map(g => g.id), destinations: [] }
+  const rows = renderToStaticMarkup(<NotifySection draft={two} onDraft={() => {}} receiverGroups={groups} lookups={lookups} problems={{}} onNewGroup={g => g} />)
+  assert.equal((rows.match(/data-ae-new-group/g) ?? []).length, 1, 'once, on the first row')
+  assert.ok(rows.indexOf('data-ae-new-group') < rows.indexOf('data-ae-row="1"'), 'on row one')
+  assert.doesNotMatch(rows, /role="dialog"/, 'the drawer is closed until asked for')
+})

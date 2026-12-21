@@ -346,6 +346,14 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
   // ---- the form ----
 
   const groups = [...new Set(alerts.rules.map(v => v.group).filter(Boolean))].sort()
+  // A receiver group made from step 3, saved as the Receiver groups tab
+  // saves one (D9 revised 2026-12-22). No Undo here: the rule may already
+  // send to it, and taking it away would leave the draft a dangling row.
+  const newReceiverGroup = (group) => {
+    const { group: saved } = alerts.actions.saveReceiverGroup(group)
+    setToast?.(`Created receiver group ${saved.name}.`)
+    return saved
+  }
   const chosen = alerts.receiverGroups.filter(g => draft.receiverGroupIds.includes(g.id)).map(g => g.name)
   const oneOff = draft.destinations.filter(d => !destinationProblem(d)).map(d => RECEIVER_TYPES.find(t => t.type === d.type)?.label).filter(Boolean)
   const destinationsText = [...chosen, ...oneOff].join(', ')
@@ -456,7 +464,7 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
               <DetailsSection draft={draft} onDraft={setDraft} series={result?.series} groups={groups} problems={problems} />
             )),
             step(3, (
-              <NotifySection draft={draft} onDraft={setDraft} receiverGroups={alerts.receiverGroups} lookups={alerts.lookups} problems={problems} />
+              <NotifySection draft={draft} onDraft={setDraft} receiverGroups={alerts.receiverGroups} lookups={alerts.lookups} problems={problems} onNewGroup={newReceiverGroup} />
             )),
             step(4, (
               <MutesAccessSection draft={draft} onDraft={setDraft} muteGroups={alerts.muteGroups} lookups={alerts.lookups} problems={problems} nowSec={ALERTS_NOW} />
