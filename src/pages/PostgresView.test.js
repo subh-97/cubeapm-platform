@@ -156,6 +156,7 @@ test('Locks is Blocking Samples alone: production\'s tree, fixed, the query righ
   const html = render({ instance: PG_INSTANCES[0].id, tab: 'locks' })
   assert.match(html, /<span>Blocking Samples<\/span>/)
   assert.doesNotMatch(html, /aria-label="Blocking view"|>By query<|>By snapshot<|Root blocking query|View its snapshots/, 'no By query view, no switch')
+  assert.doesNotMatch(html, /home-nudge|Worst blocking|View snapshot/, 'no worst-blocker nudge over the panel')
   // A link made while Locks had two views opens the same samples.
   assert.equal(render({ instance: PG_INSTANCES[0].id, tab: 'locks' }, '1h', '?view=by-snapshot'), html)
   const table = html.slice(html.indexOf('<span>Blocking Samples</span>'))

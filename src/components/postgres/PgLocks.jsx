@@ -5,24 +5,13 @@ import FilterSelect from '@/components/shared/FilterSelect'
 import EmptyState from '@/components/shared/EmptyState'
 import CardMenu from '@/components/CardMenu'
 import InfoTip from '@/components/shared/InfoTip'
-import Nudge from '@/components/shared/Nudge'
 import { pgBlockingForWindow, pgSnapshotAt, pgSnapshotTimes, pgQuery } from '@/data/postgres'
-import { statusForBlocked, statusForIdleTxn } from '@/utils/status'
+import { statusForIdleTxn } from '@/utils/status'
 import { collapseSpacing } from '@/utils/sql/formatSql'
 import { fmtDur, fmtTime, fmtWait } from './pgFormat'
 import PgSessionDrawer from './PgSessionDrawer'
 
 const sqlCell = text => <span className="pg-sql-clamp mono" title={text}>{collapseSpacing(text)}</span>
-
-/** The worst root blocker in the range, as the findings nudge words it (D7, D11). */
-function worstBlocking(blocking) {
-  const r = blocking.roots[0]
-  if (!r) return null
-  const q = pgQuery(r.queryId)
-  const chain = blocking.chains.find(c => c.rootQueryId === r.queryId && c.waiters === r.peakBlocked) ?? blocking.chains.find(c => c.rootQueryId === r.queryId)
-  const idle = chain && chain.blockMs
-  return { root: r, query: q, chain, idleSec: idle ? idle / 1000 : 0 }
-}
 
 // One chain of a snapshot as tree rows: the root, then everyone waiting behind
 // it, at any depth (production's tree, D7).
@@ -35,18 +24,17 @@ function chainRows(chain, ms) {
 }
 
 /**
- * Locks (docs/query-insights/DESIGN.md D7): the worst blocker's nudge over one
- * panel, Blocking Samples. A sample is one pg_stat_activity snapshot's
- * blocking tree, production's view with its defects fixed (local times, units,
- * transaction age, direct and total counts). The By query grouping it had
- * beside it was removed on review (2026-12-21). The load chart above shades
- * where blocking happened, marks the chosen snapshot, and picks one on a click.
+ * Locks (docs/query-insights/DESIGN.md D7): one panel, Blocking Samples. A
+ * sample is one pg_stat_activity snapshot's blocking tree, production's view
+ * with its defects fixed (local times, units, transaction age, direct and total
+ * counts). The By query grouping it had beside it, and the worst blocker's
+ * nudge above it, were removed on review (2026-12-21, 2026-12-22). The load
+ * chart above shades where blocking happened, marks the chosen snapshot, and
+ * picks one on a click.
  */
-export default function PgLocks({ win, instanceId, snapMs, onSnap, onOpenQuery, rootFilter, onRootFilter, onViewSnapshot }) {
+export default function PgLocks({ win, instanceId, snapMs, onSnap, onOpenQuery, rootFilter, onRootFilter }) {
   const blocking = useMemo(() => pgBlockingForWindow(win, instanceId), [win, instanceId])
   const [drawer, setDrawer] = useState(null)   // { index }
-
-  const worst = worstBlocking(blocking)
 
   if (!blocking.chains.length) {
     return (
@@ -61,41 +49,20 @@ export default function PgLocks({ win, instanceId, snapMs, onSnap, onOpenQuery, 
   }
 
   return (
-    <>
-      {worst && (
-        <Nudge
-          status={statusForBlocked(worst.root.peakBlocked)}
-          icon={Lock}
-          label="Worst blocking"
-          title={(
-            <>
-              <strong className="mono pg-nudge-sql">{collapseSpacing(worst.query?.text ?? '')}</strong>
-              <span>({worst.query?.app}) blocked up to {worst.root.peakBlocked} sessions at once, {worst.root.occurrences} times in this range</span>
-            </>
-          )}
-          facts={[
-            `held the lock up to ${fmtDur(worst.root.maxBlockMs)}`,
-            worst.chain?.waits?.length ? `longest wait ${fmtDur(Math.max(...worst.chain.waits.map(w => w.waitMs)))}` : null,
-            `last at ${fmtTime(worst.root.lastSeenMs)}`,
-          ].filter(Boolean)}
-          action={{ label: 'View snapshot', onClick: () => onViewSnapshot(worst.root.queryId, worst.chain?.ms ?? null) }}
-        />
-      )}
-      <div className="panel">
-        <div className="panel-head">
-          <div className="panel-head-left">
-            <span>Blocking Samples</span>
-            <InfoTip label="About Blocking Samples">
-              Each sample is one pg_stat_activity snapshot&apos;s blocking chains: the root blocker and
-              every session waiting behind it. Pick a snapshot, step through them with ‹ ›, or click the
-              shading on the chart. Snapshots are taken every 10 s.
-            </InfoTip>
-          </div>
-          <CardMenu kind="table" title="Blocking Samples" />
+    <div className="panel">
+      <div className="panel-head">
+        <div className="panel-head-left">
+          <span>Blocking Samples</span>
+          <InfoTip label="About Blocking Samples">
+            Each sample is one pg_stat_activity snapshot&apos;s blocking chains: the root blocker and
+            every session waiting behind it. Pick a snapshot, step through them with ‹ ›, or click the
+            shading on the chart. Snapshots are taken every 10 s.
+          </InfoTip>
         </div>
-        <BySnapshot win={win} instanceId={instanceId} snapMs={snapMs} onSnap={onSnap} rootFilter={rootFilter} onRootFilter={onRootFilter} onOpenSession={setDrawer} drawer={drawer} onOpenQuery={onOpenQuery} />
+        <CardMenu kind="table" title="Blocking Samples" />
       </div>
-    </>
+      <BySnapshot win={win} instanceId={instanceId} snapMs={snapMs} onSnap={onSnap} rootFilter={rootFilter} onRootFilter={onRootFilter} onOpenSession={setDrawer} drawer={drawer} onOpenQuery={onOpenQuery} />
+    </div>
   )
 }
 
