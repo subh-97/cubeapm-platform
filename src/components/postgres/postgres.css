@@ -40,7 +40,6 @@
   display: inline-block; margin-left: 8px; font-size: 9.5px; font-weight: 600; padding: 1px 6px; border-radius: 99px;
   border: 1px solid var(--border-strong); color: var(--text-primary); background: var(--panel-2);
 }
-.pg-blocking-q { display: inline-flex; align-items: flex-start; gap: 6px; }
 .pg-caller-name { display: inline-flex; align-items: center; gap: 7px; }
 
 /* An idle-in-transaction age carries its severity in its text colour. */
@@ -59,7 +58,8 @@
 /* The snapshot bar: ‹ picker › and its note. */
 .pg-snap-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border-subtle); }
 .panel-head.is-stacked .pg-snap-bar { padding: 8px 0 0; border-bottom: 0; }
-.pg-snap-bar .hbtn.icon-only { padding: 5px 6px; }
+/* ‹ › square with the field between them (30 px, .pg-field). */
+.pg-snap-bar .hbtn.icon-only { width: 30px; height: 30px; padding: 0; justify-content: center; }
 .pg-snap-bar .hbtn svg { width: 14px; height: 14px; }
 .pg-filter-chip {
   display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-secondary);
@@ -70,9 +70,6 @@
 .pg-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); cursor: pointer; }
 .pg-context-line { margin: 8px 0 0; font-size: 12px; color: var(--text-secondary); }
 .pg-context-line strong { color: var(--text-primary); font-weight: 600; }
-
-.pg-tree-tools { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border-subtle); }
-.pg-tree-tools .pg-muted { margin-right: auto; }
 
 /* Query Detail. */
 .pg-sql-panel { padding: 12px 14px; }
@@ -93,16 +90,19 @@
 
 .pg-drawer-query { padding: 14px; font-size: 12.5px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 
-/* The Instance picker in the tab strip: the Endpoint strip's picker, at the
-   service picker's place and width. */
-.subtab-left .filter-select.pg-instance-select {
-  flex: 0 1 auto; width: 300px; min-width: 0; height: 30px; justify-content: flex-start; gap: 10px;
+/* PostgreSQL's one dropdown field: the Endpoint strip's picker (FilterSelect
+   with is-endpoint: "Label: value ▾", outlined, the chevron at the end). The
+   Instance picker in the tab strip and the snapshot pickers of Locks and
+   Active Queries all draw it; only their widths differ. */
+.filter-select.pg-field {
+  flex: 0 1 auto; min-width: 0; height: 30px; justify-content: flex-start; gap: 10px;
   background: none; border: 1px solid var(--border-panel);
 }
-.subtab-left .filter-select.pg-instance-select .filter-value { justify-content: space-between; }
-.subtab-left .filter-select.pg-instance-select:hover,
-.subtab-left .filter-select.pg-instance-select.dd-open { background: none; border-color: var(--border-strong); }
-.pg-snap-bar .filter-select { min-width: 210px; }
+.filter-select.pg-field .filter-value { justify-content: space-between; }
+.filter-select.pg-field:hover,
+.filter-select.pg-field.dd-open { background: none; border-color: var(--border-strong); }
+.filter-select.pg-instance-select { width: 300px; }
+.filter-select.pg-snap-select { width: 280px; }
 /* Top Queries: production's table in the platform's. A query id stays on one
    line (production wrapped it over three, R3); SQL clamps to two lines. */
 .pg-top-queries .pg-query-id { white-space: nowrap; font-size: 11px; color: var(--text-secondary); }

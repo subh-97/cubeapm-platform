@@ -152,6 +152,14 @@ export default function PgQueryDetail({ win, instanceId, queryId, onOpenLink, on
     { key: 'app', label: 'Application', align: 'left' },
     { key: 'user', label: 'User', align: 'left' },
   ]
+  // A query no traced service runs has no request to show, but the server saw
+  // its executions: Slow executions lists the samples' ten longest, longest
+  // first, in Samples' own columns (review, 2026-12-21). A row opens the session.
+  const longest = slow.length ? [] : [...samples].sort((a, b) => b.runningMs - a.runningMs).slice(0, 10)
+  // The duration leads, so it reads from the left edge as the first column
+  // does in every table here.
+  const slowCols = ['runningMs', 'ms', 'pid', 'wait', 'blockedBy', 'app'].map(k => sampleCols.find(c => c.key === k))
+    .map(c => (c.key === 'runningMs' ? { ...c, align: 'left' } : c))
   const si = sampleKey ? samples.findIndex(s => s.id === sampleKey) : -1
   const sRow = si >= 0 ? samples[si] : null
   const sampleSession = sRow && {
@@ -298,10 +306,35 @@ export default function PgQueryDetail({ win, instanceId, queryId, onOpenLink, on
             durationLabel={r => fmtDur(r.latencyMs)}
             emptyPreview="Select an execution to view the request's trace"
           />
+        ) : longest.length ? (
+          <>
+            <div className="panel-head is-stacked">
+              <div className="panel-head-row">
+                <div className="panel-head-left">
+                  Slow executions
+                  <InfoTip label="About slow executions">
+                    The longest executions of this query the server&apos;s samples caught (pg_stat_activity,
+                    every 10 s), longest first. No traced service runs it, so none links to a request&apos;s
+                    trace; a row opens the session.
+                  </InfoTip>
+                </div>
+                <CardMenu kind="table" title="Slow executions" columns={slowCols.map(c => c.label)} />
+              </div>
+              <p className="pg-context-line">From the database&apos;s samples: <strong>{q.app}</strong> runs this query without traces.</p>
+            </div>
+            <SortableTable
+              columns={slowCols}
+              rows={longest}
+              rowKey={s => s.id}
+              defaultSort="runningMs"
+              selectedKey={sRow?.id}
+              onRowClick={s => setSampleKey(s.id)}
+            />
+          </>
         ) : (
           <>
             <div className="panel-head"><div className="panel-head-left">Slow executions</div></div>
-            <div className="err-empty">No traced service ran this query in this range: {q.app} runs it without traces.</div>
+            <div className="err-empty">No traced service ran this query in this range, and no sample of it was caught: {q.app} runs it without traces.</div>
           </>
         )}
       </div>
