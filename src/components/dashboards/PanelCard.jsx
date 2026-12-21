@@ -180,7 +180,13 @@ export default function PanelCard({ panel, mode = 'view', range, variables, varV
   const isScore = panel.type === 'scorecard'
 
   return (
-    <section className={`dbp-card type-${panel.type}${editing ? ' editing' : ''}`} aria-label={title || panelTypeLabel(panel.type)}>
+    <section
+      className={`dbp-card type-${panel.type}${editing ? ' editing' : ''}`}
+      aria-label={title || panelTypeLabel(panel.type)}
+      // A text panel's title stands well over its text, whatever size the
+      // text is set to (the user's call, 2026-12-22): see .type-markdown.
+      style={panel.type === 'markdown' ? { '--dbp-md-size': `${Number(panel.config?.markdown?.fontSize) || 14}px` } : undefined}
+    >
       <header className={`dbp-head${editing ? ' dbp-drag' : ''}`}>
         {editing && (
           <button
