@@ -5,13 +5,13 @@ import { logRows } from '@/utils/alerts/notificationLog'
 /**
  * The Notifications tab (D5, D12): this rule's notification log over the
  * range, drawn by the Notifications tab's own log (P6c) — what each send was
- * about, where it went as contact point + integration, what became of it and
+ * about, where it went as receiver group + integration, what became of it and
  * why, rows that expand in place — without the Rule column, since this page
  * is the rule. `historyHref` is the rule's history on the Notifications tab,
  * with its filters.
  */
 export default function RuleNotifications({ view, log, nowSec, lookups, historyHref }) {
-  // The rule's own contact points name its rows; the log keeps only their ids.
+  // The rule's own receiver groups name its rows; the log keeps only their ids.
   const rows = useMemo(
     () => logRows(log, { views: [view], receiverGroups: view.contactPoints ?? [], lookups }),
     [log, view, lookups],

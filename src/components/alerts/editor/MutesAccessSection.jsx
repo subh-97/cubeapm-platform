@@ -39,6 +39,7 @@ export default function MutesAccessSection({ draft, onDraft, muteGroups, lookups
     <div className="ae-mutes">
       <div className="ae-field" id="ae-field-mutes">
         <span className="ae-label">Mute during</span>
+        <span className="ae-hint">Notifications inside a mute window are held and logged as Muted; the rule keeps evaluating.</span>
         <ExSelect
           multiple
           value={draft.muteGroupIds}
@@ -48,7 +49,6 @@ export default function MutesAccessSection({ draft, onDraft, muteGroups, lookups
           ariaLabel="Mute schedules"
           width={360}
         />
-        <span className="ae-hint">Notifications inside a mute window are held and logged as Muted; the rule keeps evaluating.</span>
       </div>
       {draft.muteWindows.map((w, i) => (
         <MuteWindowCard
@@ -61,9 +61,12 @@ export default function MutesAccessSection({ draft, onDraft, muteGroups, lookups
           onRemove={() => set({ muteWindows: draft.muteWindows.filter((_, j) => j !== i) })}
         />
       ))}
-      <button type="button" className="ae-link" onClick={() => set({ muteWindows: [...draft.muteWindows, newMuteWindow()] })}>
-        <Plus aria-hidden="true" />Add a one-off mute window
-      </button>
+      {/* A button, as step 3's Add Receiver is (the user's call, 2026-12-22). */}
+      <div>
+        <button type="button" className="hbtn" onClick={() => set({ muteWindows: [...draft.muteWindows, newMuteWindow()] })}>
+          <Plus aria-hidden="true" />Add a one-off mute window
+        </button>
+      </div>
 
       <fieldset className="ae-field ae-access" id="ae-field-access">
         <legend className="ae-label">Access</legend>

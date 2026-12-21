@@ -50,7 +50,7 @@ function SvgIcon({ name, className }) {
  *                        auto-refresh control appear at all.
  *
  * `showTime` (default true) leaves the time-range picker out when false, for a
- * view the range says nothing about — the Alerts page's contact points and
+ * view the range says nothing about — the Alerts page's receiver groups and
  * mute schedules are configuration, not history (docs/alerts/DESIGN.md D16).
  * Every page that does not pass it gets the bar it always had.
  */

@@ -34,7 +34,7 @@ const CUSTOM = 'custom'
  * chosen group's receivers as read-only cards in one run, naming no group):
  * each group's receivers are listed under its own row, a line each (type,
  * where it sends, whether it sends resolved), its read-only cards behind
- * "Show receiver settings" and "Edit in Contact points" beside it; each
+ * "Show receiver settings" and "Edit in Receiver groups" beside it; each
  * option in the select says where its group sends; the rule's own cards are
  * titled and numbered from 1; picking Custom says how many it copied.
  */
@@ -182,13 +182,13 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
                   </>
                 )}
                 <a className="ae-link" href={contactPointsHref()} target="_blank" rel="noreferrer">
-                  Edit in Contact points<span className="sr-only">{` (${group.name}, opens in a new tab)`}</span>
+                  Edit in Receiver groups<span className="sr-only">{` (${group.name}, opens in a new tab)`}</span>
                   <ExternalLink aria-hidden="true" />
                 </a>
               </p>
               {cards.length > 0 && (
                 <div id={cardsId} className="ae-rgroup-cards" hidden={!open}>
-                  {open && cards.map((d, k) => <DestinationCard key={k} index={k} dest={d} lookups={lookups} readOnly groupName={group.name} />)}
+                  {open && cards.map((d, k) => <DestinationCard key={k} index={k} dest={d} lookups={lookups} readOnly fill groupName={group.name} />)}
                 </div>
               )}
             </div>
@@ -211,6 +211,7 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
           key={i}
           index={i}
           titled
+          fill
           anchor={i}
           dest={d}
           lookups={lookups}

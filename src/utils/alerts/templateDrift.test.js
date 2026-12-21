@@ -28,7 +28,7 @@ test('changing what the template sets is moving off it, each change said as temp
   const draft = templateDraft(t)
   const warned = setTier(draft, 'warning', { value: '2' })
   assert.deepEqual(templateDrift(warned, t), [{ key: 'warning', label: 'Warning threshold', from: '> 1%', to: '> 2%', step: 1 }])
-  assert.deepEqual(templateDrift({ ...draft, forSec: 600 }, t), [{ key: 'forSec', label: 'Fire after', from: '5m', to: '10m', step: 2 }])
+  assert.deepEqual(templateDrift({ ...draft, forSec: 600 }, t), [{ key: 'forSec', label: 'Fire after', from: '5m', to: '10m', step: 1 }])
   assert.deepEqual(templateDrift({ ...draft, forSec: 0 }, t)[0].to, 'at once')
   assert.deepEqual(keys(templateDrift({ ...draft, intervalSec: 300 }, t)), ['intervalSec'])
   assert.deepEqual(keys(templateDrift(setTier(draft, 'critical', { value: '' }), t)), ['critical'])

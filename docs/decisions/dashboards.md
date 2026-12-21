@@ -110,6 +110,9 @@ Each is a defect in the study (Dn) or a CLAUDE.md rule.
   (`leaveGuard`).
 - **Markdown is styled and safe** (D8): rendered as React elements by
   `components/dashboards/markdown.jsx`, never as HTML; unsafe links are text.
+  Its title heads its text: 1.4 times the text's size and 18px at least
+  (18.2px over the seed's 13px), where every other panel's title is 12.5px
+  (the user's call, 2026-12-22).
 - **TreeMap labels truncate** and hide on small tiles (D9).
 - **Labelled actions** (rule 4, D10): Edit, Clone and Delete on the dashboard
   are text buttons; every icon button has an aria-label.

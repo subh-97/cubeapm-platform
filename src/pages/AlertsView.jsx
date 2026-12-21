@@ -23,7 +23,7 @@ import './alerts-view.css'
 const TAB_META = {
   alerts: { label: 'Rules', Icon: BellRing },
   'alert-stats': { label: 'Insights', Icon: ChartColumn },
-  'receiver-groups': { label: 'Contact points', Icon: Send },
+  'receiver-groups': { label: 'Receiver groups', Icon: Send },
   'mute-groups': { label: 'Mute schedules', Icon: CalendarClock },
   'alert-logs': { label: 'Notifications', Icon: History },
 }

@@ -10,7 +10,7 @@ import { formatDelta } from '@/utils/explore/format'
 import { alertsSearch } from '@/utils/alertsUrl'
 import { formatValue, formatThreshold, formatElapsed, multipleText } from './adapters'
 
-/** An integration's icon, so a contact point reads as icon + name (D3, D9). */
+/** An integration's icon, so a receiver group reads as icon + name (D3, D9). */
 export const INTEGRATION_ICONS = {
   email: Mail, slack: Slack, pagerduty: Siren, jira: Ticket, opsgenie: Users,
   googlechat: MessageSquare, msTeamsV2: MessagesSquare, webhook: Webhook,
@@ -26,10 +26,10 @@ export function receiverText(r) {
   return r.target ? `${receiverLabel(r)} ${r.target}` : receiverLabel(r)
 }
 
-/** A contact point's destinations: the rule's receivers that came from it. */
+/** A receiver group's destinations: the rule's receivers that came from it. */
 export const receiversOf = (view, cp) => (view?.receivers ?? []).filter(r => r.groupId != null && String(r.groupId) === String(cp?.id))
 
-/** The destinations a rule sends to directly rather than through a contact point. */
+/** The destinations a rule sends to directly rather than through a receiver group. */
 export const oneOffReceivers = view => (view?.receivers ?? []).filter(r => r.oneOff)
 
 /**

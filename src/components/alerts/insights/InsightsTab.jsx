@@ -80,7 +80,7 @@ export default function InsightsTab({ alerts, win, setTimeRange }) {
     },
     {
       key: 'notifications', label: 'Notifications',
-      info: <InfoTip label="About Notifications">Messages sent for the rule in the range, to every integration of every contact point it notifies, reminders included. Failed sends are counted apart.</InfoTip>,
+      info: <InfoTip label="About Notifications">Messages sent for the rule in the range, to every integration of every receiver group it notifies, reminders included. Failed sends are counted apart.</InfoTip>,
       render: r => (
         <span>
           <Figure value={r.notifications.toLocaleString()} delta={change(r.deltas?.notifications)} />

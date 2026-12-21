@@ -1,7 +1,7 @@
 # The Alerts module
 
 Three routes in production's own paths: `/alerts` (sidebar → Alerts) with five tabs — Rules,
-Insights, Contact points, Mute schedules, Notifications — a page per rule at `/alerts/:id`, and the
+Insights, Receiver groups (Contact points until 2026-12-22), Mute schedules, Notifications — a page per rule at `/alerts/:id`, and the
 editor at `/alerts/new` and `/alerts/:id/edit`; and one of ours, the template catalogue, Browse
 Templates, at `/alerts/templates`. It answers "what is firing, why, and who was told",
 and lets a rule be made from wherever a problem is noticed. It keeps production's journey and URL
@@ -127,7 +127,9 @@ not re-deriving.
 
 - **The rule page explains before it asks**: a banner with the condition and the value against
   it, threshold bands on the chart, the state strip, the instances, and handoffs (traces, logs,
-  errors, the service, Explore) that all go through `openLink`, as Errors' do.
+  errors, the service, Explore) that all go through `openLink`, as Errors' do. The banner is
+  the top of Overview since 2026-12-22, not over the tabs, and the head names no group (the
+  crumbs do; the user's calls, D5 revised).
 - **The editor is a stepper** of production's four stages in one panel: a bar of the four across
   its top, drawn as the user's reference draws one (since 2026-12-17): each step's mark leading its
   column, and under it "Step N" and its title (where it stands, Completed, In Progress, Pending or
@@ -148,14 +150,16 @@ not re-deriving.
   in forced colours), its hover title saying what is left (a query a parser refuses by the
   parser's reason, without the whole query its words quote); it
   stays pressable (`aria-disabled`), a press answering as above. The
-  group is the first of step 2's tags, its key fixed (it had a field of its own). Step 3 is
+  group is the first of step 2's tags, its key fixed (it had a field of its own). Check every,
+  Fire after and Re-notify every stand in step 1 under the thresholds since 2026-12-22, the
+  steps called Query & evaluation and Details (the user's call; D8 revised). Step 3 is
   production's "Receivers" in its words and journey (the user's call, 2026-12-17; D9 revised):
   Custom or Receiver Groups with Add more and Remove, a chosen group's receivers read-only (since
   2026-12-18, the user's call, a line each under the group's own row, their cards behind "Show
   receiver settings", a rule's own cards titled "Receiver 2 · Webhook · host"), cards
   led by "Receiver Type" with Test and Delete, "Add Receiver", a new rule on one empty Webhook
   card, and "Notification Grouping" On | Off; it was "Notifications", a contact-point
-  multi-select and a one-off destination. The contact point drawer shares the card. A clone starts
+  multi-select and a one-off destination. The receiver group drawer (the Contact points tab until 2026-12-22, the user's call; D9 revised) shares the card; in step 3 every field takes the card's width (since 2026-12-22, the user's call), in the drawer they keep theirs. A clone starts
   without its source's summary and runbook, which the editor no longer shows or sets. The line on from a step fills once it is complete. Above it, a row with the rule's
   name (flush under the page bar, with no rule between them since 2026-12-17) and, at its right where Cancel and Save stood until 2026-12-16, the preview folded (opening, without taking focus and ending above the thresholds, as a
   threshold value takes focus since 2026-12-18, the user's call): a box
@@ -290,7 +294,7 @@ because Home and the service page read `useAlerts`.
 
 ## Where it deliberately differs from the original
 
-Labels, not paths: Rules / Insights / Contact points / Mute schedules / Notifications. Severity
+Labels, not paths: Rules / Insights / Receiver groups / Mute schedules / Notifications. Severity
 order instead of alphabetical; firing first; paused folded. Every control labelled. SLO burn-rate
 rules are left off the tab (2026-11-26): they belong to their SLO (D18). Every change confirms in a toast, the reversible ones
 with Undo; deletes say what they do. A contact point in use says why it can't be deleted and

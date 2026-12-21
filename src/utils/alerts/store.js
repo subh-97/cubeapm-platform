@@ -4,7 +4,7 @@
 // The seed is written relative to BASE_TIME — the snooze taken "nineteen
 // minutes ago", the deploy window open "now" — so it is rebuilt fresh on every
 // load. What is saved is only the viewer's EDITS, as an overlay keyed by id:
-// a rule paused, a snooze added, a contact point deleted. Saving the whole
+// a rule paused, a snooze added, a receiver group deleted. Saving the whole
 // state instead would freeze the seed's relative times at the moment of the
 // save, and a reload an hour later would show the demo's snooze long expired.
 //
@@ -73,7 +73,7 @@ const iso = sec => new Date(sec * 1000).toISOString()
  * pass a Map-backed one). `seed` and `now` are injectable for the same reason.
  * Every action returns an `undo` function that restores exactly what it
  * changed — the Undo on the toast it raises (D16) — or null when it changed
- * nothing (a rule an SLO owns, a contact point still in use).
+ * nothing (a rule an SLO owns, a receiver group still in use).
  */
 export function createAlertsStore({ storage = null, seed = alertsSeed, now = () => ALERTS_NOW } = {}) {
   let overlay = readStored(storage) ?? emptyOverlay()
@@ -306,7 +306,7 @@ export function alertsFor(state, win, nowSec = ALERTS_NOW) {
     // (a week's previous week does), rather than a comparison with nothing.
     statsBefore: () => (prevWin && prevWin.start >= ALERTS_NOW - HORIZON_SEC ? alertStatsForWindow(prevWin, defs, state) : null),
     receiverGroups: state.receiverGroups,
-    // Asked for, not computed: only the Contact points tab reads the whole
+    // Asked for, not computed: only the Receiver groups tab reads the whole
     // horizon's log (D9), and the data module memoises it on this state.
     deliveries: () => lastDeliveries(defs, state),
     muteGroups: state.muteGroups,

@@ -258,12 +258,16 @@ export default function AlertRuleView({ goHome, timeRange, setTimeRange, setToas
           onAction={onAction}
           onBlocked={toast}
         />
-        <RuleBanner sentence={sentence} severity={view.severity} handoffs={handoffs} onHandoff={follow} onBlocked={toast} />
         {/* The strip is one Tab stop; the arrows, Home and End move along it,
             and Enter or Space opens the tab (ViewTabs). */}
         <ViewTabs tabs={tabs} active={tab} onSelect={setTab} ariaLabel="Rule views" idPrefix={TAB_PREFIX} />
       </div>
       <div id={PANEL_ID} role="tabpanel" aria-labelledby={viewTabId(TAB_PREFIX, tab)} className="svc-main alr-rule-main">
+        {/* What is firing and where to look, at the top of Overview rather
+            than over the tabs (the user's call, 2026-12-22; D5 revised). */}
+        {tab === 'overview' && (
+          <RuleBanner sentence={sentence} severity={view.severity} handoffs={handoffs} onHandoff={follow} onBlocked={toast} />
+        )}
         {tab === 'overview' && (
           <RuleOverview
             view={view} series={series} prevSeries={prevSeries} compare={compare} onCompare={setCompare}

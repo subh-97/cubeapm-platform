@@ -102,7 +102,7 @@ const MONITORS = [
 ]
 
 // The webhook that does not answer. Infra paging's second receiver posts to it,
-// so the log has failures to show and a contact point has a broken channel to
+// so the log has failures to show and a receiver group has a broken channel to
 // surface (D9) — the way a misconfigured integration looks in practice.
 const BROKEN_WEBHOOK = 'https://hooks.internal.cubedemo.example/alerts'
 const BROKEN_DETAILS = `Post "${BROKEN_WEBHOOK}": 503 Service Unavailable`
@@ -945,7 +945,7 @@ function activityFor(win, defs, ctx) {
 export const ruleTimelineForWindow = (win, defs, ctx = SEED) => activityFor(win, defs, ctx).timeline
 
 /**
- * Each contact point's last delivery per integration, over the whole horizon
+ * Each receiver group's last delivery per integration, over the whole horizon
  * (D9): `Map(groupId → [{ type, data, at, status, details, ruleName }])`, one
  * entry per integration that has sent, newest send first. What its row shows as
  * "sent 2m ago" or "failed 1h ago", so a broken webhook is seen on its contact

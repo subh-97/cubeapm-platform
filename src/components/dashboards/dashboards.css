@@ -204,6 +204,13 @@ a.hbtn { text-decoration: none; }
 .dbp-card.editing { border-color: var(--border-panel); }
 .dbp-card.editing:hover { border-color: var(--border-strong); }
 .dbp-head { display: flex; align-items: center; gap: 6px; padding: 7px 8px 5px 12px; min-height: 34px; flex-shrink: 0; }
+/* A text panel's title: other panels' titles name a chart in 12.5px, but a
+   text panel's body is set at 13px or more, which out-sized its title. Its
+   title is 1.4 times its text and 18px at least (18px at 13px, 19.6px at the
+   14px default), so the title heads
+   what it is over (the user's call, 2026-12-22). */
+.dbp-card.type-markdown .dbp-head { padding-top: 10px; padding-bottom: 6px; }
+.dbp-card.type-markdown .dbp-title { font-size: max(18px, calc(var(--dbp-md-size, 14px) * 1.4)); font-weight: 650; letter-spacing: -.01em; line-height: 1.25; }
 .dbp-head.dbp-drag { cursor: grab; }
 .dbp-head.dbp-drag:active { cursor: grabbing; }
 .dbp-grip {

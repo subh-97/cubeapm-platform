@@ -157,27 +157,30 @@
    first mark on the fields' left edge (18px in, with the face's 8px), its
    last words as far from the right. Every step keeps its two lines, so the
    marks hold still and the bar holds its height whichever step shows and
-   whatever they say. Inset 18px above and 7px below (the user's calls,
-   2026-12-16). The words need 640px of the panel, a little over the 625 they
-   take (three columns of the longest title, "Evaluation & details", 159px with
-   the face's padding, then the last step's 128.5 and the bar's 20); under
+   whatever they say. Inset 18px above and 11px below (the user's calls,
+   2026-12-16; 7px below until 2026-12-22). The words need 640px of the panel, measured when the longest
+   title was "Evaluation & details" (three columns of its 159px with the
+   face's padding, then the last step's 128.5 and the bar's 20: 625). Since
+   2026-12-22 the longest is "Query & evaluation", 152px, so they take 605 and
+   the 640 is kept as margin; under
    that the bar keeps only its marks (below). Should a line still run short
    (another font), it gives way to an ellipsis, whole in the step's hover
    title. */
 .ae-stepper {
   --ae-step-pad: 4px;
-  list-style: none; margin: 0; padding: 18px 10px 7px; min-width: 0; display: flex;
+  list-style: none; margin: 0; padding: 18px 10px 11px; min-width: 0; display: flex;
   border-bottom: 1px solid var(--border-subtle);
 }
 .ae-step { position: relative; flex: 1 1 0; min-width: 0; display: flex; }
 .ae-step:last-child { flex: none; max-width: 25%; }
-/* The line to the next step: 1px, level with the marks' centres, from 4px
-   past this mark to 4px short of the next (a column on, 8px into it); in
+/* The line to the next step: 3px, level with the marks' centres, from this
+   mark's edge to the next's (a column on, 8px into it), touching both (the
+   user's call, 2026-12-22, 2px then 3px; 1px with 4px gaps until then); in
    --border-strong, the brand once this step is complete, done or still
    showing. It takes no pointer, as it crosses the button's box. */
 .ae-step:not(:last-child)::after {
   content: ''; position: absolute; pointer-events: none;
-  top: calc(var(--ae-step-pad) + 10.5px); left: 34px; right: -4px; height: 1px;
+  top: calc(var(--ae-step-pad) + 6.75px); left: 24.5px; right: -8px; height: 3px;
   background: var(--border-strong); transition: background-color .2s;
 }
 .ae-step.is-complete:not(:last-child)::after { background: var(--brand); }
@@ -197,23 +200,24 @@
 }
 .ae-step.is-current .ae-step-toggle { cursor: default; }
 .ae-step-toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 0; }
-/* The mark, 22px round, says where the step stands in shape: a pale brand
+/* The mark, 16.5px round (22px until 2026-12-22, the user's call: a quarter
+   smaller), says where the step stands in shape: a pale brand
    disc (the brand 28% into the card) until it is done; then the brand, a
-   white check on it; while showing, a 2px brand ring round a 10px brand dot,
+   white check on it; while showing, a 1.5px brand ring round a 7.5px brand dot,
    the card between. No numeral: the first line has it. A state's ring is
    `--ae-ring` (none by default), so that the hover's halo adds to it rather
    than taking its place. */
 .ae-step-mark {
   --ae-ring: inset 0 0 transparent;
   --ae-halo: color-mix(in srgb, var(--brand) 22%, transparent);
-  position: relative; display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 50%;
+  position: relative; z-index: 1; display: inline-grid; place-items: center; width: 16.5px; height: 16.5px; flex: none; border-radius: 50%;
   background: color-mix(in srgb, var(--brand) 28%, var(--card)); color: #fff;
   box-shadow: var(--ae-ring); transition: box-shadow .12s;
 }
 .ae-step.is-done .ae-step-mark { background: var(--brand); }
-.ae-step.is-current .ae-step-mark { --ae-ring: inset 0 0 0 2px var(--brand); background: var(--card); }
-.ae-step.is-current .ae-step-mark::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--brand); }
-.ae-step-mark svg { width: 12px; height: 12px; stroke-width: 3; }
+.ae-step.is-current .ae-step-mark { --ae-ring: inset 0 0 0 1.5px var(--brand); background: var(--card); }
+.ae-step.is-current .ae-step-mark::before { content: ''; width: 7.5px; height: 7.5px; border-radius: 50%; background: var(--brand); }
+.ae-step-mark svg { width: 9px; height: 9px; stroke-width: 3.5; }
 /* A step not showing answers the pointer: a 3px halo of the brand round its
    mark, outside whatever ring it has. No underline (on review). A locked
    step does not. */
@@ -248,7 +252,7 @@
    "!" its text's disc. */
 .ae-step.has-issues:not(.is-current) .ae-step-mark { --ae-ring: inset 0 0 0 1.5px var(--critical); }
 .ae-step.has-issues:not(.is-current) .ae-step-mark::after {
-  content: '!'; position: absolute; top: -5px; right: -7px; width: 14px; height: 14px; border-radius: 50%;
+  content: '!'; position: absolute; top: -5px; right: -8px; width: 13px; height: 13px; border-radius: 50%;
   display: grid; place-items: center; background: var(--critical); color: #fff; font-size: 10px; font-weight: 800; line-height: 1;
   box-shadow: 0 0 0 2px var(--card);
 }
@@ -344,8 +348,14 @@ textarea.ae-input { resize: vertical; }
 .ae-link svg { width: 13px; height: 13px; }
 .seg.is-disabled, .tab.is-disabled { opacity: .42; cursor: not-allowed; }
 
-/* ---- query & condition ---- */
+/* ---- step 1, query & evaluation (the timings' row is under step 2's header below) ---- */
 .ae-query { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* Step 1's Condition and Evaluation, headed as step 3's Receivers is: the
+   label, its help 6px under, the controls 6px under that, 12px apart after;
+   16px above each, as step 3's sections stand (the user's call, 2026-12-22). */
+.ae-subsection { display: flex; flex-direction: column; gap: 12px; min-width: 0; margin: 4px 0 0; }
+.ae-subsection > .ae-field:first-child { margin-bottom: -6px; }
+.ae-subsection h3.ae-label { margin: 0; }
 .ae-query .ex-card { margin: 0; }
 .ae-query .seg-toggle .seg { border: none; background: none; font-family: inherit; }
 .ae-query .seg-toggle .seg.active { background: var(--card); }
@@ -487,7 +497,7 @@ textarea.ae-input { resize: vertical; }
    field's hint sat on the next field's label). */
 .ae-details, .ae-notify, .ae-mutes { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 
-/* ---- evaluation & details ---- */
+/* ---- step 1's timings (.ae-settings), then step 2, details ---- */
 /* Every field takes the step's width (the user's call, 2026-12-18): the three
    timings share the row in equal parts, wrapping only when a part would fall
    under 140px; the name and the description run the width, uncapped. */
@@ -509,13 +519,23 @@ textarea.ae-input { resize: vertical; }
   border-radius: var(--radius-sm); background: var(--panel); min-width: 0;
 }
 .ae-dest.invalid, .ae-mute.invalid { border-color: var(--border-strong); }
-/* A receiver card has no fill, its border alone (the user's call, 2026-12-17). */
-.ae-dest { background: none; }
+/* A receiver card has no fill, its border alone (the user's call, 2026-12-17);
+   a mute window's neither since 2026-12-22 (the user's call), framed as a
+   receiver card is. */
+.ae-dest, .ae-mute { background: none; }
 /* Production's card (reference §7.1): "Receiver Type" first, Test and
    Delete at its top right; Delete in the critical ink, as antd's danger. */
 .ae-dest-head { display: flex; align-items: flex-start; gap: 8px; }
 .ae-dest-head > .ae-field { margin-right: auto; }
 .ae-dest-head .hbtn { padding: 5px 9px; }
+/* Step 3's cards: every field the card's width (the user's call, 2026-12-22),
+   the type's select running up to Test and Delete, which sit on its line. The
+   receiver group drawer's cards keep their fixed widths. */
+.ae-dest.is-fill .ae-dest-head { align-items: flex-end; }
+.ae-dest.is-fill .ae-dest-head > .ae-field { flex: 1 1 auto; min-width: 0; margin-right: 0; }
+.ae-dest.is-fill .ex-select { width: 100%; }
+.ae-dest.is-fill .ae-input.wide { max-width: none; }
+.ae-dest.is-fill .ae-tag-row .ae-input { flex: 1 1 160px; min-width: 0; }
 .ae-dest .hbtn.danger:not(:disabled) { color: var(--critical-fg); }
 .ae-dest .hbtn:disabled { opacity: .45; cursor: not-allowed; }
 /* Which receiver is whose (the user's call, 2026-12-18). A rule's own card is
@@ -556,10 +576,22 @@ textarea.ae-input { resize: vertical; }
 .ae-test { margin: 0; font-size: 12px; }
 .ae-test.ok { color: var(--healthy-fg); }
 .ae-test.bad { color: var(--critical-fg); }
-.ae-mute-fields { align-items: flex-end; gap: 16px; }
-.ae-duration { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-secondary); }
-.ae-days { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border: none; margin: 0; padding: 0; }
-.ae-days legend { float: left; margin-right: 6px; }
+/* A mute window: its title with Delete on its line, then the three fields
+   sharing a row as step 1's timings do, the days and the week under them,
+   each the card's width (the user's call, 2026-12-22). */
+.ae-mute-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.ae-mute-head .ae-dest-title { flex: 1 1 auto; }
+.ae-mute-head .hbtn { padding: 5px 9px; flex: none; }
+.ae-mute .hbtn.danger { color: var(--critical-fg); }
+.ae-mute-fields .ae-input { width: 100%; }
+/* One height for the three controls, so their labels line up. */
+.ae-mute-fields .ae-input, .ae-mute-fields .ex-select-btn { height: 32px; box-sizing: border-box; }
+.ae-duration { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); min-width: 0; }
+.ae-duration .ae-input { flex: 1 1 0; min-width: 0; }
+.ae-days { border: none; margin: 0; padding: 0; }
+.ae-days legend { padding: 0; margin-bottom: 6px; }
+.ae-days-list { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.ae-mute .ae-week { max-width: none; }
 .ae-week { display: flex; flex-direction: column; gap: 3px; max-width: 520px; }
 .ae-week-row { display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 6px; }
 .ae-week-day { font-size: 11px; color: var(--text-muted); }

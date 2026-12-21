@@ -12,7 +12,7 @@
 import { receiverTypeOf } from './catalog.js'
 
 /**
- * Every destination a rule notifies: its contact points' receivers, then its
+ * Every destination a rule notifies: its receiver groups' receivers, then its
  * own one-off ones. Production's "Custom" inline receivers are `oneOff`.
  */
 export function effectiveReceivers(rule, receiverGroups = []) {
@@ -31,7 +31,7 @@ export function effectiveReceivers(rule, receiverGroups = []) {
   return out
 }
 
-/** The contact points a rule uses, by id and name, in its own order. */
+/** The receiver groups a rule uses, by id and name, in its own order. */
 export function ruleContactPoints(rule, receiverGroups = []) {
   return (rule?.config?.receiver_group_ids ?? [])
     .map(id => receiverGroups.find(g => g.id === id))

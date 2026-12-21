@@ -72,17 +72,25 @@ const panel = (html, n) => html.slice(html.indexOf(`id="ae-step-${n}-panel"`), n
 
 test('a new rule opens on the first of four steps, in production\'s order, and says what it still needs', () => {
   const html = page()
-  assert.deepEqual(steps(html).map(s => s.title), ['Query & condition', 'Evaluation & details', 'Receivers', 'Mutes & access'])
+  assert.deepEqual(steps(html).map(s => s.title), ['Query & evaluation', 'Details', 'Receivers', 'Mutes & access'])
   assert.deepEqual(steps(html).map(s => s.open), [true, false, false, false], 'one step showing at a time')
   assert.ok(steps(html).every(s => !s.done && !s.complete), 'a new rule has done nothing yet')
   // Across (since 2026-12-16): one panel, the bar of the four steps first and
   // every step's panel after it, all but the one showing hidden.
   // Each step its mark, then its words on three lines (the user's reference,
   // 2026-12-17): "Step N", the title, and where it stands.
-  assert.match(html, /<div class="ae-steps"><ol class="ae-stepper" aria-label="Steps to make the rule"><li class="ae-step is-current"><button type="button" id="ae-step-1" class="ae-step-toggle" aria-controls="ae-step-1-panel" aria-current="step"><span class="ae-step-face" title="Query &amp; condition: In Progress"><span class="ae-step-mark" aria-hidden="true"><\/span><span class="ae-step-text"><span class="ae-step-num">Step 1<span class="sr-only"> of 4: <\/span><\/span><span class="ae-step-title">Query &amp; condition<\/span><span class="ae-step-status is-progress"><span class="sr-only">, <\/span>In Progress<\/span><\/span><\/span><\/button><\/li>/)
+  assert.match(html, /<div class="ae-steps"><ol class="ae-stepper" aria-label="Steps to make the rule"><li class="ae-step is-current"><button type="button" id="ae-step-1" class="ae-step-toggle" aria-controls="ae-step-1-panel" aria-current="step"><span class="ae-step-face" title="Query &amp; evaluation: In Progress"><span class="ae-step-mark" aria-hidden="true"><\/span><span class="ae-step-text"><span class="ae-step-num">Step 1<span class="sr-only"> of 4: <\/span><\/span><span class="ae-step-title">Query &amp; evaluation<\/span><span class="ae-step-status is-progress"><span class="sr-only">, <\/span>In Progress<\/span><\/span><\/span><\/button><\/li>/)
   assert.ok(html.indexOf('</ol>', html.indexOf('class="ae-stepper"')) < html.indexOf('id="ae-step-1-panel"'), 'the bar comes before the steps it shows')
   assert.equal((html.match(/<section id="ae-step-\d-panel" class="ae-step-body" aria-labelledby="ae-step-\d-name" hidden="">/g) ?? []).length, 3, 'the other three are hidden')
-  assert.match(panel(html, 1), /^id="ae-step-1-panel" class="ae-step-body" aria-labelledby="ae-step-1-name"><h2 class="ae-step-name" id="ae-step-1-name">Query &amp; condition<\/h2>/, 'the step showing is named by its heading')
+  assert.match(panel(html, 1), /^id="ae-step-1-panel" class="ae-step-body" aria-labelledby="ae-step-1-name"><h2 class="ae-step-name" id="ae-step-1-name">Query &amp; evaluation<\/h2>/, 'the step showing is named by its heading')
+  // The timings stand in step 1 under the thresholds since 2026-12-22 (the
+  // user's call; D8), and step 2 holds the rule's name, tags and description.
+  const stepOne = panel(html, 1)
+  const timings = ['intervalSec', 'forSec', 'repeatSec'].map(f => stepOne.indexOf(`id="ae-field-${f}"`))
+  assert.ok(timings.every(at => at > stepOne.indexOf('id="ae-field-tiers"')), 'Check every, Fire after, Re-notify every, under the thresholds')
+  assert.deepEqual([...timings].sort((x, y) => x - y), timings, 'in that order')
+  assert.doesNotMatch(panel(html, 2), /ae-field-(intervalSec|forSec|repeatSec)/)
+  assert.match(panel(html, 2), /id="ae-field-name"/)
   // The bar names the steps, and under a title says where it stands (no
   // summary of what it holds, since review): the first in progress, the rest
   // pending, nothing yet said to be left, before anyone leaves a step or
@@ -90,20 +98,20 @@ test('a new rule opens on the first of four steps, in production\'s order, and s
   assert.deepEqual(steps(html).map(s => s.status), ['In Progress', 'Pending', 'Pending', 'Pending'])
   assert.deepEqual(steps(html).map(s => s.kind), ['progress', 'pending', 'pending', 'pending'])
   const bar = html.slice(html.indexOf('<ol class="ae-stepper"'), html.indexOf('</ol>', html.indexOf('<ol class="ae-stepper"')))
-  assert.equal(text(bar).trim(), 'Step 1 of 4: Query & condition , In Progress Step 2 of 4: Evaluation & details , Pending , finish Query & condition first Step 3 of 4: Receivers , Pending , finish Query & condition first Step 4 of 4: Mutes & access , Pending , finish Query & condition first', 'each step its number, its title and where it stands, and to a screen reader why it cannot open yet')
+  assert.equal(text(bar).trim(), 'Step 1 of 4: Query & evaluation , In Progress Step 2 of 4: Details , Pending , finish Query & evaluation first Step 3 of 4: Receivers , Pending , finish Query & evaluation first Step 4 of 4: Mutes & access , Pending , finish Query & evaluation first', 'each step its number, its title and where it stands, and to a screen reader why it cannot open yet')
   // The steps open in order (since 2026-12-17): nothing is in step 1 yet, so
   // the three after it are locked, each naming the step to finish first. They
   // stay buttons a keyboard reaches, marked unavailable rather than disabled:
   // pressed, they stop at the step that holds them back, as Continue does.
   assert.deepEqual(steps(html).map(s => s.locked), [false, true, true, true])
-  assert.deepEqual(steps(html).map(s => s.after), [null, ', finish Query & condition first', ', finish Query & condition first', ', finish Query & condition first'])
+  assert.deepEqual(steps(html).map(s => s.after), [null, ', finish Query & evaluation first', ', finish Query & evaluation first', ', finish Query & evaluation first'])
   assert.match(bar, /<li class="ae-step is-locked"><button type="button" id="ae-step-2" class="ae-step-toggle" aria-controls="ae-step-2-panel" aria-disabled="true">/)
   assert.doesNotMatch(bar, /<button[^>]* disabled=""/, 'none is disabled outright')
   // Each step's face holds its name and standing whole in its title, the
   // showing step's too, for when the bar cuts them short or shows only the
   // marks: inside the button, whose name its words already are, so that it is
   // a tooltip only. A locked step's says why it is locked.
-  assert.deepEqual(steps(html).map(s => s.hover), ['Query & condition: In Progress', 'Evaluation & details: Pending; finish Query & condition first', 'Receivers: Pending; finish Query & condition first', 'Mutes & access: Pending; finish Query & condition first'])
+  assert.deepEqual(steps(html).map(s => s.hover), ['Query & evaluation: In Progress', 'Details: Pending; finish Query & evaluation first', 'Receivers: Pending; finish Query & evaluation first', 'Mutes & access: Pending; finish Query & evaluation first'])
   assert.doesNotMatch(html, /<button[^>]*class="ae-step-toggle"[^>]*title=/, 'no title on a step\'s button: it would be read again as its description')
   assert.doesNotMatch(html, /<li class="ae-step[^"]*" title=/, 'nor on its column: it would be read as the list item\'s name')
   assert.deepEqual(steps(html).map(s => s.said), ['Step 1 of 4: ', 'Step 2 of 4: ', 'Step 3 of 4: ', 'Step 4 of 4: '])
@@ -113,17 +121,21 @@ test('a new rule opens on the first of four steps, in production\'s order, and s
   const one = panel(html, 1)
   assert.ok(one.indexOf('class="ex-card ae-query-card"') < one.indexOf('id="ae-field-kind"'), 'the query comes first')
   assert.ok(one.indexOf('id="ae-field-kind"') < one.indexOf('id="ae-field-tiers"'), 'the type sits just above the thresholds')
-  assert.match(one, /<\/div><\/div><div class="ae-row"><div class="seg-toggle" role="radiogroup" aria-label="Alert type" id="ae-field-kind">[\s\S]*?<\/div><\/div><div class="ae-tiers" id="ae-field-tiers"/, 'with nothing between it and them')
+  assert.match(one, /<div class="ae-row"><div class="seg-toggle" role="radiogroup" aria-label="Alert type" id="ae-field-kind">[\s\S]*?<\/div><\/div><div class="ae-tiers" id="ae-field-tiers"/, 'the thresholds straight after the type')
+  // Both are headed "Condition", and the timings "Evaluation", each as step
+  // 3's Receivers: a label, then its help (the user's call, 2026-12-22).
+  assert.match(one, /<section class="ae-subsection" aria-labelledby="ae-sub-condition"><div class="ae-field"><h3 class="ae-label" id="ae-sub-condition">Condition<\/h3><p class="ae-hint">Alerts will fire when query results satisfy this condition, at Warning, at Critical, or both<\/p><\/div><div class="ae-row"><div class="seg-toggle"/)
+  assert.match(one, /<\/section><section class="ae-subsection" aria-labelledby="ae-sub-evaluation"><div class="ae-field"><h3 class="ae-label" id="ae-sub-evaluation">Evaluation<\/h3><p class="ae-hint">How often the query is checked, [^<]+<\/p><\/div><div class="ae-row ae-settings">/, 'the timings straight after the thresholds')
   // The step showing ends with its way on; the first has no Back. Nothing is
   // in step 1 yet, so Continue looks off (since 2026-12-17), its hover title
   // saying what is left; marked unavailable, not disabled, so a keyboard
   // still reaches it and a press stops there and says so. Each later step's
   // way on counts every step up to it, Save on the last all of them.
-  assert.match(panel(html, 1), /<button type="button" class="hbtn primary ae-step-next" aria-disabled="true" title="Query &amp; condition: 1 to finish\. Set a Warning or a Critical threshold, or both\.">Continue<svg/)
+  assert.match(panel(html, 1), /<button type="button" class="hbtn primary ae-step-next" aria-disabled="true" title="Query &amp; evaluation: 1 to finish\. Set a Warning or a Critical threshold, or both\.">Continue<svg/)
   assert.doesNotMatch(html, /ae-tier-clear/, 'no tier holds a value yet, so none has a cross')
   assert.doesNotMatch(panel(html, 1), /ae-step-back/)
-  assert.match(panel(html, 2), /class="hbtn primary ae-step-next" aria-disabled="true" title="Query &amp; condition: 1 to finish; Evaluation &amp; details: 1 to finish\. Set a Warning or a Critical threshold, or both\.">Continue<svg/)
-  assert.match(panel(html, 4), /<button type="button" class="hbtn primary ae-step-next" aria-disabled="true" title="Query &amp; condition: 1 to finish; Evaluation &amp; details: 1 to finish; Receivers: 1 to finish\. Set a Warning or a Critical threshold, or both\.">Save rule<\/button>/, 'the last step ends with Save, held as Continue is')
+  assert.match(panel(html, 2), /class="hbtn primary ae-step-next" aria-disabled="true" title="Query &amp; evaluation: 1 to finish; Details: 1 to finish\. Set a Warning or a Critical threshold, or both\.">Continue<svg/)
+  assert.match(panel(html, 4), /<button type="button" class="hbtn primary ae-step-next" aria-disabled="true" title="Query &amp; evaluation: 1 to finish; Details: 1 to finish; Receivers: 1 to finish\. Set a Warning or a Critical threshold, or both\.">Save rule<\/button>/, 'the last step ends with Save, held as Continue is')
   assert.doesNotMatch(html, /<button[^>]*class="hbtn primary ae-step-next"[^>]* disabled=""/, 'never disabled outright')
   // The head is the name, then the preview, folded where Cancel and Save stood
   // until 2026-12-16. A rule started from scratch has no sentence yet: it
@@ -188,17 +200,17 @@ test('a step opens once every step before it holds nothing missing', () => {
     current: 1,
     onOpen: noop,
     steps: [
-      { n: 1, title: 'Query & condition', issues: 1 },
-      { n: 2, title: 'Evaluation & details', done: true, lockedBy: 'Query & condition' },
-      { n: 3, title: 'Receivers', issues: 1, lockedBy: 'Query & condition' },
+      { n: 1, title: 'Query & evaluation', issues: 1 },
+      { n: 2, title: 'Details', done: true, lockedBy: 'Query & evaluation' },
+      { n: 3, title: 'Receivers', issues: 1, lockedBy: 'Query & evaluation' },
     ],
   }))
   assert.deepEqual([...bar.matchAll(/class="ae-step-face" title="([^"]*)"/g)].map(m => m[1].replace(/&amp;/g, '&')), [
-    'Query & condition: 1 to finish',
-    'Evaluation & details: Completed; finish Query & condition first',
-    'Receivers: 1 to finish; finish Query & condition first',
+    'Query & evaluation: 1 to finish',
+    'Details: Completed; finish Query & evaluation first',
+    'Receivers: 1 to finish; finish Query & evaluation first',
   ])
-  assert.match(text(bar), /Step 3 of 3: Receivers , 1 to finish , finish Query & condition first/)
+  assert.match(text(bar), /Step 3 of 3: Receivers , 1 to finish , finish Query & evaluation first/)
   // What is left, once it shows, takes the standing's line, the showing
   // step's too, in critical ink (alert-editor.css); a done step stays
   // Completed, locked or not.
@@ -207,7 +219,7 @@ test('a step opens once every step before it holds nothing missing', () => {
 
 test('what a stop tells a screen reader stands until the draft next changes', () => {
   const draft = { name: '' }
-  const first = nextStopNote(null, draft, 'Evaluation & details: 1 to finish. Name the rule.')
+  const first = nextStopNote(null, draft, 'Details: 1 to finish. Name the rule.')
   assert.equal(liveStopNote(first, draft), first, 'said of this draft, it stands')
   assert.equal(liveStopNote(first, { ...draft, name: 'x' }), null, 'any edit retires it')
   assert.equal(liveStopNote(first, { ...draft }), null, 'even one that changes nothing it named: it never comes back by itself')
@@ -225,12 +237,12 @@ test('a stored rule with something missing opens held at it, as a new one does',
     const bar = steps(html)
     assert.deepEqual(bar.map(s => s.locked), [false, true, true, true])
     assert.deepEqual(bar.map(s => s.tick), [false, true, true, true], 'done before, done still')
-    assert.deepEqual(bar.slice(1).map(s => s.hover), ['Evaluation & details', 'Receivers', 'Mutes & access'].map(t => `${t}: Completed; finish Query & condition first`))
-    assert.ok(bar.slice(1).every(s => s.after === ', finish Query & condition first'))
+    assert.deepEqual(bar.slice(1).map(s => s.hover), ['Details', 'Receivers', 'Mutes & access'].map(t => `${t}: Completed; finish Query & evaluation first`))
+    assert.ok(bar.slice(1).every(s => s.after === ', finish Query & evaluation first'))
     // Its Continue looks off, as a new rule's does, saying why: the parser's
     // reason, without the whole query its words quote; those stay under the
     // query, in the Code tab it opens on.
-    assert.match(panel(html, 1), /class="hbtn primary ae-step-next" aria-disabled="true" title="Query &amp; condition: 1 to finish\. The query cannot be parsed: unexpected token &quot;\[&quot;; want &quot;\)&quot;\.">Continue<svg/)
+    assert.match(panel(html, 1), /class="hbtn primary ae-step-next" aria-disabled="true" title="Query &amp; evaluation: 1 to finish\. The query cannot be parsed: unexpected token &quot;\[&quot;; want &quot;\)&quot;\.">Continue<svg/)
     assert.match(text(panel(html, 1)), /cannot parse "sum\(increase/)
   }
 })
@@ -323,11 +335,11 @@ test('a way on that cannot go on says what holds it', () => {
   // thing missing (since 2026-12-17). Nothing missing, nothing held.
   const missing = { 1: 0, 2: 1, 3: 2, 4: 0 }
   const missingIn = n => missing[n]
-  const titles = [null, 'Query & condition', 'Evaluation & details', 'Receivers', 'Mutes & access']
+  const titles = [null, 'Query & evaluation', 'Details', 'Receivers', 'Mutes & access']
   const firstIn = k => `the first of step ${k}`
   assert.equal(heldNote(1, missingIn, titles, firstIn), '', 'step 1 holds nothing missing: its Continue goes on')
-  assert.equal(heldNote(2, missingIn, titles, firstIn), 'Evaluation & details: 1 to finish. the first of step 2')
-  assert.equal(heldNote(4, missingIn, titles, firstIn), 'Evaluation & details: 1 to finish; Receivers: 2 to finish. the first of step 2', 'Save counts every step, and names the first thing missing')
+  assert.equal(heldNote(2, missingIn, titles, firstIn), 'Details: 1 to finish. the first of step 2')
+  assert.equal(heldNote(4, missingIn, titles, firstIn), 'Details: 1 to finish; Receivers: 2 to finish. the first of step 2', 'Save counts every step, and names the first thing missing')
   assert.equal(heldNote(4, () => 0, titles, firstIn), '', 'a rule with nothing missing saves')
 })
 

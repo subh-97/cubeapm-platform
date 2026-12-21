@@ -195,7 +195,7 @@ const configOf = (d) => {
 }
 
 /**
- * One destination card, said briefly as the Contact points tab says a
+ * One destination card, said briefly as the Receiver groups tab says a
  * receiver: `{ label, target }`, "Webhook" / "hooks.slack.com", the target ''
  * while the card holds none. The title of a rule's own card in step 3.
  */
@@ -618,7 +618,7 @@ export function fixUnsupportedVariables(query) {
     .replace(/\$__(cube_apm_\w+)/g, '$1')
 }
 
-/** "Slack #payments-oncall · Email oncall@x.io": where a contact point sends, for its option in Notify. */
+/** "Slack #payments-oncall · Email oncall@x.io": where a receiver group sends, for its option in Notify. */
 export function contactPointText(group, lookups) {
   return effectiveReceivers({ config: { receiver_group_ids: [group.id] } }, [group])
     .map(r => { const s = receiverSummary(r, lookups); return [s.label, s.target].filter(Boolean).join(' ') })

@@ -1,7 +1,7 @@
 // The Notifications tab's rows (production's Notification History;
 // docs/alerts/DESIGN.md D12). Production's record says which rule, which raw
 // receiver, a status and an empty "details" — never whether the message was
-// about firing or resolving, never which contact point it belonged to. These
+// about firing or resolving, never which receiver group it belonged to. These
 // rows say both, and why a message was held or failed.
 //
 // Two columns where production has one: Event is what the message was about
@@ -18,7 +18,7 @@ export const LOG_FACETS = [
   { key: 'status', title: 'Status' },
   { key: 'event', title: 'Event' },
   { key: 'group', title: 'Group' },
-  { key: 'contact', title: 'Contact point' },
+  { key: 'contact', title: 'Receiver group' },
   { key: 'integration', title: 'Integration' },
 ]
 export const ONE_OFF = 'one-off'

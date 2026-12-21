@@ -64,7 +64,7 @@ test('the whole rule is one sentence a reviewer can read without opening a secti
     + 'Notify Payments on-call and remind every hour while it fires.')
 })
 
-test('the sentence names an endpoint\'s service, a host, several contact points, and saying nothing when nobody is told', () => {
+test('the sentence names an endpoint\'s service, a host, several receiver groups, and saying nothing when nobody is told', () => {
   const ep = { ...paymentErrors, scope: { service: 'payment-service', endpoint: 'POST /v1/payments' }, tiers: { warning: { op: '>', threshold: 0.1 } },
     contactPoints: [{ name: 'Payments on-call' }, { name: 'Infra paging' }], receivers: [{ oneOff: true }], repeatSec: 14400 }
   assert.equal(ruleSentence(ep),

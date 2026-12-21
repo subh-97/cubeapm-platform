@@ -53,7 +53,7 @@ test('chosen Receiver Groups: their receivers read-only, Add more, no Add Receiv
   assert.match(text(list[2]), /Slack \S+ · sends resolved PagerDuty Payments · sends resolved/)
   assert.match(html, /<button type="button" class="ae-link" aria-expanded="false" aria-controls="ae-rgroup-11-cards">/)
   assert.match(html, /<div id="ae-rgroup-11-cards" class="ae-rgroup-cards" hidden="">\s*<\/div>/, 'no cards until shown')
-  assert.match(html, /<a class="ae-link" href="\/alerts\?tab=receiver-groups" target="_blank" rel="noreferrer">Edit in Contact points/)
+  assert.match(html, /<a class="ae-link" href="\/alerts\?tab=receiver-groups" target="_blank" rel="noreferrer">Edit in Receiver groups/)
   const two = rendered({ ...draft, receiverGroupIds: [11, 12], destinations: [] })
   assert.equal((two.html.match(/aria-label="Remove (Payments on-call|Checkout on-call)"/g) ?? []).length, 2, 'each Remove names its group')
   assert.match(two.html, /aria-label="Receivers, row 2"/, 'each select carries the visible label')
@@ -89,7 +89,7 @@ test('a rule stored with groups and its own receivers keeps both, its own editab
   const draft = { ...setTier(blankDraft(), 'critical', { value: '3' }), name: 'x', receiverGroupIds: [11], destinations: [own] }
   const { html } = rendered(draft)
   assert.equal((html.match(/<ul class="ae-rgroup-list"/g) ?? []).length, 1, 'the group\'s, listed under its row')
-  assert.match(html, /class="ae-dest" id="ae-field-destination-0"/, 'its own card is editable, anchored at its draft index')
+  assert.match(html, /class="ae-dest is-fill" id="ae-field-destination-0"/, 'its own card is editable, anchored at its draft index')
   assert.match(html, /aria-label="Delete receiver 1, Email"/, 'numbered from 1, apart from the groups\'')
   assert.match(text(html), /Custom Sent as well as the Receiver Groups above/)
   assert.deepEqual(ruleFromDraft(draft).receiver.email_configs.map(c => c.to), ['a@b.io'])
@@ -123,7 +123,16 @@ test('a card says "Not set" until its target is chosen, whatever stand-in the su
   }
   const email = rendered({ ...blankDraft(), destinations: [{ ...newDestination('email'), to: 'a@b.io, c@d.io' }] }).html
   assert.match(email, /class="ae-dest-title-target"[^>]*>2 recipients</)
-  // The contact point drawer renders the card editable but untitled.
+  // The receiver group drawer renders the card editable but untitled.
   const drawer = renderToStaticMarkup(<DestinationCard index={0} dest={newDestination('webhook')} lookups={lookups} onChange={() => {}} onRemove={() => {}} />)
   assert.doesNotMatch(drawer, /ae-dest-title|role="group"/)
+})
+
+test('step 3\'s cards take the card\'s width; the drawer\'s keep their fixed widths', () => {
+  const own = rendered({ ...blankDraft(), destinations: [newDestination('slack')] }).html
+  assert.match(own, /class="ae-dest is-fill"/)
+  assert.doesNotMatch(own.slice(own.indexOf('class="ae-dest is-fill"')), /class="ex-select" style="width:/, 'no select in the card fixed to a width')
+  const drawer = renderToStaticMarkup(<DestinationCard index={0} dest={newDestination('slack')} lookups={lookups} onChange={() => {}} onRemove={() => {}} />)
+  assert.doesNotMatch(drawer, /is-fill/)
+  assert.match(drawer, /class="ex-select" style="width:256px"/, 'the type select keeps its width in the drawer')
 })

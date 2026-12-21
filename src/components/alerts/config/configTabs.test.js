@@ -1,5 +1,5 @@
 // The configuration tabs and their drawers (docs/alerts/DESIGN.md D9, D10),
-// rendered from the real seed: what each contact point and schedule says about
+// rendered from the real seed: what each receiver group and schedule says about
 // itself, which Delete is refused and why, and what a Save says it changes.
 // What a click does is checked in the browser.
 
@@ -26,11 +26,11 @@ const withUnused = () => {
 const alertsOf = state => ({ ...alertsFor(state, null), actions: {} })
 const items = html => html.split('<li class="cfg-item').slice(1)
 
-test('contact points: the failing one first, with its error, and every count is its rules', () => {
+test('receiver groups: the failing one first, with its error, and every count is its rules', () => {
   const state = withUnused()
   const alerts = alertsOf(state)
   const html = render(<ContactPointsTab alerts={alerts} setToast={noop} />)
-  assert.match(text(html), /8 contact points · 1 failing/)
+  assert.match(text(html), /8 receiver groups · 1 failing/)
   const rows = items(html)
   assert.match(rows[0], /Infra paging/)
   assert.match(rows[0], /is-failing/)
@@ -43,31 +43,31 @@ test('contact points: the failing one first, with its error, and every count is 
   }
 })
 
-test('a contact point in use cannot be deleted, and says why; one in use by nothing can', () => {
+test('a receiver group in use cannot be deleted, and says why; one in use by nothing can', () => {
   const html = render(<ContactPointsTab alerts={alertsOf(withUnused())} setToast={noop} />)
   const rows = items(html)
   const used = rows.find(r => r.includes('>Payments on-call</button>'))
-  assert.match(used, /aria-disabled="true" title="Used by 3 rules: move them to another contact point first\."/)
+  assert.match(used, /aria-disabled="true" title="Used by 3 rules: move them to another receiver group first\."/)
   const spare = rows.find(r => r.includes('>Spare pager</button>'))
   assert.match(text(spare), /Not used by any rule/)
   assert.match(spare, /title="Delete Spare pager"/)
   assert.doesNotMatch(spare, /aria-disabled="true" title=/)
 })
 
-test('a contact point\'s Save says how many rules it re-routes; a new one just saves', () => {
+test('a receiver group\'s Save says how many rules it re-routes; a new one just saves', () => {
   const state = alertsSeed()
   const alerts = alertsOf(state)
   const payments = state.receiverGroups.find(g => g.id === 11)
   const edit = render(<ContactPointDrawer mode="edit" group={payments} usedBy={usageByContactPoint(alerts.rules).get(11)} others={[]} lookups={alerts.lookups} onSave={noop} onDelete={noop} onClose={noop} />)
   assert.match(edit, />Save · changes routing for 3 rules</)
-  assert.match(edit, /aria-disabled="true" title="Used by 3 rules: move them to another contact point first\."/)
+  assert.match(edit, /aria-disabled="true" title="Used by 3 rules: move them to another receiver group first\."/)
   // Each integration is production's receiver card, its type in "Receiver Type".
   assert.deepEqual([...edit.matchAll(/aria-label="Receiver Type, receiver \d+"[\s\S]*?>([^<]+)</g)].map(m => m[1]), ['Slack', 'PagerDuty'])
   assert.deepEqual([...edit.matchAll(/class="cfg-type"[^>]*>(?:<svg[\s\S]*?<\/svg>)?([^<]+)</g)].map(m => m[1]),
     ['Email', 'Slack', 'PagerDuty', 'Jira', 'Opsgenie', 'Google Chat', 'Microsoft Teams', 'Webhook'])
   const fresh = render(<ContactPointDrawer mode="new" group={null} usedBy={[]} others={[]} lookups={alerts.lookups} onSave={noop} onDelete={noop} onClose={noop} />)
-  assert.match(fresh, />Save contact point</)
-  assert.match(fresh, /New contact point/)
+  assert.match(fresh, />Save receiver group</)
+  assert.match(fresh, /New receiver group/)
   assert.doesNotMatch(fresh, />Delete</)
 })
 

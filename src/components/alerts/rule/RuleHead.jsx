@@ -72,7 +72,8 @@ export default function RuleHead({ view, nowSec, onSnooze, onPause, onResume, on
       </div>
       <p className="alr-head-sentence">
         {ruleDescription(view)}
-        <span className="alr-head-group" title="The rule's group">{view.group}</span>
+        {/* No group chip after it: the crumbs name the group (the user's
+            call, 2026-12-22; D5 revised). */}
       </p>
       {note && <p className="alr-head-note">{note}</p>}
       {view.state === 'error' && view.lastError && (

@@ -80,7 +80,7 @@ export function templateDisplay(text) {
  */
 export const WEBHOOK_VARIABLES = [
   { name: '.Status', description: '"firing" or "resolved"', example: 'firing' },
-  { name: '.Receiver', description: 'The contact point the message went to', example: 'Payments on-call' },
+  { name: '.Receiver', description: 'The receiver group the message went to', example: 'Payments on-call' },
   { name: '.CommonLabels.alertname', description: 'The rule\'s name, when every alert in the message shares it', example: 'payment-service error rate' },
   { name: '.CommonLabels.severity', description: '"critical" for the critical tier; absent otherwise', example: 'critical' },
   { name: '.CommonAnnotations.summary', description: 'The rule\'s summary line, if it has one (set by a template, or stored with the rule)', example: 'payment-service is failing 13.85% of requests' },

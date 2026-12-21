@@ -209,7 +209,7 @@ export default function RuleDefinition({ view, nowSec, muteGroups = [], lookups 
       <section className="panel alr-def-section" aria-labelledby="alr-def-notifies">
         <div className="panel-head is-divided"><span id="alr-def-notifies">Notifies</span></div>
         <div className="alr-def-body">
-          {byContactPoint.size === 0 ? <p className="alr-muted">No one: this rule has no contact point.</p> : (
+          {byContactPoint.size === 0 ? <p className="alr-muted">No one: this rule has no receivers.</p> : (
             <ul className="alr-cp-list">
               {[...byContactPoint.values()].map(cp => (
                 <li key={cp.name}>

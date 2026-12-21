@@ -48,6 +48,13 @@ function quietly(fn) {
   }
 }
 
+// The banner, from its frame to its close: the Evidence group's and its own.
+function bannerOf(html) {
+  const at = html.indexOf('class="incident-banner')
+  if (at < 0) return ''
+  return html.slice(at, html.indexOf('</div></div>', html.indexOf('aria-label="Evidence"', at)))
+}
+
 function page(id, search = '') {
   return quietly(() => renderToStaticMarkup(
     <MemoryRouter initialEntries={[`/alerts/${id}${search}`]}>
@@ -77,7 +84,8 @@ test('the head names the rule, says it as describe.js\'s sentence, and labels ev
   const v = view(501)
   const html = page(501)
   assert.match(html, new RegExp(`<h1 class="alr-head-name" title="${esc(v.name)}">${esc(v.name)}</h1>`))
-  assert.ok(html.includes(`<p class="alr-head-sentence">${esc(ruleDescription(v))}<span`), 'the sentence')
+  assert.ok(html.includes(`<p class="alr-head-sentence">${esc(ruleDescription(v))}</p>`), 'the sentence, and no group chip after it (the crumbs name the group; the user\'s call, 2026-12-22)')
+  assert.doesNotMatch(html, /alr-head-group/)
   assert.match(ruleDescription(v), /^From templates, alert when /, 'made from a template, it says so first')
   assert.match(html, /State: Firing \(critical\)/)
   const labels = buttons(head(html)).map(b => b.text)
@@ -122,8 +130,12 @@ test('a synthetic monitor\'s rule says which monitor it came from, and stays edi
 test('a firing rule\'s banner is its sentence, with the ways out as labelled buttons', () => {
   const v = view(501)
   const html = page(501)
-  const banner = html.slice(html.indexOf('class="incident-banner alr-banner'), html.indexOf('role="tablist"'))
+  const banner = bannerOf(html)
   assert.ok(banner.startsWith('class="incident-banner alr-banner"'), 'red: it fires critical')
+  // Inside Overview, above its charts, not over the tabs (the user's call,
+  // 2026-12-22): the page opens on Overview, so it is seen first still.
+  const panel = html.indexOf('role="tabpanel"')
+  assert.ok(html.indexOf('role="tablist"') < panel && panel < html.indexOf('class="incident-banner'), 'in the Overview panel, under the tabs')
   const sentence = /<p class="alr-banner-sentence">([\s\S]*?)<\/p>/.exec(banner)[1]
   assert.equal(text(sentence), bannerSentence(v, nowSec, rootCauseFor('payment-service')).text)
   assert.match(text(sentence), /Likely cause: Redis connection pool exhaustion \(redis\.0\)\./)
@@ -246,13 +258,13 @@ test('Instances: each row offers the ways out its own labels reach, a host serie
 test('a notification for one host puts that host in the banner; the whole rule does not pick one', () => {
   const v = view(515)
   const target = instanceRows(v, alerts.seriesFor(515)).filter(r => r.ids.length).at(-1)
-  const banner = html => html.slice(html.indexOf('class="incident-banner'), html.indexOf('role="tablist"'))
+  const banner = bannerOf
   const picked = buttons(banner(page(515, `?alert_id=${target.ids[0]}`)))
   assert.deepEqual(picked.map(b => b.text), [`Open ${target.labels['host.name']}`, 'Open in Explore'])
   assert.deepEqual(buttons(banner(page(515))).map(b => b.text), ['Open in Explore'])
 })
 
-test('Notifications: the shared log, each send saying its event, contact point and integration, and status in our words', () => {
+test('Notifications: the shared log, each send saying its event, receiver group and integration, and status in our words', () => {
   const log = id => alerts.log.filter(r => String(r.rule_id) === String(id))
   const failed = render(<RuleNotifications view={view(514)} log={log(514)} nowSec={nowSec} lookups={alerts.lookups} />)
   assert.match(failed, /class="nlog compact"/, 'the Notifications tab\'s log, without the Rule column')

@@ -36,11 +36,11 @@ const TEMPLATES_PATH = routeUrl({ view: 'alertTemplates' })
 
 // Which step a field belongs to, for the "N to finish" in the bar and for
 // going to a field from the sentence or the list of what is missing.
-const SECTION_OF = field => (/^(query|kind|tiers|tier-)/.test(field) ? 1
-  : /^(name|group|tag-|forSec|intervalSec|repeatSec)/.test(field) ? 2
+const SECTION_OF = field => (/^(query|kind|tiers|tier-|forSec|intervalSec|repeatSec)/.test(field) ? 1
+  : /^(name|group|tag-)/.test(field) ? 2
     : /^(notify|destination-)/.test(field) ? 3 : 4)
 const STEPS = 4
-const STEP_TITLES = { 1: 'Query & condition', 2: 'Evaluation & details', 3: 'Receivers', 4: 'Mutes & access' }
+const STEP_TITLES = { 1: 'Query & evaluation', 2: 'Details', 3: 'Receivers', 4: 'Mutes & access' }
 // What shows inline before the first Save: only what was typed wrong. What is
 // missing waits until someone tries to save, leaves the step it is in, or
 // tries to go on past it, so a new rule does not open red.
@@ -48,11 +48,12 @@ const EARLY = field => /^(query|tier-|tag-)/.test(field)
 // Where a link to a field lands, short of a control marked for it
 // (`data-ae-focus`): the field's first control that takes a value. Not a tab
 // (pressed, it would switch the datasource or the editor), an InfoTip (focus
-// opens its bubble), a card's head (Send test, Remove), a radio left unchecked
+// opens its bubble), a card's head (Send test, Remove; a mute window's Delete,
+// on review 2026-12-22), a radio left unchecked
 // (pressed, it would switch the choice), nor one switched off (on review,
 // 2026-12-17: Continue and the bar reach a field this way now).
 const CONTROL = 'input, textarea, select, button'
-const LANDING = `:is(${CONTROL}):not([role="tab"], .infotip-btn, .ae-dest-head *, [role="radio"]:not([aria-checked="true"]), [aria-disabled="true"], :disabled)`
+const LANDING = `:is(${CONTROL}):not([role="tab"], .infotip-btn, .ae-dest-head *, .ae-mute-head *, [role="radio"]:not([aria-checked="true"]), [aria-disabled="true"], :disabled)`
 
 const isPlain = e => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)
 

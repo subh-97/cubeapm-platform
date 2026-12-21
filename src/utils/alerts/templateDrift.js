@@ -57,8 +57,8 @@ export function templateDrift(draft, t) {
       }
     }
   }
-  if (draft.forSec !== tpl.forSec) out.push({ key: 'forSec', label: 'Fire after', from: timing(tpl.forSec), to: timing(draft.forSec), step: 2 })
-  if (draft.intervalSec !== tpl.intervalSec) out.push({ key: 'intervalSec', label: 'Check every', from: formatDuration(tpl.intervalSec), to: formatDuration(draft.intervalSec), step: 2 })
+  if (draft.forSec !== tpl.forSec) out.push({ key: 'forSec', label: 'Fire after', from: timing(tpl.forSec), to: timing(draft.forSec), step: 1 })
+  if (draft.intervalSec !== tpl.intervalSec) out.push({ key: 'intervalSec', label: 'Check every', from: formatDuration(tpl.intervalSec), to: formatDuration(draft.intervalSec), step: 1 })
   return out
 }
 

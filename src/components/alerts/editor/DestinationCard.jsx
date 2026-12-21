@@ -50,7 +50,10 @@ function webhookWarning(url) {
  * is named for its group (`groupName`), "Payments on-call receiver 1", to a
  * screen reader, the group's row above saying it to the eye.
  */
-export default function DestinationCard({ index, anchor = index, dest, onChange, onRemove, lookups, problem, autoFocus = false, readOnly = false, groupName = null, titled = false }) {
+export default function DestinationCard({ index, anchor = index, dest, onChange, onRemove, lookups, problem, autoFocus = false, readOnly = false, groupName = null, titled = false, fill = false }) {
+  // In the rule editor's step 3 every field takes the card's width (the user's
+  // call, 2026-12-22); the receiver group drawer keeps its fixed widths.
+  const w = px => (fill ? undefined : px)
   const id = useId()
   // A card just added takes focus at its first field: the button that added
   // it sits below the cards, so otherwise the keyboard is left past the very
@@ -81,7 +84,7 @@ export default function DestinationCard({ index, anchor = index, dest, onChange,
   })
   const label = LABEL[dest.type] ?? 'Receiver'
   const who = groupName ? `${groupName} receiver ${index + 1}` : `receiver ${index + 1}`
-  // Titled in the rule editor's step 3 only; the contact point drawer's
+  // Titled in the rule editor's step 3 only; the receiver group drawer's
   // integrations keep their own frame (on review).
   const summary = titled && !readOnly ? destSummary(dest, lookups) : null
   const issue = destinationProblem(dest)
@@ -111,7 +114,7 @@ export default function DestinationCard({ index, anchor = index, dest, onChange,
           onChange={v => set({ channel: v })}
           disabled={readOnly}
           ariaLabel="Recipient"
-          width={260}
+          width={w(260)}
         />
         <RefreshLink what="channels" count={(lookups.slackChannels ?? []).length} onRefreshed={setRefreshed} disabled={readOnly} />
       </div>
@@ -150,7 +153,7 @@ export default function DestinationCard({ index, anchor = index, dest, onChange,
             onChange={v => set({ project: v, issueType: '' })}
             disabled={readOnly}
             ariaLabel="Project"
-            width={260}
+            width={w(260)}
           />
           <RefreshLink what="projects" count={(lookups.jiraProjects ?? []).length} onRefreshed={setRefreshed} disabled={readOnly} />
         </div>
@@ -164,7 +167,7 @@ export default function DestinationCard({ index, anchor = index, dest, onChange,
             onChange={v => set({ issueType: v })}
             disabled={readOnly || !jira}
             ariaLabel="Issue Type"
-            width={260}
+            width={w(260)}
           />
           <RefreshLink what="issue types" count={jira?.issueTypes.length ?? 0} onRefreshed={setRefreshed} disabled={readOnly || !jira} />
         </div>
@@ -181,7 +184,7 @@ export default function DestinationCard({ index, anchor = index, dest, onChange,
           searchable
           disabled={readOnly}
           ariaLabel="Team"
-          width={260}
+          width={w(260)}
         />
       </div>
     )
@@ -267,7 +270,7 @@ export default function DestinationCard({ index, anchor = index, dest, onChange,
   return (
     <div
       ref={rootRef}
-      className={`ae-dest${problem ? ' invalid' : ''}${readOnly ? ' is-readonly' : ''}`}
+      className={`ae-dest${problem ? ' invalid' : ''}${readOnly ? ' is-readonly' : ''}${fill ? ' is-fill' : ''}`}
       id={readOnly ? undefined : `ae-field-destination-${anchor}`}
       tabIndex={-1}
       role={summary || readOnly ? 'group' : undefined}
@@ -294,7 +297,7 @@ export default function DestinationCard({ index, anchor = index, dest, onChange,
             onChange={type => { if (type !== dest.type) set(newDestination(type)) }}
             disabled={readOnly}
             ariaLabel={`Receiver Type, ${who}`}
-            width={256}
+            width={w(256)}
           />
         </div>
         {/* Test is off while the card can't send, as production's is; its

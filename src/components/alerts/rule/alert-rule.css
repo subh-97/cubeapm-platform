@@ -49,10 +49,6 @@
 }
 .alr-head-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; flex-wrap: wrap; }
 .alr-head-sentence { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); }
-.alr-head-group {
-  display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 99px;
-  background: var(--panel); color: var(--text-muted); font-size: 11px; vertical-align: 1px;
-}
 .alr-head-note { margin: 0; font-size: 11.5px; color: var(--text-muted); }
 .alr-head-error {
   display: flex; align-items: flex-start; gap: 7px; margin: 2px 0 0; padding: 7px 10px;
@@ -62,7 +58,13 @@
 .alr-head-error strong { color: var(--text-primary); font-weight: 600; }
 
 /* The incident banner wraps: a sentence, then the ways out. */
-.alr-banner { flex-direction: column; align-items: stretch; gap: 8px; padding: 9px 12px; margin-bottom: 10px; }
+/* The top of Overview since 2026-12-22 (the user's call): 16px over the chart, as
+   Overview's blocks stand apart. */
+.alr-banner { flex-direction: column; align-items: stretch; gap: 8px; padding: 9px 12px; margin-bottom: 16px; }
+/* No fill, the chart card's light border and corners (the user's call,
+   2026-12-22): severity is the pulsing dot's alone, which status.js's tokens
+   colour; the shared incident banner elsewhere keeps its tint. */
+.alr-banner, .alr-banner.warn { background: none; border: 1px solid var(--card-border); border-radius: var(--radius-lg); }
 .alr-banner-text { display: flex; align-items: baseline; gap: 9px; min-width: 0; }
 .alr-banner-text .incident-pulse { align-self: center; }
 .alr-banner-sentence { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-primary); }

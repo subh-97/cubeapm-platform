@@ -1,7 +1,7 @@
 // The Alerts store (docs/alerts/DESIGN.md D15, D16; signed off as Q9). Risks:
 // an edit that does not survive a reload, a reload that freezes the seed's
 // relative times, an Undo that restores the wrong thing, and a deletion that
-// strands rules (a contact point still in use).
+// strands rules (a receiver group still in use).
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -117,7 +117,7 @@ test('a deleted rule comes back with Undo; a saved new rule gets the next id and
   assert.equal(rule(store, 501).name, 'renamed')
 })
 
-test('a contact point or mute schedule still in use cannot be deleted', () => {
+test('a receiver group or mute schedule still in use cannot be deleted', () => {
   const store = createAlertsStore({ storage: memoryStorage() })
   assert.equal(store.actions.removeReceiverGroup(7), null, 'rule 437 sends to it')
   store.actions.remove(437)

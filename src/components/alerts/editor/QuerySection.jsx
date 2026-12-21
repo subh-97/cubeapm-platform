@@ -8,13 +8,14 @@ import { radioGroupKeyDown } from '@/components/alerts/shared/alertShared'
 import {
   setKind, setDatasource, setTab, setEditor, setTier, needsClosingPipe, queryOf, fixUnsupportedVariables,
 } from '@/utils/alerts/editorDraft'
+import { EvaluationSettings } from './DetailsSection'
 import TierRows from './TierRows.jsx'
 
 const ANOMALY_ONLY_METRICS = 'Anomaly rules watch Metrics only.'
 const MOBILE_DEFERRED = 'Mobile alerts aren\'t available yet'
 
 /**
- * Section 1, Query & condition (docs/alerts/DESIGN.md D6, D7): what the rule
+ * Section 1, Query & evaluation (docs/alerts/DESIGN.md D6, D7, D8): what the rule
  * watches and when it fires.
  *
  * The query editors are Explore's own — Production renders the same editor
@@ -115,7 +116,14 @@ export default function QuerySection({ draft, onDraft, view, range, problems, on
       )}
 
       {/* The type, with the thresholds it decides: a value against a
-          threshold, or deviations from the expected band. */}
+          threshold, or deviations from the expected band. Headed as step 3's
+          Receivers is (the user's call, 2026-12-22; D6), its help production's
+          Condition's. */}
+      <section className="ae-subsection" aria-labelledby="ae-sub-condition">
+      <div className="ae-field">
+        <h3 className="ae-label" id="ae-sub-condition">Condition</h3>
+        <p className="ae-hint">Alerts will fire when query results satisfy this condition, at Warning, at Critical, or both</p>
+      </div>
       <div className="ae-row">
         <div className="seg-toggle" role="radiogroup" aria-label="Alert type" id="ae-field-kind" onKeyDown={radioGroupKeyDown}>
           {[['static', 'Static'], ['anomaly', 'Anomaly']].map(([k, label]) => {
@@ -147,6 +155,11 @@ export default function QuerySection({ draft, onDraft, view, range, problems, on
         problems={problems}
         onTier={(name, patch) => onDraft(setTier(draft, name, patch))}
       />
+      </section>
+
+      {/* When the thresholds are checked and fire: in this step since
+          2026-12-22 (the user's call; D8). */}
+      <EvaluationSettings draft={draft} onDraft={onDraft} />
     </div>
   )
 }

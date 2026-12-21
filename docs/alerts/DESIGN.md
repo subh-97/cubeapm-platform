@@ -497,8 +497,24 @@ explains.
 - **Logs for a service rule** lands empty, because the Logs mock names the service `payment` and
   holds no payment error records. A log-source rule (504) lands on its records.
 - **Compare** offers Off or Previous period.
+- **Revised 2026-12-22 (the user's calls): the banner moves into Overview, unfilled; the head names no group.**
+  - **Production:** no banner and no group on the rule page (above).
+  - **Options:** (a) as drawn above: the banner between the head and the tabs, on every tab, and
+    the group as a chip after the head's sentence; (b) the banner at the top of Overview only,
+    and no chip.
+  - **Chosen:** (b), both the user's calls. The page opens on Overview, so the banner is still
+    the first thing under the tabs; Instances, Notifications and Definition open on their own
+    content. The crumbs ("Alerts / Payments / …") already name the group. In Overview the banner has
+    no fill, the chart card's light border and corners, 16px over the chart (the user's call,
+    the same day); its severity is the pulsing dot's, red or amber.
+  - **The cost:** the banner's ways out (service, traces, logs, errors, Explore) are a tab away
+    from Instances and Definition; the group is not read with the rule's sentence.
 
 ## D6. The editor: one page, production's four stages as sections, a preview that stays in view
+
+*Since 2026-12-22 (the user's call; D8 revised) the steps are "Query & evaluation", "Details",
+"Receivers" and "Mutes & access", the timings in the first; this section's earlier text keeps
+the titles it was written with.*
 
 Production's editor is a four-step wizard:
 
@@ -809,7 +825,7 @@ on the mark; see "the bar as the user's reference draws one" below.)*
   is filled while it shows) and kept no empty line under the titles for it (*the user's call,
   2026-12-16: it was a line of its own, kept under every title*); since 2026-12-17 each mark leads
   its column and every step keeps three lines under it, the last of them where it stands (see the
-  revision below). The bar is inset 18px above and 7px below, the marks low and the words close
+  revision below). The bar is inset 18px above and 11px below (7px until 2026-12-22, the user's call), the marks low and the words close
   over the hairline (the user's calls). Short of room a line gives way, to an ellipsis, and is
   whole in the step's hover title, the showing step's too (*on review*). The title is on the step's face, inside the button, where it is a
   tooltip only: on the button a screen reader reads it again as the button's description, and on
@@ -858,7 +874,8 @@ on the mark; see "the bar as the user's reference draws one" below.)*
     critical ink in their place, the showing step's too. The mark says the same in shape, 22px
     round: a white check on the brand once done, a 2px brand ring round a 10px brand dot while
     showing, a pale brand disc (the brand 28% into the card) otherwise; it holds no numeral, the
-    first line does. A 1px line runs from 4px past each mark to 4px short of the next, level with
+    first line does. A 1px line runs from 4px past each mark to 4px short of the next (3px and touching both since
+    2026-12-22, the user's call), level with
     their centres: `--border-strong`, the brand once the step before it is complete. Steps 1 to 3
     share the width and the last is as wide as its words (a quarter at most), so the first mark
     sits on the fields' left edge and the last words end as far from the panel's right; every
@@ -910,7 +927,9 @@ on the mark; see "the bar as the user's reference draws one" below.)*
     showing, once it shows, is drawn on its mark at every width, a critical ring and a "!" at its
     shoulder, as the narrow bar drew it since 2026-12-16 (*ours*: the count had no other place).
     The bar is 112px, 24px less; 110px once "Step N" sat 4px over the title rather than 6px
-    (the user's call, the same day); 108px at 2px (the user's call, 2026-12-18).
+    (the user's call, the same day); 108px at 2px (the user's call, 2026-12-18); 112px with 4px more under the words (the user's
+    call, 2026-12-22); 106.5px with the marks a quarter smaller, 16.5px
+    round, their ring 1.5px round a 7.5px dot and the check 9px (the user's call, the same day).
     - **Production:** antd's Steps say no state in words (above).
     - **Options:** (a) keep the line; (b) drop it, and with it "N to finish"; (c) drop it and
       draw what is left on the mark, as narrow.
@@ -1193,6 +1212,25 @@ condition already holding is already firing.
     The tags keep their key and value widths (not asked).
   - **The cost:** on a wide window a select's few characters ("1m") sit in a long field, and
     a name line runs past a comfortable measure.
+- **The timings move to step 1.** **Revised 2026-12-22 (the user's call).**
+  - **Production:** Check every, Fire after and Re-notify every open its Settings step, with
+    the name and the group; the query and its thresholds are a step before.
+  - **Options:** (a) keep them in step 2 with the name, tags and description; (b) put them in
+    step 1, under the thresholds, the steps renamed "Query & evaluation" and "Details".
+  - **Chosen:** (b), the user's call: how often the rule is checked and how long a breach
+    holds before firing are read against the thresholds and the preview above them, so they
+    stand where those are set. Step 1 is "Query & evaluation", step 2 "Details" (the user's
+    "Query & Evaluation", in the steps' sentence case). The row keeps its equal parts. A
+    timing a stop or Save names now takes the editor to step 1. Under the query, step 1 has
+    two headed parts, as step 3's Receivers is headed (a label, its help under it; the user's
+    call, the same day): "Condition" over the type and the thresholds ("Alerts will fire when
+    query results satisfy this condition, at Warning, at Critical, or both", production's
+    Condition help extended to the two tiers) and "Evaluation" over the timings ("How often
+    the query is checked, how long the condition must hold before the alert fires, and how
+    often it is sent again while firing"; the words ours). Each is a `section` named by its
+    heading.
+  - **The cost:** step 1 grows a row and parts further from production's order; Re-notify
+    every, which is about the notifications, sits a step before them.
 
 ## D9. Notifications: contact points
 
@@ -1305,6 +1343,30 @@ inline integration card.
       line says where a receiver sends, not its payload or headers. Long lists of a rule's own
       cards are not folded (their titles tell them apart; folding would move how a missing
       field is reached).
+  - **Revised 2026-12-22 (the user's call): step 3's cards take their width.**
+    - **Production:** the receiver forms at antd's widths, the type select and lists 256–260px,
+      the text fields 640px at most.
+    - **Options:** (a) as before; (b) in step 3 every field the card's width, the drawer's
+      cards as they were; (c) (b) in the drawer too.
+    - **Chosen:** (b), the user's call ("the complete width of the container"), the drawer
+      left as it was (not asked, and narrower). The Receiver Type select runs up to Test and
+      Delete, which sit on its line; Recipient, Project, Issue Type and Team, the addresses, URL
+      and payload, and a header's name and value, take the rest.
+    - **The cost:** a select's few characters ("Webhook") sit in a long field, and the same card
+      reads at two sets of widths, step 3's and the drawer's.
+  - **Revised 2026-12-22 (the user's call): "Contact points" is "Receiver groups".**
+    - **Production:** the tab, its drawer and step 3 say "Receiver Groups" (§8).
+    - **Options:** (a) keep "Contact points" (Grafana's word, taken at sign-off); (b) rename the
+      tab alone; (c) rename the tab and every place the word is shown.
+    - **Chosen:** (c): the user asked for the tab, and its count, search, New, empty state,
+      drawer, Delete, the rule page's "no receiver group", the Notifications log's column, the
+      template variable's help and step 3's "Edit in Receiver groups" follow, so one thing has
+      one name (the extent ours). Sentence case, as the other tabs; step 3's select keeps
+      production's "Receiver Groups". The URL's `tab=receiver-groups` was production's
+      already. Code names (`ContactPointsTab`, `contactPointText`) and this document's earlier
+      text keep the old word.
+    - **The cost:** "receiver" now names both a group and one destination in it ("Payments
+      on-call receiver 1"), where Contact points and receivers were two words.
 
 **As built (P5):**
 
@@ -1350,6 +1412,29 @@ came out on review (2026-10-23), so the link is "Show them in Rules" again and t
   viewer's. The snooze list holds the snoozes in force (soonest to end first), then the scheduled
   ones, each with its reason and author. Unsnooze there makes the Rules tab's change, so it says
   the same and offers the same Undo.
+- **Revised 2026-12-22 (the user's call): the mute window card is framed as a receiver card.**
+  The card is step 4's and the Mute schedules drawer's alike, so both change.
+  - **Production:** an interval card (§9.2), the same in the wizard and the drawer: Start at,
+    Mute for, Every and Timezone at their own widths, no title, a right-aligned danger
+    "Delete".
+  - **Options:** (a) as before: a filled card, "Mute window" and an icon-only remove, the three
+    fields at their own widths and heights, the days inline with their legend, the week at
+    520px; (b) step 3's receiver card: no fill, a title, Delete, every field the card's width,
+    each part headed as a field is.
+  - **Chosen:** (b), the user's call ("basis our recent section container components"), its
+    details ours. The title reads "Mute window 1 · 21:00 for 10h · Mon–Fri · Asia/Calcutta"
+    ("Not set" until it has a start and a length; a run of three or more days as a range,
+    `windowSummary` in muteWeek.js), names the card to a screen reader, and has Delete on its
+    line ("Delete mute window 1"). Start at, Mute for and Timezone share their row as step 1's
+    timings do, at one height so their labels line up. "Every" and "Week" are headed with their
+    help under them ("No day ticked means every day."; the zone's hours and when it is next
+    active), the week the card's width. Above the cards, "Mute during" has its help between
+    the label and the select, as Receivers has; "Add a one-off mute window" is a button, as Add
+    Receiver is, and so is the drawer's "Add a mute window". The text Delete is production's
+    again (ours had become an icon-only ×). Save landing on a window with something missing
+    skips the head, so focus goes to Start at, not Delete (on review).
+  - **The cost:** the card is taller by the two headings, and the week's hours are wider apart
+    than the compact week on the Mute schedules tab.
 - **Scope stays the whole rule**, as in production.
   - Later idea: "Snooze this series only" from an instance row. Alertmanager silences take label
     matchers, so the backend already allows it.

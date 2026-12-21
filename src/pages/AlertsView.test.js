@@ -35,7 +35,7 @@ const tabsOf = out => out.match(/<button[^>]*role="tab"[^>]*>[\s\S]*?<\/button>/
 test('five tabs, in production\'s order and by its tab values, under our labels', () => {
   const tabs = tabsOf(page())
   assert.deepEqual(tabs.map(t => attr(t, 'data-tab')), ALERTS_TABS)
-  assert.deepEqual(tabs.map(t => t.replace(/<span class="view-tab-count">[\s\S]*?<\/span>/, '').replace(/<[^>]+>/g, '')), ['Rules', 'Insights', 'Contact points', 'Mute schedules', 'Notifications'])
+  assert.deepEqual(tabs.map(t => t.replace(/<span class="view-tab-count">[\s\S]*?<\/span>/, '').replace(/<[^>]+>/g, '')), ['Rules', 'Insights', 'Receiver groups', 'Mute schedules', 'Notifications'])
   assert.match(page(), /role="tablist" aria-label="Alerts views"/)
 })
 
