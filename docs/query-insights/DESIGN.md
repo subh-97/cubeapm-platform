@@ -385,7 +385,7 @@ CubeAPM / Infrastructure / PostgreSQL / aurora-pg-insights          [⟳] [Last 
 | Row volume | rows read per row returned of 1000 or more | `Reads ~117k rows for each row it returns` · `See plan →` |
 | Spills | temp blocks written > 0 | `Spills to temp files: raise work_mem or add an index` |
 
-Locks uses the same nudge for its worst root blocker (D7).
+Locks used the same nudge for its worst root blocker (D7) until review removed it (2026-12-22).
 
 **Cost.** Five green ticks on a healthy query aren't shown. The Home nudge's principle applies: say nothing while nothing is wrong.
 
@@ -572,8 +572,12 @@ Each item is a decision's detail that changed once built. The reason follows eac
 - **D7, one view (review, 2026-12-21).** Locks' panel is **Blocking Samples**, production's By snapshot alone, at the user's request. The `By query` view (Datadog's Blocking Overview) and the `By query | By snapshot` switch were removed.
   - The rows of By query were statements grouped over the range, not samples. Each snapshot's tree is a sample, as Datadog's Blocking Samples are.
   - Its columns lead with `PID`, then `Query` (moved from last), then production's others in its order: `Blocking`, `State`, `Wait`, `Lock mode`, `Locked table`, `Waiting`, `Transaction age`, `Application`.
-  - The nudge's `View snapshot` still opens the samples at the worst chain, narrowed to its root (the removable chip). `View its snapshots →` went with By query, and so did the `?view=` key: a link that carries it opens the same samples, and moving to a snapshot drops it.
-  - The range-wide grouping (`pgBlockingForWindow`) still feeds the Locks tab's count, the nudge, and Query Detail's Blocking section, which shows it for one query.
+  - `View its snapshots →` went with By query, and so did the `?view=` key: a link that carries it opens the same samples, and moving to a snapshot drops it.
+  - The range-wide grouping (`pgBlockingForWindow`) still feeds the Locks tab's count and Query Detail's Blocking section, which shows it for one query.
+- **D7, D11, no nudge (review, 2026-12-22).** The worst root blocker's nudge over Blocking Samples was removed at the user's request. Locks is the load chart, then Blocking Samples.
+  - What it said is still on the page: the chart's shading and its info line give where blocking happened and the most sessions blocked at once, and the picker opens on the most blocked snapshot, whose tree names the root blocker and how long its transaction has been open.
+  - What was lost: the range-wide line (how many times this root blocked, its last time) and the `View snapshot` shortcut. That shortcut was the only control that set `?root=`; the key still narrows the samples to that root, behind the removable chip, when a link carries it.
+  - `Nudge` stays shared; Home's alerts use it.
 - **D7, D8, snapshot picker (review, 2026-12-21).** The snapshot pickers on Locks › By snapshot and Active Queries are the Instance picker's field, at the user's request: `FilterSelect` with `is-endpoint`, outlined, reading `Snapshot: 15:07:20 · 3 blocked ▾`, the ‹ › buttons squared to its 30 px.
   - They had drawn as the bare filter pill, grey and label-less on Locks, which read as a disabled bar. Locks' separate "Snapshot" caption went, the label being inside the field now.
   - The field is one class, `pg-field`, which the Instance picker now draws through as well; only the widths differ.
@@ -591,7 +595,7 @@ Each item is a decision's detail that changed once built. The reason follows eac
   - When the session drawer's ‹ › moves to a sample out of sight, the list scrolls to it; the page does not move.
 - **D5, D11 (review, 2026-12-07).** Query Detail no longer shows the findings note or its four scorecards (Load, Calls / min, Avg latency, Rows / call), at the user's request. It reads as production's page: the query, the six charts, the plan, samples, slow executions and Called by.
   - The plan's own Seq Scan hint remains.
-  - Locks keeps its nudge about the worst blocker.
+  - Locks kept its nudge about the worst blocker, until it too was removed (2026-12-22).
   - `KpiCardRow` was then used only by Metrics, and the query's comparison with the previous period went with the scorecards. The per-call scorecards brought both back (2026-12-17, below).
 - **D4, hidden count (review, 2026-12-07).** The "N system queries hidden" line under the search was removed at the user's request. The title's scope (`Application queries ▾`) says which queries are listed, and `System queries` lists the rest.
 - **D3, Total (review, 2026-12-07).** The load panel draws no dashed Total line and no Total row in its legend, at the user's request. In this panel the total is only the stack's own top (load adds up), so it repeated what the layers already draw. The service Detail tab's drilldown keeps its Total, which there is the caller's measured latency, not a sum.
@@ -609,7 +613,7 @@ Each item is a decision's detail that changed once built. The reason follows eac
 - **D7.**
   - Clicking on or near the shading opens By snapshot at the nearest deepest chain. A click more than 5 minutes from any chain does nothing.
   - With no snapshot named, By snapshot opens on production's first: the most blocked, the latest of those.
-  - The nudge's `View snapshot` and a root's `View its snapshots →` both filter By snapshot to that root, shown as a removable chip.
+  - The nudge's `View snapshot` and a root's `View its snapshots →` both filter By snapshot to that root, shown as a removable chip. Both have since gone (2026-12-21, 2026-12-22); a `?root=` link still filters.
 - **D8.** A click on the chart picks the busiest snapshot inside the clicked bucket (`pgBusiestSnapshotIn`), not the nearest. A minute's midpoint (:30) falls after the pile-up has released at :26, so the nearest snapshot was nearly always empty in the episode. A reader clicks a spike to see what made it.
 - **D9.**
   - The drawer renders through a portal into a host PostgresView keeps over its body (`pgDrawerHost`), so it stays put while the tables under it scroll.

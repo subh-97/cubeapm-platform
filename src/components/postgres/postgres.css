@@ -21,7 +21,6 @@
 .pg-sql-btn { all: unset; cursor: pointer; display: block; }
 .pg-sql-btn:hover .pg-sql-clamp { color: var(--brand); }
 .pg-sql-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 3px; }
-.pg-nudge-sql { font-size: 12px; font-weight: 600; max-width: 520px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Chips: a database, a table, an application, a role in a chain. Neutral, as
    the service page's kind chip is; the Root blocker chip is the one that is a

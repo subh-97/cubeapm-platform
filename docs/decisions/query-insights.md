@@ -21,7 +21,7 @@ Each frame is the demo's, in the same place:
 | Top Queries | production's table, its first seven columns, in `SortableTable` with `TableQuerySearch` (Home's and Infra's Summary's), under the load panel; a row opens Query Detail |
 | Query Detail | the Detail tab's order |
 | Session details | the Logs/Traces record drawer |
-| Locks' worst-blocker note | Home's alert nudge (`Nudge`); Query Detail's findings note was left out on review |
+| Locks' worst-blocker note | Home's alert nudge (`Nudge`); removed on review (2026-12-22), as Query Detail's findings note was |
 | Trees (plan, blocking) | `SortableTable` with `tree` |
 
 Production's toggle plus pills became one `ViewTabs` row, and Waits & Dimensions became the load legend, which carries the same two numbers.

@@ -236,7 +236,6 @@ function InstancePage({ inst, tab, win, pg, params, setParam, go, syncId, setTim
           win={win} instanceId={inst.id}
           snapMs={lockSnap} onSnap={ms => setParam('snap', ms)} onOpenQuery={openQuery}
           rootFilter={rootFilter} onRootFilter={id => setParam('root', id)}
-          onViewSnapshot={(root, ms) => go({}, { view: null, snap: ms, root })}
         />
       </>
     )
