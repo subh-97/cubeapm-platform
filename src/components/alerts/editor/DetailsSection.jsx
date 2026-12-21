@@ -19,9 +19,41 @@ const REPEAT_OPTIONS = options(REPEAT_AFTER)
 const TAGS_HELP = 'Key-value pairs to categorize and filter alerts. The first, group, is always there: the Rules tab can be narrowed to one group; pick one of the existing groups from the suggestions, or type a new name to create one. The keys the evaluator sets (alertgroup, alertname, rule_id, query) cannot be used, nor group a second time.'
 
 /**
- * Section 2, Evaluation & details (docs/alerts/DESIGN.md D8): production's
- * "Settings" step, renamed where it said two things for one (R4): Check every,
- * Fire after, Re-notify every; then what the rule is called, its tags (the
+ * When the rule is checked, how long a breach waits to fire, and how often it
+ * is said again: production's "Settings" step's timings. In step 1 under the
+ * thresholds since 2026-12-22 (the user's call; D8), as they decide when the
+ * thresholds fire; the three share the row.
+ */
+export function EvaluationSettings({ draft, onDraft }) {
+  const set = patch => onDraft({ ...draft, ...patch })
+  return (
+    <section className="ae-subsection" aria-labelledby="ae-sub-evaluation">
+    <div className="ae-field">
+      <h3 className="ae-label" id="ae-sub-evaluation">Evaluation</h3>
+      <p className="ae-hint">How often the query is checked, how long the condition must hold before the alert fires, and how often it is sent again while firing</p>
+    </div>
+    <div className="ae-row ae-settings">
+      <div className="ae-setting" id="ae-field-intervalSec">
+        <span className="ae-label">Check every <InfoTip label="About Check every">{SETTINGS_HELP.interval}</InfoTip></span>
+        <ExSelect value={draft.intervalSec} options={INTERVAL_OPTIONS} onChange={v => set({ intervalSec: v })} ariaLabel="Check every" />
+      </div>
+      <div className="ae-setting" id="ae-field-forSec">
+        <span className="ae-label">Fire after <InfoTip label="About Fire after">{SETTINGS_HELP.duration}</InfoTip></span>
+        <ExSelect value={draft.forSec} options={WAIT_OPTIONS} onChange={v => set({ forSec: v })} ariaLabel="Fire after" />
+      </div>
+      <div className="ae-setting" id="ae-field-repeatSec">
+        <span className="ae-label">Re-notify every <InfoTip label="About Re-notify every">{SETTINGS_HELP.repeatInterval}</InfoTip></span>
+        <ExSelect value={draft.repeatSec} options={REPEAT_OPTIONS} onChange={v => set({ repeatSec: v })} ariaLabel="Re-notify every" />
+      </div>
+    </div>
+    </section>
+  )
+}
+
+/**
+ * Section 2, Details (docs/alerts/DESIGN.md D8): production's "Settings" step
+ * less its timings (in step 1 since 2026-12-22, the user's call): what the
+ * rule is called, its tags (the
  * first of them the group it is filed under: a field of its own until
  * 2026-12-17, the user's call; D8) and its description. Its rows stand 16px apart, as steps 3
  * and 4's do (2026-12-17); a field's own parts, 6px.
@@ -48,21 +80,6 @@ export default function DetailsSection({ draft, onDraft, series, groups, problem
 
   return (
     <div className="ae-details">
-      <div className="ae-row ae-settings">
-        <div className="ae-setting" id="ae-field-intervalSec">
-          <span className="ae-label">Check every <InfoTip label="About Check every">{SETTINGS_HELP.interval}</InfoTip></span>
-          <ExSelect value={draft.intervalSec} options={INTERVAL_OPTIONS} onChange={v => set({ intervalSec: v })} ariaLabel="Check every" />
-        </div>
-        <div className="ae-setting" id="ae-field-forSec">
-          <span className="ae-label">Fire after <InfoTip label="About Fire after">{SETTINGS_HELP.duration}</InfoTip></span>
-          <ExSelect value={draft.forSec} options={WAIT_OPTIONS} onChange={v => set({ forSec: v })} ariaLabel="Fire after" />
-        </div>
-        <div className="ae-setting" id="ae-field-repeatSec">
-          <span className="ae-label">Re-notify every <InfoTip label="About Re-notify every">{SETTINGS_HELP.repeatInterval}</InfoTip></span>
-          <ExSelect value={draft.repeatSec} options={REPEAT_OPTIONS} onChange={v => set({ repeatSec: v })} ariaLabel="Re-notify every" />
-        </div>
-      </div>
-
       <div className="ae-field" id="ae-field-name">
         <label className="ae-label" htmlFor={nameId}>Name</label>
         <input

@@ -1,4 +1,4 @@
-// What the Contact points and Mute schedules tabs say about each entry
+// What the Receiver groups and Mute schedules tabs say about each entry
 // (docs/alerts/DESIGN.md D9, D10): who uses it, whether it is delivering or
 // muting right now, how it reads in words, and what a drawer still needs
 // before it can save. Pure functions over the views and production's shapes,
@@ -11,8 +11,8 @@ import { muteWindowState, WEEKDAYS, WEEKDAY_SHORT } from './muteWeek'
 const byName = (a, b) => a.name.localeCompare(b.name)
 
 /**
- * The rules that use each contact point: `Map(id → [{ id, name }])`, by name.
- * Read off the views, which already resolve a rule's contact points.
+ * The rules that use each receiver group: `Map(id → [{ id, name }])`, by name.
+ * Read off the views, which already resolve a rule's receiver groups.
  */
 export function usageByContactPoint(views) {
   const out = new Map()
@@ -40,7 +40,7 @@ export function usageBySchedule(views) {
 }
 
 /**
- * A contact point's delivery health from its integrations' last sends
+ * A receiver group's delivery health from its integrations' last sends
  * (lastDeliveries): `{ status, at, failing }` — ERROR when any integration's
  * last send failed, SUCCESS when all sent, null when nothing has been sent in
  * the horizon. `at` is the newest send.
@@ -53,7 +53,7 @@ export function deliveryHealth(deliveries) {
 }
 
 /**
- * The order the contact points list in: one whose last send failed first, so a
+ * The order the receiver groups list in: one whose last send failed first, so a
  * broken destination is seen before it is needed; then those in use, the
  * busiest first; then the rest, by name.
  */
@@ -100,9 +100,9 @@ const nameProblem = (name, taken) => {
 }
 
 /**
- * What a contact point's drawer still needs before it can save, each with the
+ * What a receiver group's drawer still needs before it can save, each with the
  * field it belongs to, as the rule editor reports them: `[{ field, message }]`.
- * `others` are the names of the other contact points.
+ * `others` are the names of the other receiver groups.
  */
 export function contactPointIssues({ name, destinations }, others = []) {
   const out = []
@@ -129,7 +129,7 @@ export function scheduleIssues({ name, windows }, others = []) {
   return out
 }
 
-/** A contact point as its drawer edits it. */
+/** A receiver group as its drawer edits it. */
 export const contactPointDraft = group => ({ name: group?.name ?? '', destinations: destinationsOf(group?.receiver) })
 
 /** A mute schedule as its drawer edits it. */

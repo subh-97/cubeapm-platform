@@ -345,14 +345,14 @@ const CONFIGS_FOR = new Map(RECEIVER_TYPES.map(r => [r.type, r.configs]))
 
 /**
  * A log row's destination: `{ contactPoint, integration, target, full }` —
- * "Payments on-call", "Slack", "#payments-oncall". The contact point comes
+ * "Payments on-call", "Slack", "#payments-oncall". The receiver group comes
  * from the row's receiver_group_id; a one-off destination has none.
  */
 export function rowDestination(row, view, lookups = {}) {
   const summary = receiverSummary({ type: row.receiver_type, configs: CONFIGS_FOR.get(row.receiver_type), data: row.receiver_data }, lookups)
   const cp = (view?.contactPoints ?? []).find(c => String(c.id) === String(row.receiver_group_id))
   return {
-    contactPoint: cp?.name ?? (row.receiver_group_id == null ? 'One-off destination' : `Contact point ${row.receiver_group_id}`),
+    contactPoint: cp?.name ?? (row.receiver_group_id == null ? 'One-off destination' : `Receiver group ${row.receiver_group_id}`),
     integration: summary.label,
     type: row.receiver_type,
     target: summary.target,
@@ -412,7 +412,7 @@ export function recentEvents({ intervals = [], log = [], view, from, to, limit =
     }
   })
 
-  // One line per send: a contact point with two integrations is two rows in
+  // One line per send: a receiver group with two integrations is two rows in
   // the log, and two lines here, because either can fail on its own.
   for (const row of log) {
     const t = toSec(row.created_at)

@@ -13,7 +13,7 @@ import {
 
 const SCOPE_ICONS = { service: Server, endpoint: Waypoints, host: HardDrive }
 
-/** A contact point's destinations, one chip per channel, address or target. */
+/** A receiver group's destinations, one chip per channel, address or target. */
 function Destinations({ list }) {
   const items = list.flatMap(r => destinationItems(r).map(d => ({ ...d, type: r.type })))
   if (!items.length) return <span className="rtab-d-muted">no destinations</span>
@@ -157,7 +157,7 @@ export default function RuleDetails({ view, panelId, nowSec, seriesFor, handlers
         <dd>{view.groupingDisable ? 'Off' : 'On'}</dd>
 
         {/* Who it tells, moved here from the row (the user's call, 2 Dec
-            2026): a line per contact point, then every destination on its
+            2026): a line per receiver group, then every destination on its
             own — several Slack channels, each email address. */}
         <dt>Notifies</dt>
         <dd className="rtab-d-notify">

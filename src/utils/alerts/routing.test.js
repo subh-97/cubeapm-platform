@@ -1,5 +1,5 @@
 // Routing and holding back (docs/alerts/DESIGN.md D9, D10). The risks: a
-// contact point's receivers not reaching a rule that uses it; a snooze matched
+// receiver group's receivers not reaching a rule that uses it; a snooze matched
 // to the wrong rule; and a mute window read in the viewer's zone instead of its
 // own, which silently moves "21:00 · 10h · Asia/Calcutta" by hours.
 
@@ -15,7 +15,7 @@ const groups = [
   { id: 11, name: 'Payments on-call', receiver: { slack_configs: [{ channel: 'C0PAY', send_resolved: true }], pagerduty_configs: [{ service_name: 'Payments', routing_key: 'k', send_resolved: false }] } },
 ]
 
-test('a rule notifies its contact points\' receivers, then its own one-off ones', () => {
+test('a rule notifies its receiver groups\' receivers, then its own one-off ones', () => {
   const rule = { config: { receiver_group_ids: [11, 99, 7] }, receiver: { email_configs: [{ to: 'a@x.example, b@x.example', send_resolved: true }] } }
   const rs = effectiveReceivers(rule, groups)
   assert.deepEqual(rs.map(r => [r.type, r.groupName, r.oneOff]), [

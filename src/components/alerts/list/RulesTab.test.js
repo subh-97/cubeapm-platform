@@ -261,7 +261,7 @@ test('what a rule watches is in the body under its label, not on the row', () =>
   assert.match(panel, /<dt>Service<\/dt><dd><span class="rtab-scope" title="Service: payment-service">[\s\S]*?payment-service<\/span><\/dd>/)
 })
 
-test('Notifies is in the body, not the row: a line per contact point, every channel and email address on its own', () => {
+test('Notifies is in the body, not the row: a line per receiver group, every channel and email address on its own', () => {
   assert.doesNotMatch(page(), /rtab-notifies/, 'the row no longer says who it tells')
   const notifiesOf = id => {
     const html = page(`?rule_id=${id}`)
@@ -276,7 +276,7 @@ test('Notifies is in the body, not the row: a line per contact point, every chan
   const platform = dests(notifiesOf(513))
   assert.ok(platform.includes('Email: platform@cubedemo.example') && platform.includes('Email: sre@cubedemo.example'), platform.join(' | '))
   assert.equal(platform.length, 3, 'the two addresses and the Teams webhook')
-  // A rule's own destination, outside any contact point.
+  // A rule's own destination, outside any receiver group.
   const own = notifiesOf(426)
   assert.match(own, /<span class="rtab-notify-name is-own">One-off<\/span>/)
   assert.deepEqual(dests(own), ['Email: oncall@cubedemo.example'])

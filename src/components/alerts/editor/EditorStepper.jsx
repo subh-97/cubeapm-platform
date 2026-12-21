@@ -2,8 +2,10 @@ import { Check } from 'lucide-react'
 
 /**
  * The editor's four steps (docs/alerts/DESIGN.md D6, as revised 2026-11-11,
- * 2026-12-16 and 2026-12-17), in production's order: Query & condition,
- * Evaluation & details, Notifications, Mutes & access. Since 2026-12-16 they
+ * 2026-12-16 and 2026-12-17; their titles and the timings' place, D8 as
+ * revised 2026-12-22), in production's order: Query &
+ * evaluation, Details, Receivers, Mutes & access (production's Settings
+ * timings in the first since 2026-12-22, the user's call). Since 2026-12-16 they
  * run across, as production's wizard does, in one panel: a bar of the four
  * over the one step showing. Since 2026-12-17 they open in order, as
  * production's do: a step opens only once every step before it holds nothing

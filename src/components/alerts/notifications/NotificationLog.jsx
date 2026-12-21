@@ -15,7 +15,7 @@ const isPlain = e => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.but
 /**
  * The notification log (docs/alerts/DESIGN.md D12), wherever it is shown: the
  * Notifications tab, and one rule's page. Each row says when, which rule, what
- * the message was about (Event), where it went (contact point and
+ * the message was about (Event), where it went (receiver group and
  * integration, never a raw webhook URL), what became of it (Status) and why.
  *
  * Rows expand in place, as the rules list does (signed off as Q5), to the full

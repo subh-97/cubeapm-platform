@@ -38,7 +38,7 @@ export function ServiceAlertsPanel({ serviceId, onLeave }) {
     <div className="svc-alerts-panel">
       <p className="drawer-description">
         The alert rules that watch <strong className="mono">{serviceId}</strong>, worst first. A rule&apos;s thresholds,
-        contact points and mutes are set on the rule.
+        receiver groups and mutes are set on the rule.
       </p>
       {rules.length === 0 ? (
         <p className="drawer-description">No rule watches this service yet.</p>

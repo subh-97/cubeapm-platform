@@ -93,9 +93,13 @@ export default function MuteScheduleDrawer({ group, mode, usedBy, others, nowSec
           />
         ))}
         {shown.windows && <span className="ae-field-problem">{shown.windows}</span>}
-        <button type="button" className="ae-link cfg-add-window" onClick={() => set({ windows: [...draft.windows, newMuteWindow()] })}>
-          <Plus aria-hidden="true" />Add a mute window
-        </button>
+        {/* A button, as the rule editor's step 4 has (2026-12-22): the card
+            is the same one, framed as a receiver card. */}
+        <div className="cfg-add-window">
+          <button type="button" className="hbtn" onClick={() => set({ windows: [...draft.windows, newMuteWindow()] })}>
+            <Plus aria-hidden="true" />Add a mute window
+          </button>
+        </div>
       </ConfigDrawer>
       {asking && (
         <div className="cfg-dialog-layer">

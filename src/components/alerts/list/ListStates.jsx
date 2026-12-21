@@ -77,7 +77,7 @@ export function NoRules({ suggestions = [], onNewRule, onSuggest }) {
     <EmptyState
       icon={BellRing}
       title="No alert rules yet"
-      description="A rule watches a query and tells a contact point when it crosses a threshold. This workspace has none, so nothing here can fire or notify anyone."
+      description="A rule watches a query and tells a receiver group when it crosses a threshold. This workspace has none, so nothing here can fire or notify anyone."
       action={(
         <>
           {suggestions.length > 0 && (

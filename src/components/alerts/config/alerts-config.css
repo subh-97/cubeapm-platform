@@ -2,7 +2,7 @@
    inputs, destination and window cards) are styled there. */
 @import '../editor/alert-editor.css';
 
-/* The configuration tabs, Contact points and Mute schedules (docs/alerts/
+/* The configuration tabs, Receiver groups and Mute schedules (docs/alerts/
    DESIGN.md D9, D10), and their drawers. Tokens only; a severity hue appears
    where a severity is meant — a failing delivery — and nowhere else. */
 
@@ -13,7 +13,7 @@
 .cfg-toolbar .hbtn.primary { margin-left: auto; }
 .cfg-toolbar svg, .cfg-item-actions svg, .cfg-delete svg { width: 13px; height: 13px; }
 .cfg-count { margin: 0; font-size: 12px; color: var(--text-muted); }
-/* The search's "3 of 7 contact points" sits in the toolbar's row, beside the
+/* The search's "3 of 7 receiver groups" sits in the toolbar's row, beside the
    field, rather than under it. */
 .cfg-toolbar > .search-count { margin-top: 0; }
 .cfg-count-bad { color: var(--critical-fg); font-weight: 600; }

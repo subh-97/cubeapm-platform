@@ -23,12 +23,12 @@ const ago = sec => `${formatElapsed(ALERTS_NOW - sec)} ago`
 const stamp = sec => formatLocal(sec * 1000, 'MMM DD HH:mm')
 
 /**
- * The Contact points tab (production's Receiver Groups; docs/alerts/DESIGN.md
- * D9). Each contact point says where it sends — every integration as icon,
+ * The Receiver groups tab (production's Receiver Groups; docs/alerts/DESIGN.md
+ * D9). Each receiver group says where it sends — every integration as icon,
  * label and target — who sends there, and how its last send went, read from
  * the notification log. That last part is new: production shows nothing, so
  * a webhook answering 503 is found out during the incident it was meant to
- * page for. Here a failing contact point heads the list, red, with the error.
+ * page for. Here a failing receiver group heads the list, red, with the error.
  *
  * Range-free, so the page bar drops its time picker here (D16).
  */
@@ -36,7 +36,7 @@ export default function ContactPointsTab({ alerts, setToast }) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [drawer, setDrawer] = useState(null)
-  // A deleted contact point hands focus to the one after it (7c).
+  // A deleted receiver group hands focus to the one after it (7c).
   const listRef = useRef(null)
   const newRef = useRef(null)
   const onListFocus = useFocusHandoff(listRef, { item: '.cfg-item', target: '.cfg-item-name', fallback: () => newRef.current })
@@ -74,7 +74,7 @@ export default function ContactPointsTab({ alerts, setToast }) {
     <div className="svc-main cfg-tab">
       <div className="cfg-toolbar">
         <p className="cfg-count">
-          {groups.length} contact point{groups.length === 1 ? '' : 's'}
+          {groups.length} receiver group{groups.length === 1 ? '' : 's'}
           {failing > 0 && <span className="cfg-count-bad"> · {failing} failing</span>}
         </p>
         <input
@@ -82,21 +82,21 @@ export default function ContactPointsTab({ alerts, setToast }) {
           type="search"
           value={query}
           placeholder="Search names, channels, addresses, rules"
-          aria-label="Search contact points"
+          aria-label="Search receiver groups"
           onChange={e => setQuery(e.target.value)}
         />
         {/* After the field, so it takes room from the gap before New rather
             than moving the field being typed in. */}
-        <SearchCount active={!!q} shown={shown.length} total={groups.length} noun="contact points" />
+        <SearchCount active={!!q} shown={shown.length} total={groups.length} noun="receiver groups" />
         <button ref={newRef} type="button" className="hbtn primary" onClick={() => setDrawer({ mode: 'new', group: null })}>
-          <Plus aria-hidden="true" />New contact point
+          <Plus aria-hidden="true" />New receiver group
         </button>
       </div>
 
       {groups.length === 0 ? (
         <div className="cfg-empty">
-          <p className="cfg-empty-title">No contact points yet</p>
-          <p className="ae-hint">A contact point is a named set of destinations — a Slack channel, an email list, a PagerDuty service — that rules send to. Make one, then pick it in a rule&apos;s Notify.</p>
+          <p className="cfg-empty-title">No receiver groups yet</p>
+          <p className="ae-hint">A receiver group is a named set of destinations — a Slack channel, an email list, a PagerDuty service — that rules send to. Make one, then pick it in a rule&apos;s Notify.</p>
         </div>
       ) : shown.length === 0 ? (
         <div className="cfg-empty">
@@ -122,7 +122,7 @@ export default function ContactPointsTab({ alerts, setToast }) {
                       type="button"
                       className="hbtn"
                       aria-disabled={users.length > 0 || undefined}
-                      title={users.length ? `Used by ${users.length} rule${users.length === 1 ? '' : 's'}: move them to another contact point first.` : `Delete ${g.name}`}
+                      title={users.length ? `Used by ${users.length} rule${users.length === 1 ? '' : 's'}: move them to another receiver group first.` : `Delete ${g.name}`}
                       onClick={users.length ? undefined : () => setConfirming(g)}
                     >
                       <Trash2 aria-hidden="true" />Delete
@@ -173,7 +173,7 @@ export default function ContactPointsTab({ alerts, setToast }) {
             footer={(
               <>
                 <button ref={cancelRef} type="button" className="hbtn" onClick={() => setConfirming(null)}>Cancel</button>
-                <button type="button" className="hbtn alr-btn-danger" onClick={() => { remove(confirming); setConfirming(null) }}>Delete contact point</button>
+                <button type="button" className="hbtn alr-btn-danger" onClick={() => { remove(confirming); setConfirming(null) }}>Delete receiver group</button>
               </>
             )}
           >

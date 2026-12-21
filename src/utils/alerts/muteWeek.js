@@ -5,7 +5,8 @@
 // night runs into Sunday.
 
 import { muteCovering, nextMute } from './routing'
-import { muteOf } from './editorDraft'
+import { muteOf, muteWindowProblem } from './editorDraft'
+import { formatDuration } from './describe'
 
 export const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 export const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -51,4 +52,31 @@ export function muteWindowState(w, nowSec) {
   if (now) return { active: true, end: now.end }
   const next = nextMute(interval, nowSec)
   return next ? { active: false, start: next.start } : null
+}
+
+// "21:00 for 10h · Mon–Fri · Asia/Calcutta", or null while the window has no
+// start or no length: what a mute window card's title says after
+// its number (the user's call, 2026-12-22; D10 revised).
+export function windowSummary(w) {
+  // Only a length the card would save: never a title that reads right over a
+  // field said to be wrong (on review). A missing zone alone still titles.
+  const problem = muteWindowProblem({ ...w, location: w.location || 'UTC' })
+  if (problem) return null
+  const sec = Number(w.hours) * 3600 + Number(w.minutes) * 60
+  const days = w.weekdays.length === 0 || w.weekdays.length === 7 ? 'every day' : daysText(w.weekdays)
+  return [`${w.start} for ${formatDuration(sec)}`, days, w.location].filter(Boolean).join(' · ')
+}
+// Three or more days in a row read as a range, a run over the weekend too
+// ("Fri–Mon", on review); else the days Monday first.
+function daysText(weekdays) {
+  const on = new Set(weekdays.map(d => WEEKDAYS.indexOf(d)))
+  const idx = [...on].sort((a, b) => a - b)
+  const first = idx.find(d => !on.has((d + 6) % 7))
+  if (first !== undefined && idx.length > 2) {
+    let last = first
+    while (on.has((last + 1) % 7)) last = (last + 1) % 7
+    const length = ((last - first + 7) % 7) + 1
+    if (length === idx.length) return `${WEEKDAY_SHORT[first]}–${WEEKDAY_SHORT[last]}`
+  }
+  return idx.map(i => WEEKDAY_SHORT[i]).join(', ')
 }

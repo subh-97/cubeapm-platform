@@ -1,5 +1,5 @@
 // The configuration tabs' readings (configViews.js; docs/alerts/DESIGN.md D9,
-// D10), against the real seed: who uses each contact point and schedule, which
+// D10), against the real seed: who uses each receiver group and schedule, which
 // destination is failing, whether a schedule holds at its exact edges and in
 // other timezones, and which snoozes the list shows.
 
@@ -18,7 +18,7 @@ const defs = ruleDefsFor(state)
 const { rules: views } = alertsFor(state, null)
 const at = (iso) => Date.parse(iso) / 1000
 
-test('usage counts are the rules that name the contact point or schedule, every one of them', () => {
+test('usage counts are the rules that name the receiver group or schedule, every one of them', () => {
   const contacts = usageByContactPoint(views)
   for (const g of state.receiverGroups) {
     const expected = defs.filter(d => (d.config?.receiver_group_ids ?? []).includes(g.id)).map(d => d.id).sort()
@@ -31,7 +31,7 @@ test('usage counts are the rules that name the contact point or schedule, every 
   }
 })
 
-test('a broken webhook shows on its contact point before an incident, and its row comes first', () => {
+test('a broken webhook shows on its receiver group before an incident, and its row comes first', () => {
   const deliveries = lastDeliveries(defs, state)
   const infra = deliveryHealth(deliveries.get(14))
   assert.equal(infra.status, 'ERROR')

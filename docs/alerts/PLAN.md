@@ -468,7 +468,8 @@ listed after the batches; the new gaps are under Known gaps.
     or not), focus kept in the field and the layer ending above the thresholds* (D6 revised).
 - [x] **4d — Evaluation and details** (D8):
   - Check every, Fire after and Re-notify every, with production's option lists (15/17/12) and
-    defaults (1m / 5m / 4h);
+    defaults (1m / 5m / 4h) — *in step 1 under the thresholds since 2026-12-22, the steps
+    renamed Query & evaluation and Details (the user's call; D8 revised)*;
   - the name with a live template preview and Insert label, coupled to grouping (R28) — *Insert
     label and the note that the environment joins titles went on 2026-12-17; a typed label is
     warned of beside the field, with Send one per series a press away* (D8 revised) — *since
@@ -619,7 +620,9 @@ snooze dialog and snooze chips (P2, P3) already covered half of 5d.
   - `lastDeliveries` in `data/alerts.js` reads the whole horizon's log, behind the store's
     lazy `deliveries()`.
   - `statusForDelivery` in `status.js`.
-- **One card, two places.** The contact point drawer's integrations are the rule editor's
+- **One card, two places.** *The Contact points tab is "Receiver groups" since 2026-12-22, the word
+  renamed wherever it shows, and step 3's cards fill their width (the user's calls; D9 revised).*
+  The receiver group drawer's integrations are the rule editor's
   destination cards, and the schedule drawer's windows are its window cards. The week grid is
   now its own component (`editor/WeekGrid.jsx`).
 - **A failing contact point heads the list,** with a red edge, the error and when it failed. The
