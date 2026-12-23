@@ -1323,9 +1323,10 @@ inline integration card.
       (c) a line per receiver under its group's row, its cards behind a disclosure; (d) (c)
       without the cards.
     - **Chosen:** (c), the user's call on the design as drawn (the options' ranking ours).
-      Under each group's row, on a rule down the left, a line per receiver: its type, where it
-      sends (a channel, an address or a count of them, a host, a project and issue type) and
-      "· sends resolved" when it does, the list named "‹group› receivers"; a group with none
+      Under each group's row, on a rule down the left, a line per receiver: its type and where it
+      sends (a channel, an address or a count of them, a host, a project and issue type), the
+      list named "‹group› receivers" (it also said "· sends resolved" until 2026-12-24, removed
+      at the user's request: it is the default, and the settings below say it); a group with none
       says so. Then "Show receiver settings" (Hide while open; `aria-expanded`, the group named
       to a screen reader), which draws that group's read-only cards in place, indented, and
       "Edit in Contact points", which opens the Contact points tab in a new tab so the draft is
