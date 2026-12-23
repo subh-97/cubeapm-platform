@@ -35,11 +35,11 @@ const CUSTOM = 'custom'
  *
  * Which receiver is whose (the user's call, 2026-12-18; production draws every
  * chosen group's receivers as read-only cards in one run, naming no group):
- * each group's receivers are listed under its own row, a line each (type,
- * where it sends, whether it sends resolved), its read-only cards behind
- * "Show receiver settings" and "Edit in Receiver groups" beside it; each
- * option in the select says where its group sends; the rule's own cards are
- * titled and numbered from 1; picking Custom says how many it copied.
+ * each group's receivers are listed under its own row, a line each (type and
+ * where it sends), its read-only cards behind "Show receiver settings" and
+ * "Edit in Receiver groups" beside it; each option in the select says where
+ * its group sends; the rule's own cards are titled and numbered from 1;
+ * picking Custom says how many it copied.
  *
  * A group is made without leaving the rule (the user's call, 2026-12-22;
  * production sends you to Contact points, losing the draft): "New receiver
@@ -212,7 +212,6 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
                       <li key={k}>
                         <span className="ae-rgroup-type">{sum.label}</span>
                         {sum.target && <span className="ae-rgroup-target" title={sum.full || undefined}>{sum.target}</span>}
-                        {d.sendResolved !== false && <span className="ae-rgroup-note">· sends resolved</span>}
                       </li>
                     )
                   })}

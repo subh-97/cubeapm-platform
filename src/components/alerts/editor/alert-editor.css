@@ -557,7 +557,6 @@ textarea.ae-input { resize: vertical; }
 .ae-rgroup-list li { display: flex; align-items: center; gap: 8px; min-height: 22px; min-width: 0; }
 .ae-rgroup-type { flex: none; min-width: 72px; color: var(--text-secondary); }
 .ae-rgroup-target { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 12px; color: var(--text-primary); }
-.ae-rgroup-note { flex: none; color: var(--text-secondary); font-size: 12px; }
 .ae-rgroup-empty { color: var(--text-secondary); }
 .ae-rgroup-links { display: flex; align-items: center; gap: 6px; margin: 0 0 0 24px; font-size: 12px; color: var(--text-muted); }
 .ae-rgroup-links .ae-link svg.lucide-chevron-right { transition: transform .15s; }

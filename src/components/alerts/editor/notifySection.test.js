@@ -50,7 +50,7 @@ test('chosen Receiver Groups: their receivers read-only, Add more, no Add Receiv
   const list = html.match(/<ul class="ae-rgroup-list" role="list" aria-label="([^"]+)">([\s\S]*?)<\/ul>/)
   assert.equal(list[1], `${groups.find(g => g.id === 11).name} receivers`, 'the list is named for its group')
   assert.equal((list[2].match(/<li>/g) ?? []).length, 2)
-  assert.match(text(list[2]), /Slack \S+ · sends resolved PagerDuty Payments · sends resolved/)
+  assert.match(text(list[2]), /^\s*Slack \S+ PagerDuty Payments\s*$/, 'type and target only; resolved notifications are in the settings')
   assert.match(html, /<button type="button" class="ae-link" aria-expanded="false" aria-controls="ae-rgroup-11-cards">/)
   assert.match(html, /<div id="ae-rgroup-11-cards" class="ae-rgroup-cards" hidden="">\s*<\/div>/, 'no cards until shown')
   assert.match(html, /<a class="ae-link" href="\/alerts\?tab=receiver-groups" target="_blank" rel="noreferrer">Edit in Receiver groups/)
