@@ -407,7 +407,7 @@ Locks used the same nudge for its worst root blocker (D7) until review removed i
 | `…/insights/<active slug>` | Active Queries, once production's slug is known |
 | `…/metrics` | Metrics |
 
-Query keys for the rest: `?slice=wait_type`, `?view=by-snapshot` (gone with By query, 2026-12-21), `?snap=<ms>`, `?db=`, `?user=`.
+Query keys for the rest: `?slice=wait_type`, `?view=by-query` (By snapshot is the default since 2026-12-24), `?snap=<ms>`, `?db=`, `?user=`.
 
 **Cost.** Infra gains its first URL state, for this source only. Other sources stay as they are.
 
@@ -574,9 +574,13 @@ Each item is a decision's detail that changed once built. The reason follows eac
   - Its columns lead with `PID`, then `Query` (moved from last), then production's others in its order: `Blocking`, `State`, `Wait`, `Lock mode`, `Locked table`, `Waiting`, `Transaction age`, `Application`.
   - `View its snapshots →` went with By query, and so did the `?view=` key: a link that carries it opens the same samples, and moving to a snapshot drops it.
   - The range-wide grouping (`pgBlockingForWindow`) still feeds the Locks tab's count and Query Detail's Blocking section, which shows it for one query.
+- **D7, By query back (review, 2026-12-24).** The `By query` view is back at the user's request, as the second half of a switch in Blocking Samples' head: `By snapshot | By query`. It is the table the entry above removed: root blocking queries over the range, each folding open to the queries it held up, with `Tables`, `Max block time`, `Max wait`, `Occurrences`, `Last seen`, and Expand all and Collapse all.
+  - The panel keeps the title Blocking Samples for both: By query groups the same samples by the query at their root, and `Occurrences` counts them.
+  - `By snapshot` is the default now, where D7 had By query, so Locks still opens as it did. By query is `?view=by-query`; a `?view=by-snapshot` link opens the default. Picking a moment on the chart opens By snapshot, and the chart's snapshot marker is drawn only there.
+  - `View its snapshots →` is back too, and is again the control that sets `?root=`. Query Detail's `Open in Locks` opens By query, the grouping its Blocking section narrows.
 - **D7, D11, no nudge (review, 2026-12-22).** The worst root blocker's nudge over Blocking Samples was removed at the user's request. Locks is the load chart, then Blocking Samples.
   - What it said is still on the page: the chart's shading and its info line give where blocking happened and the most sessions blocked at once, and the picker opens on the most blocked snapshot, whose tree names the root blocker and how long its transaction has been open.
-  - What was lost: the range-wide line (how many times this root blocked, its last time) and the `View snapshot` shortcut. That shortcut was the only control that set `?root=`; the key still narrows the samples to that root, behind the removable chip, when a link carries it.
+  - What was lost: the range-wide line (how many times this root blocked, its last time) and the `View snapshot` shortcut. That shortcut was then the only control that set `?root=`; By query's `View its snapshots →` sets it again (2026-12-24).
   - `Nudge` stays shared; Home's alerts use it.
 - **D7, D8, snapshot picker (review, 2026-12-21).** The snapshot pickers on Locks › By snapshot and Active Queries are the Instance picker's field, at the user's request: `FilterSelect` with `is-endpoint`, outlined, reading `Snapshot: 15:07:20 · 3 blocked ▾`, the ‹ › buttons squared to its 30 px.
   - They had drawn as the bare filter pill, grey and label-less on Locks, which read as a disabled bar. Locks' separate "Snapshot" caption went, the label being inside the field now.
@@ -613,7 +617,7 @@ Each item is a decision's detail that changed once built. The reason follows eac
 - **D7.**
   - Clicking on or near the shading opens By snapshot at the nearest deepest chain. A click more than 5 minutes from any chain does nothing.
   - With no snapshot named, By snapshot opens on production's first: the most blocked, the latest of those.
-  - The nudge's `View snapshot` and a root's `View its snapshots →` both filter By snapshot to that root, shown as a removable chip. Both have since gone (2026-12-21, 2026-12-22); a `?root=` link still filters.
+  - The nudge's `View snapshot` and a root's `View its snapshots →` both filter By snapshot to that root, shown as a removable chip. The nudge has since gone (2026-12-22).
 - **D8.** A click on the chart picks the busiest snapshot inside the clicked bucket (`pgBusiestSnapshotIn`), not the nearest. A minute's midpoint (:30) falls after the pile-up has released at :26, so the nearest snapshot was nearly always empty in the episode. A reader clicks a spike to see what made it.
 - **D9.**
   - The drawer renders through a portal into a host PostgresView keeps over its body (`pgDrawerHost`), so it stays put while the tables under it scroll.

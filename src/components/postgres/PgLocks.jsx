@@ -8,8 +8,10 @@ import InfoTip from '@/components/shared/InfoTip'
 import { pgBlockingForWindow, pgSnapshotAt, pgSnapshotTimes, pgQuery } from '@/data/postgres'
 import { statusForIdleTxn } from '@/utils/status'
 import { collapseSpacing } from '@/utils/sql/formatSql'
-import { fmtDur, fmtTime, fmtWait } from './pgFormat'
+import { fmtAgo, fmtDur, fmtTime, fmtWait } from './pgFormat'
 import PgSessionDrawer from './PgSessionDrawer'
+
+const VIEWS = [{ id: 'by-snapshot', label: 'By snapshot' }, { id: 'by-query', label: 'By query' }]
 
 const sqlCell = text => <span className="pg-sql-clamp mono" title={text}>{collapseSpacing(text)}</span>
 
@@ -24,17 +26,20 @@ function chainRows(chain, ms) {
 }
 
 /**
- * Locks (docs/query-insights/DESIGN.md D7): one panel, Blocking Samples. A
- * sample is one pg_stat_activity snapshot's blocking tree, production's view
- * with its defects fixed (local times, units, transaction age, direct and total
- * counts). The By query grouping it had beside it, and the worst blocker's
- * nudge above it, were removed on review (2026-12-21, 2026-12-22). The load
- * chart above shades where blocking happened, marks the chosen snapshot, and
- * picks one on a click.
+ * Locks (docs/query-insights/DESIGN.md D7): one panel, Blocking Samples, with
+ * one switch. A sample is one pg_stat_activity snapshot's blocking tree. By
+ * snapshot (the default) shows one, production's view with its defects fixed
+ * (local times, units, transaction age, direct and total counts); By query
+ * groups every sample in the range by the query at its root, with the queries
+ * it held up (removed on review 2026-12-21, back 2026-12-24). The load chart
+ * above shades where blocking happened, marks the chosen snapshot while By
+ * snapshot shows, and picks one on a click.
  */
-export default function PgLocks({ win, instanceId, snapMs, onSnap, onOpenQuery, rootFilter, onRootFilter }) {
+export default function PgLocks({ win, instanceId, view, onView, snapMs, onSnap, onOpenQuery, rootFilter, onRootFilter, onViewSnapshots }) {
   const blocking = useMemo(() => pgBlockingForWindow(win, instanceId), [win, instanceId])
-  const [drawer, setDrawer] = useState(null)   // { index }
+  const [drawer, setDrawer] = useState(null)   // { key }
+  // Leaving By snapshot closes the session it had open, so coming back does not reopen it.
+  const show = v => { setDrawer(null); onView(v) }
 
   if (!blocking.chains.length) {
     return (
@@ -55,14 +60,86 @@ export default function PgLocks({ win, instanceId, snapMs, onSnap, onOpenQuery, 
           <span>Blocking Samples</span>
           <InfoTip label="About Blocking Samples">
             Each sample is one pg_stat_activity snapshot&apos;s blocking chains: the root blocker and
-            every session waiting behind it. Pick a snapshot, step through them with ‹ ›, or click the
-            shading on the chart. Snapshots are taken every 10 s.
+            every session waiting behind it. By snapshot shows one at a time: pick it, step through
+            them with ‹ ›, or click the shading on the chart. By query groups every sample in the range
+            by the query at its root, with the queries it held up. Snapshots are taken every 10 s.
           </InfoTip>
+          <div className="seg-toggle" role="tablist" aria-label="Blocking view">
+            {VIEWS.map(v => (
+              <div key={v.id} role="tab" tabIndex={0} aria-selected={view === v.id} className={`seg${view === v.id ? ' active' : ''}`}
+                onClick={() => show(v.id)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(v.id) } }}>
+                {v.label}
+              </div>
+            ))}
+          </div>
         </div>
         <CardMenu kind="table" title="Blocking Samples" />
       </div>
-      <BySnapshot win={win} instanceId={instanceId} snapMs={snapMs} onSnap={onSnap} rootFilter={rootFilter} onRootFilter={onRootFilter} onOpenSession={setDrawer} drawer={drawer} onOpenQuery={onOpenQuery} />
+      {view === 'by-query'
+        ? <ByQuery blocking={blocking} nowMs={win.nowSec * 1000} onOpenQuery={onOpenQuery} onSnapshots={onViewSnapshots} />
+        : <BySnapshot win={win} instanceId={instanceId} snapMs={snapMs} onSnap={onSnap} rootFilter={rootFilter} onRootFilter={onRootFilter} onOpenSession={setDrawer} drawer={drawer} onOpenQuery={onOpenQuery} />}
     </div>
+  )
+}
+
+function ByQuery({ blocking, nowMs, onOpenQuery, onSnapshots }) {
+  const [expanded, setExpanded] = useState(null)   // null: every root open
+  const rows = useMemo(() => blocking.roots.map(r => {
+    const q = pgQuery(r.queryId)
+    return {
+      key: r.queryId, kind: 'root', queryId: r.queryId, text: q?.text ?? r.queryId, app: q?.app, tables: q?.tables ?? [],
+      maxBlockMs: r.maxBlockMs, maxWaitMs: null, occurrences: r.occurrences, lastSeenMs: r.lastSeenMs,
+      children: [
+        ...r.waiters.map(w => {
+          const wq = pgQuery(w.queryId)
+          return {
+            key: `${r.queryId}>${w.queryId}`, kind: 'waiter', queryId: w.queryId, text: wq?.text ?? w.queryId, app: wq?.app, tables: wq?.tables ?? [],
+            maxBlockMs: null, maxWaitMs: w.maxWaitMs, occurrences: w.occurrences, lastSeenMs: w.lastSeenMs,
+          }
+        }),
+        { key: `${r.queryId}>link`, kind: 'link', queryId: r.queryId, text: '', tables: [], maxBlockMs: null, maxWaitMs: null, occurrences: null, lastSeenMs: null },
+      ],
+    }
+  }), [blocking])
+  const open = expanded ?? new Set(rows.map(r => r.key))
+
+  const columns = [
+    {
+      key: 'text', label: 'Root blocking query', align: 'left', sortable: false,
+      render: r => (r.kind === 'link'
+        ? <button type="button" className="pg-link" onClick={e => { e.stopPropagation(); onSnapshots(r.queryId) }}>View its snapshots →</button>
+        : (
+          <span className="pg-blocking-q">
+            {r.kind === 'waiter' && <span className="pg-role-chip">waiting</span>}
+            <button type="button" className="pg-sql-btn" onClick={e => { e.stopPropagation(); onOpenQuery(r.queryId) }} title={`${r.text} - open in Query Detail`}>
+              {sqlCell(r.text)}
+            </button>
+            {r.app && <span className="pg-app-chip">{r.app}</span>}
+          </span>
+        )),
+    },
+    { key: 'tables', label: 'Tables', align: 'left', sortable: false, render: r => r.tables.map(t => <span key={t} className="pg-table-chip mono">{t}</span>) },
+    { key: 'maxBlockMs', label: 'Max block time', render: r => (r.kind === 'link' ? '' : r.maxBlockMs != null ? fmtDur(r.maxBlockMs) : '—') },
+    { key: 'maxWaitMs', label: 'Max wait', render: r => (r.kind === 'link' ? '' : r.maxWaitMs != null ? fmtDur(r.maxWaitMs) : '—') },
+    { key: 'occurrences', label: 'Occurrences', render: r => r.occurrences ?? '' },
+    { key: 'lastSeenMs', label: 'Last seen', render: r => (r.lastSeenMs ? fmtAgo(r.lastSeenMs, nowMs) : '') },
+  ]
+
+  return (
+    <>
+      <div className="pg-tree-tools">
+        <span className="pg-muted">{rows.length} root blocking {rows.length === 1 ? 'query' : 'queries'} over the range, the longest block first</span>
+        <button type="button" className="hbtn" onClick={() => setExpanded(null)}>Expand all</button>
+        <button type="button" className="hbtn" onClick={() => setExpanded(new Set())}>Collapse all</button>
+      </div>
+      <SortableTable
+        columns={columns}
+        rows={rows}
+        rowKey={r => r.key}
+        defaultSort="maxBlockMs"
+        tree={{ childrenOf: r => r.children, expanded: open, onToggle: k => setExpanded(() => { const n = new Set(open); if (n.has(k)) n.delete(k); else n.add(k); return n }) }}
+      />
+    </>
   )
 }
 

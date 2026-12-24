@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { renderToStaticMarkup } from 'react-dom/server.browser'
 import { MemoryRouter } from 'react-router-dom'
-import { PG_INSTANCES, pgQueriesForWindow } from '@/data/postgres'
+import { PG_INSTANCES, pgBlockingForWindow, pgQueriesForWindow } from '@/data/postgres'
 import { REFERENCE_WINDOW } from '@/data/timeWindow'
 import { pgUrl, parseRoute } from '@/utils/route'
 import { fmtDur, fmtAas, fmtPct, fmtWait } from '@/components/postgres/pgFormat'
@@ -152,12 +152,13 @@ test('Active Queries: PID, Query, State, Blocked by, Database, User, Application
   assert.match(table, /<tbody>[\s\S]*?<td/, 'the snapshot\'s sessions are listed')
 })
 
-test('Locks is Blocking Samples alone: production\'s tree, fixed, the query right after the PID', () => {
+test('Locks opens on Blocking Samples by snapshot: production\'s tree, fixed, the query right after the PID', () => {
   const html = render({ instance: PG_INSTANCES[0].id, tab: 'locks' })
   assert.match(html, /<span>Blocking Samples<\/span>/)
-  assert.doesNotMatch(html, /aria-label="Blocking view"|>By query<|>By snapshot<|Root blocking query|View its snapshots/, 'no By query view, no switch')
+  assert.match(html, /role="tab"[^>]*aria-selected="true"[^>]*>By snapshot<[\s\S]*?aria-selected="false"[^>]*>By query</, 'By snapshot first, and the default')
+  assert.doesNotMatch(html, /Root blocking query|View its snapshots/, 'By query waits for its tab')
   assert.doesNotMatch(html, /home-nudge|Worst blocking|View snapshot/, 'no worst-blocker nudge over the panel')
-  // A link made while Locks had two views opens the same samples.
+  // A link that names the default view opens the same samples.
   assert.equal(render({ instance: PG_INSTANCES[0].id, tab: 'locks' }, '1h', '?view=by-snapshot'), html)
   const table = html.slice(html.indexOf('<span>Blocking Samples</span>'))
   const head = table.slice(table.indexOf('<thead>'), table.indexOf('</thead>'))
@@ -170,6 +171,22 @@ test('Locks is Blocking Samples alone: production\'s tree, fixed, the query righ
   assert.match(html, /Root blocker/)
   assert.match(html, /idle \d/, 'R9: how long the holder sat idle')
   assert.doesNotMatch(html, /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z/, 'R7: no UTC ISO times')
+})
+
+test('Locks by query: the range\'s samples grouped by root blocking query, each open on the queries it held up', () => {
+  const html = render({ instance: PG_INSTANCES[0].id, tab: 'locks' }, '1h', '?view=by-query')
+  assert.match(html, /<span>Blocking Samples<\/span>/)
+  assert.match(html, /aria-selected="true"[^>]*>By query</)
+  assert.doesNotMatch(html, /pg-snap-bar/, 'no snapshot picker: the rows cover the range')
+  const table = html.slice(html.indexOf('<span>Blocking Samples</span>'))
+  const head = table.slice(table.indexOf('<thead>'), table.indexOf('</thead>'))
+  const labels = [...head.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map(m => m[1].replace(/<[^>]+>/g, '').trim())
+  assert.deepEqual(labels, ['Root blocking query', 'Tables', 'Max block time', 'Max wait', 'Occurrences', 'Last seen'])
+  const { roots } = pgBlockingForWindow(REFERENCE_WINDOW, PG_INSTANCES[0].id)
+  assert.ok(roots.length > 1, 'more than one root blocked in the hour')
+  assert.match(table, new RegExp(`${roots.length} root blocking queries over the range`))
+  assert.equal((table.match(/View its snapshots →/g) ?? []).length, roots.length, 'each root opens its own samples')
+  assert.equal((table.match(/class="pg-role-chip">waiting</g) ?? []).length, roots.reduce((n, r) => n + r.waiters.length, 0), 'every query it held up is listed, open')
 })
 
 test('one duration formatter and one wait wording (R8, R18, C3)', () => {
