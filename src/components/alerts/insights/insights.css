@@ -3,15 +3,13 @@
    failed notification's. */
 
 .ins-tab { display: flex; flex-direction: column; gap: 14px; padding-bottom: 40px; }
-.ins-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-@media (max-width: 900px) { .ins-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.ins-cell {
-  display: flex; flex-direction: column; gap: 2px; padding: 10px 12px;
-  background: var(--card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
-}
-.ins-cell-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; color: var(--text-muted); }
-/* .ins-cell-value: ScoreFigure's figure in primary text (2026-12-02; mono 20px, red when sends failed, before). */
-.ins-cell-delta { font-size: 11.5px; color: var(--text-muted); }
+/* The summary strip is the service page's KpiCardRow (2026-12-28); its own
+   bottom margin would double the tab's flex gap, so the gap alone spaces it.
+   The cards pad their content by 12px, the panel below by 16px, so left and
+   right the card row sat 4px proud of the table. Inset the grid by that 4px
+   (the user's call, 2026-12-28) so the card content box lines up with the
+   table's, edge for edge, without touching either shared component. */
+.ins-tab .kpi-grid { margin-bottom: 0; padding: 0 4px; }
 
 .ins-table td { vertical-align: top; }
 /* A row here opens nothing (its name and Tune do), so it does not point. */
@@ -24,17 +22,47 @@
 @media (max-width: 1280px) {
   .ins-table th, .ins-table td { padding-left: 10px; padding-right: 10px; }
 }
-.ins-rule { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.ins-rule { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .ins-rule a { color: var(--text-primary); font-weight: 600; text-decoration: none; }
 .ins-rule a:hover { color: var(--brand); text-decoration: underline; }
 .ins-rule-meta { font-size: 11.5px; color: var(--text-muted); }
-.ins-flag {
-  font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 10px;
-  background: var(--panel-2); color: var(--text-primary); border: 1px solid var(--border-strong); cursor: help;
-}
+/* A flag is a tag on the rule (svc-tag, as the services table draws them), so a
+   noise label reads — and searches — like any other facet. It is drawn neutral:
+   a flag is a label, not a severity (CLAUDE.md rule 2). */
+.ins-flag { cursor: help; }
 .ins-figure { display: inline-flex; align-items: baseline; gap: 6px; }
 .ins-delta { font-size: 11px; color: var(--text-muted); }
+/* Notifications: the count, and under it the failed sends, right-aligned to the
+   column like the figure above them. */
+.ins-notif { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .ins-failed.critical { color: var(--critical-fg); font-size: 11.5px; }
-.ins-tune { padding: 4px 9px; }
-.ins-tune svg { width: 13px; height: 13px; }
+/* Tune is a boxed icon at the row's end (row-icon-btn, as the Errors table's
+   actions are); only the read-only state is its own. */
 .ins-tune[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+.ins-tune[aria-disabled="true"]:hover { color: var(--text-muted); background: var(--card); border-color: var(--border-subtle); }
+
+/* Most incidents / By group — two ranked bar lists side by side (2026-12-29,
+   the user's call), the shared .two-col grid so they stack on a narrow window.
+   Each row is a name (and, for a group, a muted count) with its value at the
+   right, over a magnitude bar. The bar is the brand blue the table's CellBar
+   uses — a length, not a severity; colour on this tab is kept for a failed
+   notification alone (CLAUDE.md rule 2), so the mock's amber/purple/red bars,
+   which would read as severity, are not copied. The tab's flex gap spaces the
+   row, so the grid's own bottom margin is dropped. */
+.ins-panels { margin-bottom: 0; align-items: stretch; }
+.ins-rank-panel { margin-bottom: 0; display: flex; flex-direction: column; min-width: 0; }
+.ins-rank-head { padding: 12px 16px 2px; }
+.ins-rank-head h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.ins-rank-head p { margin: 3px 0 0; font-size: 12px; color: var(--text-muted); }
+.ins-rank { list-style: none; margin: 0; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 13px; }
+.ins-rank-row { display: flex; flex-direction: column; gap: 6px; }
+.ins-rank-line { display: flex; align-items: baseline; gap: 12px; }
+.ins-rank-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--text-primary); }
+.ins-rank-name a { color: var(--text-primary); text-decoration: none; }
+.ins-rank-name a:hover { color: var(--brand); text-decoration: underline; }
+.ins-rank-name strong { font-weight: 600; }
+.ins-rank-meta { color: var(--text-muted); }
+.ins-rank-val { flex-shrink: 0; font-size: 12.5px; font-weight: 600; color: var(--text-primary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ins-rank-track { height: 6px; border-radius: 3px; background: var(--border-panel); overflow: hidden; }
+.ins-rank-fill { height: 100%; border-radius: 3px; background: var(--brand); min-width: 2px; }
+.ins-rank-empty { margin: 0; padding: 4px 16px 16px; font-size: 12.5px; color: var(--text-muted); }

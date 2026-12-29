@@ -74,10 +74,10 @@ not re-deriving.
 ## The Rules tab
 
 - **What is firing comes first**: the list sorted worst first. *The timeline stood above the
-  list until 2026-12-17 and is Insights' since (the user's call, D4 revised), under its figures
-  and over its table, open on arrival, SLO rules' lanes included; on Rules a calm day is one line
-  with no "Show timeline", and while a rule fires and the data is fresh nothing stands between the
-  create-rule banners and the list (a failed refresh's stale line still does).* Until then: the
+  list until 2026-12-17, then moved under Insights' figures (the user's call, D4 revised), until
+  it was dropped altogether on 2026-12-28 when Insights became one searchable table; on Rules a
+  calm day is one line with no "Show timeline", and while a rule fires and the data is fresh nothing
+  stands between the create-rule banners and the list (a failed refresh's stale line still does).* Until then: the
   timeline above the list, there while an unsilenced rule
   fires, headed "Recent Timeline" with the range in short ("Last 1 hr") and a chevron; how many
   lanes reached critical and warning sit on the legend, "Critical (7)" and "Warning (8)" (they were
@@ -177,7 +177,9 @@ not re-deriving.
   later one back; saved, it lands on the rule's page.
 - Insights' Tune opens the editor with focus on the thresholds, where the preview already offers
   one for the same range; since 2026-12-16 the offer shows in the head's folded preview
-  ("Suggests 100 ms"), and Use is one click into it.
+  ("Suggests 100 ms"), and Use is one click into it. It is a boxed icon at the row's end (a wrench,
+  as the Errors table's actions are; 2026-12-28), named by title and aria-label; an SLO rule's is
+  an external-link to its SLO instead.
 
 ## Entry points in
 
@@ -298,8 +300,14 @@ Labels, not paths: Rules / Insights / Receiver groups / Mute schedules / Notific
 order instead of alphabetical; firing first; paused folded. Every control labelled. SLO burn-rate
 rules are left off the tab (2026-11-26): they belong to their SLO (D18). Every change confirms in a toast, the reversible ones
 with Undo; deletes say what they do. A contact point in use says why it can't be deleted and
-lists the rules that still send there. Insights flags always-firing, flapping and never-fired rules,
-with Tune. The notification log says which event each send was and why a held or failed one was.
+lists the rules and the SLOs that still send there. An SLO is one user however many rules it
+generates, and counts with its alerts off, because it keeps its receivers. Insights is one searchable table of every rule (2026-12-28; the shared query field, as the
+services table has it, in place of the All/Flagged toggle and the timeline): it flags always-firing,
+flapping and never-fired rules as searchable tag chips, each offered Tune. Its summary strip is the
+service page's scorecard row (`KpiCardRow`), bare label and figure. Between the strip and the table
+sit two ranked bar lists (2026-12-29): Most incidents (the five noisiest rules) and By group (each
+group's firing time rolled up across its alerts), their bars the brand blue the table uses, never a
+status hue. The notification log says which event each send was and why a held or failed one was.
 The editor is a stepper with a live preview folded into its head. Create-from-context prefills thresholds, name and
 group; production prefills none. Templates have a page of their own, with two layers instead of
 a category per Kubernetes object and placeholder "Dummy" ones, and a template says whether a rule
