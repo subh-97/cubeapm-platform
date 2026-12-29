@@ -37,8 +37,11 @@ function ErrorIcon() {
 /* The bar is laid across the row rather than into a column of its own, so the
    timeline gets the full width instead of a third of it. A left gutter is held
    back for the indent and the caret — without it a span starting at zero would
-   put colour under the one control on the row. */
-const TRACK_GUTTER_PCT = 10
+   put colour under the one control on the row. A narrow panel that lays its
+   bars elsewhere says from where to where (--tw-from, and --tw-to from the
+   right). */
+const TRACK_FROM = 'var(--tw-from, 10%)'
+const TRACK = `(100% - ${TRACK_FROM} - var(--tw-to, 0px))`
 
 /**
  * One waterfall row.
@@ -59,12 +62,10 @@ const TRACK_GUTTER_PCT = 10
  * same thing three times and leave the service unsaid.
  */
 function WaterfallRow({ span, trace, depth, expandable, expanded, selected, color, matched, current, rowRef, onToggle, onSelect }) {
-  const startPct = trace.totalMs ? (span.start / trace.totalMs) * 100 : 0
-  const endPct = trace.totalMs ? Math.min(100, ((span.start + span.duration) / trace.totalMs) * 100) : 0
-  const width = Math.max(endPct - startPct, 0.5)
-  const track = 100 - TRACK_GUTTER_PCT
-  const barLeft = TRACK_GUTTER_PCT + (startPct * track) / 100
-  const barWidth = (width * track) / 100
+  // Shares of the track.
+  const start = trace.totalMs ? span.start / trace.totalMs : 0
+  const end = trace.totalMs ? Math.min(1, (span.start + span.duration) / trace.totalMs) : 0
+  const width = Math.max(end - start, 0.005)
 
   const status = span.httpStatus
   return (
@@ -79,7 +80,7 @@ function WaterfallRow({ span, trace, depth, expandable, expanded, selected, colo
     >
       <span
         className="tw-bar"
-        style={{ left: `${barLeft}%`, width: `${barWidth}%`, '--bar-color': color }}
+        style={{ left: `calc(${TRACK_FROM} + ${TRACK} * ${start.toFixed(5)})`, width: `calc(${TRACK} * ${width.toFixed(5)})`, '--bar-color': color }}
         aria-hidden="true"
       />
       <span className="tw-label">

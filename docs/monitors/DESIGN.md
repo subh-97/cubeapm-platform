@@ -1,5 +1,7 @@
 # Monitors: design
 
+> **Added since, not in this design:** locations, response time per location and scripted browser checks. Production has none of them, which is why this file leaves them out and says a check records only pass or fail; they were built later at the user's request and are ours, not the product's. `docs/decisions/monitors-page.md` has how they work and what the page says instead.
+
 Status: final, ready to build. Read with `docs/monitors/reference/production.md` (what production does). R1–R26 in this file are that study's defects and J1–J12 its journeys; G1–G10 are the brief's binding decisions.
 
 The parts of this section that touch shared files are built first, by one person, as the **foundation** all the new sections stand on. §7 says which those are; everything else belongs to this section's builder.

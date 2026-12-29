@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { TIME_PRESETS } from '@/utils/timeRange'
 import {
-  isMonitorsList, parseMonitorsSearch, monitorsSearch, parseMonitorEditorSearch, monitorEditorSearch, monitorCloneUrl, monitorsTime,
+  isMonitorsList, parseMonitorSearch, monitorSearch, parseMonitorsSearch, monitorsSearch, parseMonitorEditorSearch, monitorEditorSearch, monitorCloneUrl, monitorsTime,
 } from './monitorsUrl.js'
 
 test('a production link opens its monitor, and its other keys are read past', () => {
@@ -42,6 +42,17 @@ test('a range is taken from a link only when it can be read', () => {
 test('the list is known by its address, under any search, from a monitor and the forms', () => {
   for (const at of ['/synthetic', '/synthetic?q=docs']) assert.equal(isMonitorsList(at), true, at)
   for (const at of ['/synthetic/20', '/synthetic/new?clone=20', '/alerts/426', '', null, undefined]) assert.equal(isMonitorsList(at), false, String(at))
+})
+
+test('a script\'s page names its run and its step, and neither for the latest run as it opens', () => {
+  assert.equal(monitorSearch(), '')
+  assert.equal(monitorSearch({ run: '1798565400', step: 7 }), '?run=1798565400&step=7')
+  assert.equal(monitorSearch({ step: 3 }), '?step=3')
+  assert.deepEqual(parseMonitorSearch('?run=1798565400&step=7&account=1'), { run: '1798565400', step: 7 })
+  for (const search of ['', '?run=abc&step=x', '?run=-5&step=0', '?run=1.5&step=1.5']) {
+    assert.deepEqual(parseMonitorSearch(search), { run: '', step: null }, search)
+    assert.equal(monitorSearch(parseMonitorSearch(search)), '', search)
+  }
 })
 
 test('the form names the monitor it copies', () => {

@@ -4,7 +4,8 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MONITORS, MONITORS_NOW, checkSpan, setLiveMonitors } from '@/data/monitors'
+import { SEED_VERSION } from '@/data/alerts'
+import { MONITORS, MONITORS_NOW, checkSpan, scriptRuns, setLiveMonitors } from '@/data/monitors'
 import { resolveWindow } from '@/data/timeWindow'
 import { alertsFor, createAlertsStore } from '@/utils/alerts/store'
 import { applyChipsToLog } from '@/components/QueryBuilder'
@@ -13,9 +14,10 @@ import { filtersToChips, traceSamplesFor } from '@/utils/tracesHandoff'
 import { sortedBy } from '@/hooks/useSortedRows'
 import { highlightsFor, matchesPod, parsePodQuery } from '@/utils/tableQuery'
 import {
-  MONITOR_FIELDS, NOW_SEC, STATE_META, alertButton, allCountsText, bannerSentence, blockTitle, countsText, failText, fixedFigures,
-  formatUptime, groupFailed, heldText, incidentRows, isWatched, lastIncidentText, monitorGroups, monitorHandoffs, monitorRows, monitorsOfRule,
-  requestText, stampText, stateSearch, stripLabel, targetOf, totalsText, unwatchedNote, uptimeTitle, whenText,
+  MONITOR_FIELDS, NOW_SEC, STATE_META, alertButton, allCountsText, bannerSentence, blockTitle, countsText, everyWords, failText, fixedFigures,
+  formatUptime, groupFailed, heldText, incidentRows, intervalsText, isWatched, lastIncidentText, locationCounts, locationsText, monitorGroups,
+  monitorHandoffs, monitorRows, monitorsOfRule, requestText, stampText, stateSearch, stripLabel, targetOf, targetOfRow, totalsText, unwatchedNote,
+  uptimeTitle, whenText,
 } from './model.js'
 
 const preset = value => ({ kind: 'preset', value })
@@ -35,14 +37,14 @@ const addRule = (store, query, patch = {}) => {
 }
 const names = rows => rows.map(r => r.name)
 
-test('the failing monitor leads its group, which leads the list; paused ones close it', () => {
+test('the failing monitors lead their group, which leads the list; paused ones close it', () => {
   const { groups, rows } = listOf()
   assert.deepEqual(names(groups), ['Cubedemo Shop', 'External Deps', 'CubeAPM Public'])
-  assert.deepEqual(names(groups[0].kids), ['Payment API health', 'Order API health', 'Search API health', 'Storefront', 'Admin console'])
+  assert.deepEqual(names(groups[0].kids), ['Payment API health', 'Checkout flow', 'Login flow', 'Order API health', 'Search API health', 'Storefront', 'Admin console'])
   assert.deepEqual(names(groups[1].kids), ['Cloudflare', 'GitHub Status'], 'the one that failed in the range, though both are up')
-  assert.equal(allCountsText(rows), '1 unhealthy, 8 up, 1 paused')
+  assert.equal(allCountsText(rows), '2 unhealthy, 9 up, 1 paused')
   assert.deepEqual(groups.map(groupFailed), [true, true, false])
-  assert.deepEqual(groups.map(g => formatUptime(g.uptimePct)), ['91.25%', '99.16%', '100%'])
+  assert.deepEqual(groups.map(g => formatUptime(g.uptimePct)), ['93.05%', '99.16%', '100%'])
 })
 
 // A group row shows no last check and no last incident, so an order by either
@@ -60,7 +62,10 @@ test('an order by last check or last incident is the monitors\' own, inside thei
 
 test('a wider range moves what failed in it up, and its groups add up their minutes', () => {
   const { groups } = listOf(preset('7d'))
-  assert.deepEqual(groups.map(g => formatUptime(g.uptimePct)), ['99.95%', '99.56%', '99.93%'])
+  // One run or two of Checkout flow met the shop's lost seven minutes: which
+  // location's turn it was is the clock's to say, and it moves the last figure.
+  assert.match(formatUptime(groups[0].uptimePct), /^99\.9[56]%$/)
+  assert.deepEqual(groups.slice(1).map(g => formatUptime(g.uptimePct)), ['99.56%', '99.93%'])
   assert.equal(groups[2].kids[0].name, 'Marketing Site')
   assert.ok(groups.every(groupFailed))
 })
@@ -80,8 +85,9 @@ test('a past range orders by what failed then, below what is failing now', () =>
 test('a group with a paused monitor never reads All up', () => {
   const store = createAlertsStore({})
   store.actions.setMonitorStatus(20, 'PAUSED')
+  store.actions.setMonitorStatus(9, 'PAUSED')
   const shop = listOf(HOUR, store).groups.find(g => g.name === 'Cubedemo Shop')
-  assert.equal(shop.countsText, '3 up, 2 paused')
+  assert.equal(shop.countsText, '4 up, 3 paused')
   assert.equal(shop.kids.at(-1).state, 'paused')
   store.actions.setMonitorStatus(18, 'PAUSED')
   store.actions.setMonitorStatus(19, 'PAUSED')
@@ -178,8 +184,8 @@ test('the row says its request, how long it has been so, and its last incident',
 test('the search reads name, group and address in plain words, and the state only by name', () => {
   const { rows } = listOf()
   const found = q => names(rows.filter(r => matchesPod(parsePodQuery(q, MONITOR_FIELDS).node, r, MONITOR_FIELDS)))
-  assert.deepEqual(found('state:unhealthy'), ['Payment API health'])
-  assert.equal(found('state:up').length, 8)
+  assert.deepEqual(found('state:unhealthy').sort(), ['Checkout flow', 'Payment API health'])
+  assert.equal(found('state:up').length, 9)
   assert.deepEqual(found('paused'), [], 'a state is not a plain word')
   assert.deepEqual(found('group:external AND url:cloudflare'), ['Cloudflare'])
 })
@@ -213,10 +219,10 @@ test('a state typed as a plain word is told how to ask for it, while there is on
 })
 
 test('the monitors a rule reads are found however it names them', () => {
-  const read = query => monitorsOfRule({ query }).sort()
+  const read = query => monitorsOfRule({ query }).sort((a, b) => a - b)
   assert.deepEqual(read('max(cube_synthetic_monitor{id="20"}) by (id, group, name) == 0'), [20])
   assert.deepEqual(read('cube_synthetic_monitor{name="Docs"} == 0'), [15])
-  assert.deepEqual(read('max(cube_synthetic_monitor{group="Cubedemo Shop"}) by (name) == 0'), [20, 21, 22, 23, 24])
+  assert.deepEqual(read('max(cube_synthetic_monitor{group="Cubedemo Shop"}) by (name) == 0'), [9, 10, 20, 21, 22, 23, 24])
   assert.deepEqual(read('max(cube_synthetic_monitor{id=~"20|21"}) by (id) == 0'), [20, 21])
   assert.deepEqual(read('max(cube_synthetic_monitor_error{id="14"}) == 1'), [14])
   assert.equal(read('min(cube_synthetic_monitor) == 0').length, MONITORS.length)
@@ -293,21 +299,102 @@ test('the banner says how long and how, and that a check does not record why', (
   const s = bannerSentence(row(20))
   assert.equal(s.lead, 'Unhealthy for 21m.')
   assert.equal(s.reading, 'It answers, but with a status code that does not match 200.')
-  assert.match(s.cause, /^A check records only pass or fail; payment-service answers/)
+  assert.match(s.cause, /^A check records that it failed and how long it took, not why; payment-service answers/)
   const store = createAlertsStore({})
   const { monitor } = store.actions.saveMonitor({ name: 'Nope', group_name: 'X', method: 'GET', url: 'https://nope.invalid', headers: {}, success_codes_regex: '2..' })
   const down = listOf(HOUR, store).row(monitor.id)
   assert.equal(down.stateWord, 'Down')
   assert.equal(bannerSentence(down).reading, 'It does not answer.')
-  assert.match(bannerSentence(down).cause, /no service CubeAPM traces answers at this address\.$/)
+  assert.equal(bannerSentence(down).cause, 'A check records that nothing answered, not why, and no service CubeAPM traces answers at this address.')
   setLiveMonitors(MONITORS)
 })
 
-test('no word a screen prints has a dash for a pause, or a status code a check received', () => {
+test('a script\'s banner names the step, how often it stopped there, and what the shop\'s call came back with', () => {
+  const { row } = listOf()
+  const s = bannerSentence(row(9))
+  assert.match(s.lead, /^Unhealthy for \d+m\.$/)
+  assert.match(s.reading, /^Fails at step 7, Pay now: \d+ of the \d+ runs since [\w ,:]+ stopped there\.$/)
+  assert.match(s.cause, /^The last run's call to payment-service, POST \/v1\/payments, answered 503 after \d+\.\d s\.$/)
+  assert.equal(bannerSentence(row(10)), null)
+  assert.equal(requestText({ ...byId(10), steps: byId(10).steps.slice(0, 1) }), 'Browser script, 1 step from https://shop.cubedemo.com/login, every 5 minutes')
+  assert.equal(row(9).requestText, 'Browser script, 8 steps from https://shop.cubedemo.com, every minute')
+  assert.deepEqual([20, 9, 10].map(id => everyWords(row(id))), ['Checked every 30s', 'Checked every 1m', 'Checked every 5m'])
+  assert.equal(intervalsText(MONITORS), 'addresses checked every 30s')
+  assert.equal(intervalsText([byId(20)]), 'checked every 30s')
+})
+
+// The address had answered from there. Only silence can be the way there.
+test('a script whose address answers a wrong code says the code, and does not doubt the location', () => {
+  const open = target => ({ ...byId(10), id: 40, url: target, steps: [{ id: 1, action: 'open', target }, { id: 2, action: 'expectText', target: 'ok' }] })
+  const said = target => bannerSentence(monitorRows([open(target)], [], checkSpan(HOUR))[0]).cause
+  assert.match(said('https://payment.cubedemo.com/actuator/health'), /^The last run, from [A-Z][\w. ]+: It answered 503\.$/)
+  assert.match(said('https://nope.invalid'), /^The last run, from [A-Z][\w. ]+: No answer after 15 s\. Each run starts from one location, so the trouble can be that location's own\.$/)
+})
+
+test('a failing script hands off to the service its step called, with the call, and lands on rows', () => {
+  const { row } = listOf()
+  assert.deepEqual(targetOfRow(row(9)), { kind: 'service', id: 'payment-service', endpoint: 'POST /v1/payments' })
+  assert.deepEqual(targetOfRow(row(10)), { kind: 'browser', id: 'cubedemo-web' }, 'one that passes is about the page it opens')
+  const out = monitorHandoffs(row(9))
+  assert.deepEqual(out.map(h => h.label), ['Open payment-service', 'Failing traces', 'Errors', 'Open in Explore'])
+  const { link, range } = out[1].follow()
+  const chips = filtersToChips(link.filters)
+  const rows = traceSamplesFor(resolveWindow(range), chips).filter(r => applyChipsToLog(r, chips, getSpanFieldValue))
+  assert.ok(rows.length > 0, 'Failing traces lands on rows')
+  assert.ok(rows.every(r => getSpanFieldValue(r, 'span_name') === 'POST /v1/payments'))
+  assert.deepEqual(out[2].follow().link, { view: 'errors', service: 'payment-service', endpoint: 'POST /v1/payments' })
+})
+
+// The cards said 4 minutes unhealthy over incidents of a minute each, three of
+// them: the newest failure had only just been found.
+test('a script\'s failures are counted in runs, the same ones on the cards, under its incidents and in its table', () => {
+  assert.equal(failText({ incidents: 4, down: 1, unhealthy: 4, runs: { down: 1, unhealthy: 4 } }), '4 incidents, 1 run down, 4 unhealthy')
+  assert.equal(failText({ incidents: 1, down: 0, unhealthy: 5, runs: { down: 0, unhealthy: 1 } }), '1 incident, 1 run unhealthy')
+  const check = (row) => {
+    const incidents = incidentRows(row.monitor, row.span)
+    const failed = scriptRuns(row.monitor, row.span).filter(r => !r.ok).length
+    assert.equal(incidents.reduce((sum, i) => sum + i.runs, 0), failed)
+    assert.equal(totalsText(row.figures), `${incidents.length} incidents, ${failed} runs unhealthy`)
+  }
+  check(listOf().row(9))
+  const store = createAlertsStore({})
+  store.actions.setMonitorStatus(9, 'PAUSED')
+  check(listOf(HOUR, store).row(9))
+  setLiveMonitors(MONITORS)
+  assert.ok(incidentRows(byId(20), checkSpan(HOUR)).every(i => i.runs === 0), 'an address is counted in minutes')
+})
+
+// A viewer's own monitors have had every id from 25 up, and keep them when they
+// are deleted, so a seed that took one was missing for whoever had used it.
+test('the scripts are there for a viewer who had made or deleted monitors before they were', () => {
+  const kept = JSON.stringify({ version: SEED_VERSION, overlay: { monitors: { 25: null, 26: { ...byId(15), id: 26, name: 'Mine' } } } })
+  const store = createAlertsStore({ storage: { getItem: () => kept, setItem() {} } })
+  const { row } = listOf(HOUR, store)
+  assert.deepEqual([row(9).name, row(10).name, row(26).name], ['Checkout flow', 'Login flow', 'Mine'])
+  assert.ok(MONITORS.every(m => m.id < 25))
+  setLiveMonitors(MONITORS)
+})
+
+test('a monitor counts its locations, and says how many answer once some do not', () => {
+  const said = id => locationsText(locationCounts(byId(id)))
+  assert.deepEqual([23, 20, 21, 18, 24, 9].map(said), ['7 of 8 up', '0 of 4 up', '4', '8', '8', '4'])
+  assert.deepEqual(listOf().row(23).locationCounts, { total: 8, failing: 1 })
+  assert.equal(listOf().row(23).state, 'up', 'one of eight is not the monitor')
+})
+
+// Production's check records pass or fail and nothing else. Ours keeps how long
+// an answer took and where it was asked from, and a script what the shop's call
+// said; an address check still does not keep a code, so no screen may show one.
+test('no word a screen prints has a dash for a pause, or a figure the check did not record', () => {
   const { rows } = listOf(preset('7d'))
-  const said = JSON.stringify([STATE_META, rows.map(r => [
+  const words = r => JSON.stringify([
     r.requestText, bannerSentence(r), totalsText(r.figures), r.strip.blocks.map(b => blockTitle(b)), monitorHandoffs(r).map(h => [h.label, h.title]), unwatchedNote(r.rules),
-  ])])
-  assert.ok(!said.includes('—'))
-  assert.doesNotMatch(said, /\b(503|403)\b/)
+  ])
+  assert.ok(![JSON.stringify(STATE_META), ...rows.map(words)].join().includes('—'))
+  for (const r of rows) {
+    const codes = [...words(r).matchAll(/\b(40[0134]|429|50[0-4])\b/g)].map(m => m[0])
+    if (!r.run) { assert.deepEqual(codes, [], r.name); continue }
+    const { code } = r.run.failedStep ? r.run.steps[r.run.failedStep - 1].detail : {}
+    assert.ok(codes.every(c => c === String(code)), r.name)
+  }
 })

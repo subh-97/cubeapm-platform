@@ -293,8 +293,17 @@ const K8S_RESOURCES = ['Cluster', 'CronJob', 'Daemonset', 'Deployment', 'HPA', '
 
 const slugify = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
 
+// The AWS services with something connected, and how much of it: one broker and
+// one cluster (data/messageQueues.js). The rest have an empty page.
+const AWS_CONNECTED = new Map([['AmazonMQ', 1], ['MSK', 1]])
+const awsSource = label => ({
+  id: `aws-${slugify(label)}`,
+  label,
+  ...(AWS_CONNECTED.has(label) ? { enabled: true, count: AWS_CONNECTED.get(label) } : null),
+})
+
 export const INFRA_SOURCES = [
-  { id: 'aws', label: 'AWS', kind: 'cloud', group: true, children: AWS_SERVICES.map(s => ({ id: `aws-${slugify(s)}`, label: s })) },
+  { id: 'aws', label: 'AWS', kind: 'cloud', group: true, children: AWS_SERVICES.map(awsSource) },
   { id: 'gcp', label: 'GCP', kind: 'cloud', group: true, children: GCP_SERVICES.map(s => ({ id: `gcp-${slugify(s)}`, label: s })) },
   { id: 'k8s', label: 'Kubernetes', kind: 'cloud', group: true, children: K8S_RESOURCES.map(s => ({ id: `k8s-${slugify(s)}`, label: s })) },
   { id: 'host', label: 'Host', kind: 'compute', enabled: true, count: 7 },
@@ -310,7 +319,9 @@ export const INFRA_SOURCES = [
   { id: 'mysql', label: 'MySQL', kind: 'store', enabled: true, count: 1 },
   { id: 'nginx', label: 'Nginx', kind: 'runtime', enabled: true, count: 3 },
   { id: 'postgres', label: 'PostgreSQL', kind: 'store', enabled: true, count: 2 },
-  { id: 'rabbit', label: 'RabbitMQ', kind: 'queue', enabled: false },
+  // Every message system on one page, so it counts nothing of its own.
+  { id: 'queues', label: 'Queues', kind: 'queue', enabled: true },
+  { id: 'rabbit', label: 'RabbitMQ', kind: 'queue', enabled: true, count: 1 },
   { id: 'redis', label: 'Redis', kind: 'store', enabled: true, count: 1 },
   { id: 'sqlsvr', label: 'SQL Server', kind: 'store', enabled: false },
   { id: 'varnish', label: 'Varnish', kind: 'runtime', enabled: false },

@@ -97,6 +97,7 @@ const ARRIVING = [
   ['/profiles/diff', 'Profiles', 'Loading profiles…'],
   ['/mobile?service=Cubedemo+Shop&tab=errors', 'Mobile', 'Loading Mobile'],
   ['/slo?tab=error', 'SLO', 'Loading SLOs'],
+  ['/traces/sampling?service=payment-service', 'Traces', 'Loading Smart sampling'],
   ['/alerts', 'Alerts', 'Loading Alerts'],
   ['/dashboards', 'Dashboard', 'Loading dashboards…'],
 ]
@@ -117,12 +118,19 @@ test('Mobile Traces is not Mobile', () => {
   assert.equal(lit(render('/mobile-traces')), 'MTraces')
 })
 
+test('Traces leads to Smart sampling, and the explorers over other data do not', () => {
+  const link = out => out.match(/<a href="\/traces\/sampling"[^>]*>.*?<\/a>/s)?.[0].replace(/<[^>]+>/g, '')
+  assert.equal(link(render('/traces')), 'Sampling')
+  assert.equal(link(render('/mobile-traces')), undefined)
+})
+
 test('a trace keeps the page it was opened from lit', () => {
   const from = (view, label, url) => ({ pathname: '/trace/4bf92f3577b34da6a3ce929d0e0e4736', state: { from: { view, label, url } } })
   assert.equal(lit(render('/trace/4bf92f3577b34da6a3ce929d0e0e4736')), 'Traces')
   assert.equal(lit(render(from('mobile', 'Mobile', '/mobile?tab=errors'))), 'Mobile')
   assert.equal(lit(render(from('profiles', 'Profiles', '/profiles'))), 'Profiles')
   assert.equal(lit(render(from('browser', 'Browser', '/browser'))), 'Browser')
+  assert.equal(lit(render(from('sampling', 'Smart sampling', '/traces/sampling'))), 'Traces')
 })
 
 test('Investigation is the one item still to come', () => {
@@ -162,8 +170,8 @@ test('every source is a button, so Tab reaches Kafka and Nginx, and the open one
 
 test('a source with nothing connected keeps its Tab stop and says why', () => {
   const off = rows(render('/infrastructure')).filter(r => r.attrs.includes('aria-disabled="true"'))
-  assert.ok(off.some(r => r.name === 'RabbitMQ'))
-  assert.ok(!off.some(r => ['Host', 'Kafka', 'Nginx', 'PostgreSQL', 'Redis', 'MySQL'].includes(r.name)))
+  assert.ok(off.some(r => r.name === 'Memcached'))
+  assert.ok(!off.some(r => ['Host', 'Kafka', 'Nginx', 'PostgreSQL', 'Queues', 'RabbitMQ', 'Redis', 'MySQL'].includes(r.name)))
   for (const r of off) {
     assert.ok(r.attrs.includes(`title="${r.name} - no data connected yet"`), r.name)
     assert.doesNotMatch(r.attrs, /tabindex|\sdisabled=/, r.name)
@@ -179,4 +187,20 @@ test('a Kafka or Nginx address lights its source, production\'s spelling include
   assert.equal(lit(render('/infrastructure?tab=kafka')), 'Infrastructure')
   assert.equal(source(render('/infrastructure')), 'Host')
   assert.equal(source(render('/infrastructure/postgresql')), 'PostgreSQL')
+})
+
+test('a message queue\'s address lights its source, and opens the group it is listed in', () => {
+  assert.equal(source(render('/infrastructure?tab=queues')), 'Queues')
+  assert.equal(source(render('/infrastructure?tab=rabbitmq&section=rabbitmq-prod')), 'RabbitMQ')
+  assert.equal(source(render('/infra?tab=rabbitmq&time=24h')), 'RabbitMQ')
+  for (const [tab, name] of [['aws-amq', 'AmazonMQ'], ['aws-msk', 'MSK']]) {
+    const all = rows(render(`/infrastructure?tab=${tab}`))
+    assert.deepEqual(all.filter(r => r.attrs.includes('aria-current="true"')).map(r => r.name), [name])
+    const heads = all.filter(r => r.attrs.includes('aria-expanded='))
+    assert.deepEqual(heads.map(r => [r.name, r.attrs.includes('aria-expanded="true"')]), [['AWS', true], ['GCP', false], ['Kubernetes', false]])
+  }
+  // The list reads A to Z, and nothing opens a group by itself elsewhere.
+  const names = rows(render('/infrastructure?tab=queues')).map(r => r.name)
+  assert.deepEqual(names.slice(names.indexOf('PostgreSQL'), names.indexOf('Redis') + 1), ['PostgreSQL', 'Queues', 'RabbitMQ', 'Redis'])
+  assert.ok(!names.includes('MSK'))
 })

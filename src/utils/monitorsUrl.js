@@ -8,6 +8,9 @@ import { paramsOf, text, timeIn } from '@/utils/urlParams'
  *
  *   the list    `monitor_id`, production's: the monitor to open on;
  *               `q`, the search
+ *   a monitor   `run`, `step`, a script's: the run open on its page and the
+ *               step whose picture is beside it; neither for its latest run
+ *               as it opens
  *   the form    `clone`: the monitor a new one is copied from, in the address
  *               so a reload keeps the filled form
  *
@@ -36,6 +39,20 @@ export function monitorsSearch({ q = '', monitorId = '' } = {}) {
 
 /** Whether an address is the list's, whatever it searches for. */
 export const isMonitorsList = address => String(address ?? '').split('?')[0] === MONITORS_URL
+
+const whole = v => (/^[1-9]\d*$/.test(text(v)) ? text(v) : '')
+
+/** A monitor's search → `{ run, step }`: a run's id or '', a step's number or null. */
+export function parseMonitorSearch(search = '') {
+  const params = paramsOf(search)
+  return { run: whole(params.get('run')), step: Number(whole(params.get('step'))) || null }
+}
+
+/** State → a monitor's search string. */
+export function monitorSearch({ run = '', step = null } = {}) {
+  const parts = [run && `run=${run}`, step && `step=${step}`].filter(Boolean)
+  return parts.length ? `?${parts.join('&')}` : ''
+}
 
 /** The form's search → `{ cloneOf }`, the id to copy or ''. */
 export function parseMonitorEditorSearch(search = '') {

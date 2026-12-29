@@ -25,7 +25,8 @@
 //      that one history, so they cannot disagree with each other.
 //
 // What is ours, not production's, is marked where it is added: `seriesCount` on
-// an evaluated rule (production cannot tell "no data" from "OK"), `firingAt` and
+// an evaluated rule (production cannot tell "no data" from "OK") and `readings`
+// (production sends a reading only with an open alert), `firingAt` and
 // `seriesLabels` on an alert, and `event` / `receiver_group_id` on a log row.
 
 import { BASE_TIME, INCIDENT_START_MIN, incidentWeight, incidentWeightOver, sampleAt } from './timeWindow'
@@ -728,7 +729,11 @@ const historyKey = (rule, ctx) => JSON.stringify([
  *
  *   { error, paused, seriesCount, from, to, every,
  *     series: [{ key, labels, tiers: { warning?, critical? }, intervals, value }],
- *     intervals }
+ *     readings: [{ labels, value }], intervals }
+ *
+ * `readings` is what each series reads now, in trouble or not. A paused rule
+ * has them too: nothing is evaluated against them, but its query still answers
+ * and its chart still draws the line.
  */
 export function ruleHistory(rule, ctx = SEED) {
   const k = historyKey(rule, ctx)
@@ -738,14 +743,18 @@ export function ruleHistory(rule, ctx = SEED) {
   const binding = bindingFor(rule, ctx)
   let h
   if (binding.error) {
-    h = { error: binding.error, paused: false, seriesCount: 0, ...grid, series: [], intervals: [] }
+    h = { error: binding.error, paused: false, seriesCount: 0, ...grid, series: [], readings: [], intervals: [] }
   } else if (rule.status === 'PAUSED') {
-    h = { error: null, paused: true, seriesCount: binding.series.length, ...grid, series: [], intervals: [] }
+    h = {
+      error: null, paused: true, seriesCount: binding.series.length, ...grid, series: [],
+      readings: binding.series.map(s => ({ labels: s.labels, value: reading(valueAt(s, grid.to)) })), intervals: [],
+    }
   } else {
     const tiers = tiersOf(rule)
     const series = binding.series.map(s => seriesHistory(rule, s, tiers, grid))
     h = {
       error: null, paused: false, seriesCount: series.length, ...grid, series,
+      readings: series.map(s => ({ labels: s.labels, value: reading(s.value) })),
       intervals: mergeTierIntervals(series.map(s => ({ intervals: s.intervals }))),
     }
   }
@@ -768,16 +777,16 @@ function alertId(...parts) {
  * The rules as production's API returns them now: each with its `state`
  * (inactive / pending / firing), `health`, `lastEvaluation`, `lastError` and
  * `alerts[]` — one alert per series per tier that is pending or firing, the
- * critical tier's carrying severity=critical. Ours: `seriesCount` on the rule;
- * on an alert `firingAt`, `openStart`, and `seriesLabels`, the labels the query
- * gave it: `labels` mixes them with the rule's own, and a monitor's `group` and
- * the rule's `group` then look alike.
+ * critical tier's carrying severity=critical. Ours: `seriesCount` and `readings`
+ * (ruleHistory) on the rule; on an alert `firingAt`, `openStart`, and
+ * `seriesLabels`, the labels the query gave it: `labels` mixes them with the
+ * rule's own, and a monitor's `group` and the rule's `group` then look alike.
  */
 export function evaluateRules(defs = [], ctx = SEED) {
   return defs.map(rule => {
     const h = ruleHistory(rule, ctx)
-    if (h.paused) return { ...rule, state: 'inactive', health: 'ok', lastEvaluation: ZERO_TIME, lastError: '', alerts: null, seriesCount: h.seriesCount }
-    if (h.error) return { ...rule, state: 'inactive', health: 'err', lastEvaluation: iso(h.to), lastError: h.error, alerts: null, seriesCount: 0 }
+    if (h.paused) return { ...rule, state: 'inactive', health: 'ok', lastEvaluation: ZERO_TIME, lastError: '', alerts: null, seriesCount: h.seriesCount, readings: h.readings }
+    if (h.error) return { ...rule, state: 'inactive', health: 'err', lastEvaluation: iso(h.to), lastError: h.error, alerts: null, seriesCount: 0, readings: h.readings }
     const alerts = []
     for (const s of h.series) {
       const now = reading(s.value)
@@ -817,7 +826,7 @@ export function evaluateRules(defs = [], ctx = SEED) {
       }
     }
     const state = alerts.some(a => a.state === 'firing') ? 'firing' : alerts.some(a => a.state === 'pending') ? 'pending' : 'inactive'
-    return { ...rule, state, health: 'ok', lastEvaluation: iso(h.to), lastError: '', alerts: alerts.length ? alerts : null, seriesCount: h.seriesCount }
+    return { ...rule, state, health: 'ok', lastEvaluation: iso(h.to), lastError: '', alerts: alerts.length ? alerts : null, seriesCount: h.seriesCount, readings: h.readings }
   })
 }
 
@@ -1032,9 +1041,9 @@ export const alertStatsForWindow = (win, defs, ctx = SEED) => activityFor(win, d
  * expression evaluated at each step), not the bucket's average. So the line
  * crosses its threshold where the state strip turns, and the newest point of a
  * window that reaches now IS the reading the rule's state was decided on (its
- * alerts' `value`, so `view.value`), at every range. An average could not be:
- * a week's last bucket spreads a 22-minute incident over hours and sits under a
- * threshold the rule is firing over.
+ * `readings`, and its alerts' `value`, so `view.value`), at every range. An
+ * average could not be: a week's last bucket spreads a 22-minute incident over
+ * hours and sits under a threshold the rule is firing over.
  *
  * That is where a rule's chart and the service page's part on a wide range. The
  * service page draws each bucket's aggregate (docs/decisions/

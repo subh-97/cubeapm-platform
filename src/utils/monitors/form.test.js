@@ -5,7 +5,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MONITORS } from '@/data/monitors'
 import {
-  COMMON_CODES, acceptedCodes, acceptsText, blankDraft, codesText, draftFromMonitor, isDirty, monitorFromDraft, validateMonitor,
+  COMMON_CODES, acceptedCodes, acceptsText, blankDraft, codesText, draftFromMonitor, draftStep, isDirty, looksSecret, monitorFromDraft, movedStep,
+  validateMonitor,
 } from './form.js'
 
 const good = { ...blankDraft(), name: 'Checkout page', url: 'https://shop.example.com/health' }
@@ -85,7 +86,7 @@ test('a monitor goes through the form and back unchanged', () => {
 })
 
 test('a new monitor is asked for with GET, trimmed, and in a group', () => {
-  assert.deepEqual(monitorFromDraft({ name: ' A ', group: ' ', url: ' https://a.example ', codes: ' 200 ', headers: [header('', ''), header(' X-Key ', ' v ')] }), {
+  assert.deepEqual(monitorFromDraft({ ...blankDraft(), name: ' A ', group: ' ', url: ' https://a.example ', codes: ' 200 ', headers: [header('', ''), header(' X-Key ', ' v ')] }), {
     name: 'A', group_name: 'Default Group', method: 'GET', url: 'https://a.example', headers: { 'X-Key': 'v' }, success_codes_regex: '200',
   })
 })
@@ -103,4 +104,45 @@ test('only a real change is one: an added header row nobody filled is not', () =
   assert.equal(isDirty({ ...good, headers: [header('', '')] }, good), false)
   assert.equal(isDirty({ ...good, headers: [header('X-Key', '')] }, good), true)
   assert.equal(isDirty({ ...good, group: 'Shop' }, good), true)
+})
+
+const step = (action, target, value = '', secret = false) => ({ ...draftStep(), action, target, value, secret })
+const script = (...steps) => ({ ...blankDraft(), kind: 'script', name: 'Checkout', steps })
+
+test('a script needs an address to open and every step filled; an address\'s own fields no longer count', () => {
+  const said = draft => Object.fromEntries(validateMonitor(draft).map(p => [p.field, p.message]))
+  assert.deepEqual(said({ ...script(step('open', 'https://shop.example.com'), step('click', 'Pay now')), codes: '' }), {})
+  const bad = said(script(step('open', 'shop.example.com'), step('click', ' '), step('type', 'Search', ''), step('expectText', 'Thanks')))
+  assert.deepEqual(Object.keys(bad), ['step-0', 'step-1', 'step-2'])
+  for (const message of Object.values(bad)) assert.match(message, /^[A-Z].*\.$/)
+})
+
+test('at least one location has to stay, and all of them is what saying nothing means', () => {
+  assert.deepEqual(problemsOf({ locations: [] }), { locations: 'Choose at least one location.' })
+  assert.equal('locations' in monitorFromDraft(good), false)
+  assert.deepEqual(monitorFromDraft({ ...good, locations: ['eu-west-2', 'ap-south-1'] }).locations, ['ap-south-1', 'eu-west-2'], 'in the list\'s own order')
+})
+
+test('a script is saved without an address check\'s fields, and an address without a script\'s', () => {
+  const made = monitorFromDraft(script(step('open', ' https://shop.example.com '), step('type', 'Password', 'abc', true)))
+  assert.deepEqual([made.type, made.url, made.every], ['browser', 'https://shop.example.com', 60])
+  assert.deepEqual(made.steps.map(s => [s.action, s.target, s.value, s.secret]), [['open', 'https://shop.example.com', undefined, undefined], ['type', 'Password', 'abc', true]])
+  for (const key of ['method', 'headers', 'success_codes_regex']) assert.equal(key in made, false, key)
+  const flow = MONITORS.find(m => m.id === 9)
+  const turned = monitorFromDraft({ ...draftFromMonitor(flow), kind: 'address', url: 'https://shop.example.com', codes: '200' }, flow)
+  for (const key of ['type', 'steps', 'every']) assert.equal(key in turned, false, key)
+})
+
+test('a step moves within the script and never above the one that opens the page', () => {
+  const steps = [step('open', 'a'), step('click', 'b'), step('click', 'c')]
+  const order = list => list.map(s => s.target).join('')
+  assert.equal(order(movedStep(steps, 2, -1)), 'acb')
+  assert.equal(order(movedStep(steps, 1, 1)), 'acb')
+  assert.equal(order(movedStep(steps, 1, -1)), 'abc')
+  assert.equal(order(movedStep(steps, 2, 1)), 'abc')
+})
+
+test('a field that holds a secret is known by its name', () => {
+  for (const name of ['Password', 'Your password', 'API token', 'CVC', 'PIN']) assert.ok(looksSecret(name), name)
+  for (const name of ['Search', 'Email', 'Pincode area', 'Opinion', '']) assert.ok(!looksSecret(name), name)
 })

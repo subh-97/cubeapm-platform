@@ -1,0 +1,35 @@
+/* The Agent Configuration tab of the Browser settings drawer. It is drawn with
+ * the drawer's own classes and the help and error lines of its two neighbours
+ * (browser.css); what is here is only the form's groups, the three kinds of
+ * control those tabs do not have, and the foot that keeps Save in view. */
+
+.agc { display: flex; flex-direction: column; gap: 20px; }
+.agc > .drawer-description { margin: 0; }
+.agc-group { display: flex; flex-direction: column; gap: 14px; padding-top: 16px; border-top: 1px solid var(--border-subtle); }
+.agc-group h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.agc .drawer-section { position: relative; gap: 6px; }
+
+.agc-number { width: 132px; }
+.agc-number input { flex: 1; min-width: 0; width: 100%; }
+.agc-number .drawer-suffix { min-width: 34px; justify-content: center; }
+.agc .drawer-input-wrap:has(input[aria-invalid="true"]), .agc-selectors[aria-invalid="true"] { border-color: var(--critical); }
+.agc .drawer-select { flex: none; width: 100%; }
+/* What the three rates come to, set apart from their own help. */
+.agc-sum { margin: 0; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--panel);
+  font-size: 11.5px; line-height: 1.5; color: var(--text-secondary); }
+.agc-sum:empty { display: none; }
+
+.agc-toggle { align-self: flex-start; font-weight: 600; }
+.agc-selectors { width: 100%; min-height: 52px; padding: 7px 10px; resize: vertical; outline: none;
+  border: 1px solid var(--border-panel); border-radius: var(--radius-sm); background: var(--panel);
+  font-family: var(--font-mono); font-size: 11.5px; line-height: 1.6; color: var(--text-primary); }
+.agc-selectors:focus { border-color: var(--brand); box-shadow: var(--focus-ring); }
+
+.agc-storage { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; line-height: 1.5; color: var(--text-muted); }
+.agc-storage .mono { color: var(--text-primary); overflow-wrap: anywhere; }
+
+/* The form is longer than the drawer, so Save stays at its foot, over the
+ * drawer's own bottom padding. A field the keyboard reaches stops above it. */
+.agc :is(input, textarea, select) { scroll-margin-bottom: 76px; }
+.agc-foot { position: sticky; bottom: -20px; display: flex; justify-content: flex-end; gap: 8px;
+  margin: 0 -18px -20px; padding: 12px 18px; border-top: 1px solid var(--border-subtle); background: var(--card); }

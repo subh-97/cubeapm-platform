@@ -147,6 +147,14 @@ not re-deriving.
   multiple of 0, which is what a monitor's rule waits for, and a quiet rule has nothing to be a
   multiple of. A rule made from one monitor goes further, since its 0 is only a code for down:
   "Payment API health is failing its checks."
+- **Now is what the rule reads now, in trouble or not** (2026-12-29). The evaluator hands over
+  every series' reading (`readings`, ours), so a quiet or a paused rule has a figure on the card
+  and in the Instances tab, the one its legend shows at a range that reaches now; until then both
+  read the worst open alert, and a quiet rule had a dash. It comes from the evaluator, not from
+  where the chart's line ends, because a past range ends on an older reading. With several series
+  the card takes the worst by the rule's own condition: the lowest under "below", the nearest
+  under "equal to" (`worstReadingFirst`, which orders the alerts and the instances too). A dash
+  now means the query returned nothing, or could not be read.
 - **An alert is known by the labels its query gave it** (`seriesLabels`, ours, on every alert the
   evaluator writes). A monitor's series carries the monitor's `group`, and the evaluator writes the
   rule's own `group` onto the same alert, so telling them apart by leaving `group` out made one
@@ -351,8 +359,6 @@ already uses it. Nothing waits for a Search click (rule 5).
 - **The mock rewrites delivery history from today's routing**, so fixing a broken webhook reads
   "Sent" at once.
 - **A mute schedule has no Rules filter**; its "Used by" lists the rules as links.
-- **A quiet rule's Now card has no reading**: it shows a dash, though the chart above it draws one.
-  The view takes its value from the worst open alert, and a quiet rule has none.
 - **A week's Insights have no comparison**: the previous week is past the 8-day horizon.
 - **The log's payload is reconstructed** from the row, and the log scrolls sideways below about
   1,000 px rather than drop its Why column.

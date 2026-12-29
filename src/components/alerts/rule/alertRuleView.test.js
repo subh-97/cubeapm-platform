@@ -15,7 +15,7 @@ import { renderToStaticMarkup } from 'react-dom/server.browser'
 import { MemoryRouter } from 'react-router-dom'
 import { resolveWindow } from '@/data/timeWindow'
 import { alertsStore, createAlertsStore, alertsFor } from '@/utils/alerts/store'
-import { ruleDescription, displayName } from '@/utils/alerts/describe'
+import { ruleDescription, displayName, formatNumber } from '@/utils/alerts/describe'
 import { sloUrl } from '@/utils/slo/sloUrl'
 import AlertRuleView from '@/pages/AlertRuleView'
 import RuleInstances from './RuleInstances.jsx'
@@ -253,6 +253,24 @@ test('the Now card says the condition its reading is held to when there is no mu
   assert.match(now(426), /critical when equal to 0/)
   assert.match(now(9013), /critical when above 14\.4×/)
   for (const id of [426, 9013]) assert.doesNotMatch(now(id), /threshold|— the/)
+})
+
+test('the Now card has a figure for every rule whose query answers, and it is the legend\'s', () => {
+  const card = html => /<span class="lbl">Now<\/span>[\s\S]*?<span class="lbl">/.exec(html)[0]
+  const figure = html => /<span class="score-fig-text">([^<]*)/.exec(card(html))[1]
+  for (const v of alerts.rules) {
+    const got = figure(page(v.id))
+    if (v.state === 'nodata' || v.state === 'error') assert.equal(got, '—', `${v.name} has nothing to read`)
+    else {
+      assert.equal(got, formatNumber(v.value), v.name)
+      const ends = alerts.seriesFor(v.id).map(s => s.points.findLast(p => p.value != null)?.value)
+      assert.ok(ends.includes(v.value), `${v.name}: ${v.value} is where one of its lines ends`)
+    }
+  }
+  // Nothing changed, in words: "0%" beside a monitor's 1 reads as a figure.
+  assert.match(text(card(page(426))), /^Nowsame1critical when equal to 0 · 1 previous hour/)
+  assert.match(card(page(426)), /title="Same as the previous hour"/)
+  assert.match(text(card(page(511))), /^Nowsame0%/, 'and zero twice is not a dash')
 })
 
 test('an SLO\'s two objectives read as two rules, in the sentence and over the chart', () => {

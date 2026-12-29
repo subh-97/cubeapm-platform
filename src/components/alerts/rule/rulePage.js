@@ -9,7 +9,7 @@
 // created_at) goes through `toSec` first.
 
 import { formatValue, formatThreshold, formatElapsed, multipleText, tierWhen } from '@/utils/alerts/describe'
-import { seriesLabelsOf } from '@/utils/alerts/model'
+import { seriesLabelsOf, worstReadingFirst } from '@/utils/alerts/model'
 import { RECEIVER_TYPES } from '@/utils/alerts/catalog'
 import { receiverSummary } from '@/utils/alerts/routing'
 import { statusForAlertState, alertStateKey, ALERT_STATE_LABELS } from '@/utils/status'
@@ -185,13 +185,16 @@ const lastValue = points => {
  * alerts — its warning tier's and its critical tier's — and they are one row,
  * carrying both alert ids, so a notification about either lands on it. A
  * series with no alert open is listed too, as OK: the table is every label set
- * the query returns, not only the ones in trouble.
+ * the query returns, not only the ones in trouble. Its value is what it reads
+ * now, as an alert's is, not where the chart's line ends: a range that stops
+ * short of now ends on an older one.
  *
  *   { key, labels, name, state, severity, tone, value, activeAt, firingAt,
  *     ids: [alert ids], points }
  */
 export function instanceRows(view, series = []) {
   const rows = new Map()
+  const readNow = new Map((view?.readings ?? []).map(r => [labelText(r.labels), r.value]))
   for (const inst of view?.instances ?? []) {
     const labels = inst.labels ?? {}
     const key = labelText(labels)
@@ -233,14 +236,15 @@ export function instanceRows(view, series = []) {
     } else {
       rows.set(key, {
         key, labels: s.labels ?? {}, name: key || scopeName(view), state: 'ok', severity: null,
-        value: lastValue(s.points), activeAt: null, firingAt: null, ids: [], points: s.points,
+        value: readNow.has(key) ? readNow.get(key) : lastValue(s.points), activeAt: null, firingAt: null, ids: [], points: s.points,
       })
     }
   }
+  const worst = worstReadingFirst(view?.tiers)
   return [...rows.values()]
     .map(r => ({ ...r, tone: statusForAlertState(r.state, r.severity), points: r.points ?? [] }))
     .sort((a, b) => stateRank(a.state, a.severity) - stateRank(b.state, b.severity)
-      || (b.value ?? -Infinity) - (a.value ?? -Infinity)
+      || worst(a, b)
       || a.name.localeCompare(b.name))
 }
 

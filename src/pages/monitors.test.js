@@ -1,7 +1,7 @@
 // The Monitors pages rendered from an address, the way a cold load or a pasted
 // production link renders them (docs/monitors/DESIGN.md 3): what is failing is
 // named first, the groups that failed are open, the form says what a pattern
-// accepts, and nothing prints a header's value or a status code a check got.
+// accepts, and nothing prints a header's value or a figure no check recorded.
 // Where a press leads is presses.test.js's.
 
 import { test } from 'node:test'
@@ -31,7 +31,7 @@ function render(node, at = '/synthetic') {
 const HOUR = { kind: 'preset', value: '1h' }
 const common = { goHome: noop, setTimeRange: noop, setToast: noop, onOpenLink: noop }
 const list = (search = '', range = HOUR) => render(<MonitorsView {...common} timeRange={range} />, `/synthetic${search}`)
-const page = (id, range = HOUR) => render(<MonitorView {...common} timeRange={range} monitorId={String(id)} />, `/synthetic/${id}`)
+const page = (id, range = HOUR, search = '') => render(<MonitorView {...common} timeRange={range} monitorId={String(id)} />, `/synthetic/${id}${search}`)
 const form = (id = null, search = '') => render(<MonitorEditorView {...common} timeRange={HOUR} monitorId={id} />, `/synthetic/${id == null ? 'new' : `${id}/edit`}${search}`)
 const text = html => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, '\'').replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim()
 const rowsOf = html => html.match(/<tr[^>]*aria-level[\s\S]*?<\/tr>/g) ?? []
@@ -39,18 +39,18 @@ const nameOf = tr => text(tr.match(/class="mon-(?:group-)?name"[^>]*>([\s\S]*?)<
 
 test('the list says how many are failing, and for how long each has been', () => {
   const out = list()
-  assert.match(out, /1 unhealthy, 8 up, 1 paused · checked every 30s/)
+  assert.match(out, /2 unhealthy, 9 up, 1 paused · addresses checked every 30s/)
   assert.match(text(rowsOf(out)[1]), /^Payment API health.* Unhealthy 21m /)
 })
 
 test('groups are worst first, open where something failed, their monitors worst first', () => {
   const rows = rowsOf(list())
   assert.deepEqual(rows.map(nameOf), [
-    'Cubedemo Shop', 'Payment API health', 'Order API health', 'Search API health', 'Storefront', 'Admin console',
+    'Cubedemo Shop', 'Payment API health', 'Checkout flow', 'Login flow', 'Order API health', 'Search API health', 'Storefront', 'Admin console',
     'External Deps', 'Cloudflare', 'GitHub Status', 'CubeAPM Public',
   ])
   assert.match(rows.at(-1), /aria-expanded="false"/)
-  assert.equal(rowsOf(list('', { kind: 'preset', value: '7d' })).length, 13, 'over a week every group has failed')
+  assert.equal(rowsOf(list('', { kind: 'preset', value: '7d' })).length, 15, 'over a week every group has failed')
 })
 
 test('a row carries its figures, its request in words, and one named control for each thing', () => {
@@ -67,11 +67,11 @@ test('production\'s link opens its monitor\'s group and marks it; a search opens
   const linked = list('?account=1&service=notify-service&view=graph&monitor_id=14&time=7d')
   assert.match(linked, /<tr class="selected"[^>]*>[\s\S]{0,400}Marketing Site/)
   const found = list('?q=name')
-  assert.match(text(found), /0 of 10 monitors/)
+  assert.match(text(found), /0 of 12 monitors/)
   assert.match(text(found), /No monitor matches “name”\./)
   const some = list('?q=group%3Apublic')
   assert.deepEqual(rowsOf(some).map(nameOf), ['CubeAPM Public', 'Docs', 'Marketing Site', 'Playground'])
-  assert.match(text(some), /3 of 10 monitors/)
+  assert.match(text(some), /3 of 12 monitors/)
 })
 
 test('a pasted address finds its monitor, and a state typed as a word is told how to ask', () => {
@@ -170,11 +170,118 @@ test('the alert button says what its rules are doing', () => {
   assert.match(button(15), /aria-haspopup="menu"/)
 })
 
-test('no page prints a status code a check received, or an em dash in a sentence', () => {
-  for (const out of [list('', { kind: 'preset', value: '7d' }), page(18), page(20), page(24), form(), form('20')]) {
-    const said = [out.replace(/<[^>]+>/g, '|'), ...[...out.matchAll(/(?:title|aria-label)="([^"]*)"/g)].map(m => m[1])].join(' | ')
+// The panel between two headings of a page, as text.
+const panel = (out, cls) => text(out.match(new RegExp(`<section class="panel ${cls}"[\\s\\S]*?</section>`))?.[0] ?? '')
+
+test('an address is shown from each place it is checked from, the failing one first and explained', () => {
+  const out = page(23)
+  const said = panel(out, 'mon-locations')
+  assert.match(said, /^Locations checked from 8 places, 1 failing Failing from São Paulo only, for \d+m\. The monitor stays up until half of its locations fail\./)
+  const places = rowsOf(out).map(tr => text(tr.match(/<td[\s\S]*?<\/td>/)[0]))
+  assert.deepEqual(places.slice(0, 2), ['South America', 'São Paulo'])
+  assert.deepEqual([...places].sort(), ['Asia Pacific', 'Europe', 'Frankfurt', 'London', 'Mumbai', 'N. Virginia', 'North America', 'Oregon', 'Singapore', 'South America', 'Sydney', 'São Paulo'])
+  assert.match(text(rowsOf(out)[1]), /Down \d+m [\d.]+ m?s 85\.00%/)
+  assert.match(said, /Response time by location/)
+  assert.ok(out.indexOf('mon-locations') < out.indexOf('>Checks<'), 'before the checks they explain')
+  assert.match(text(list()), /Storefront .*7 of 8 up/)
+})
+
+test('a script\'s page opens on its latest run, at the step that failed, with the page as it was', () => {
+  const out = page(9)
+  const said = panel(out, 'mon-run')
+  assert.match(text(out), /Fails at step 7, Pay now: \d+ of the \d+ runs since [\w ,:]+ stopped there\./)
+  assert.match(said, /^Latest run [\w ,:]+, from [A-Z][\w. ]+, \d\.\d+ s, stopped at step 7 of 8/)
+  assert.match(said, /Click Pay now , failed .*Expected The page says “Order confirmed”\. Seen Payment did not go through\. POST \/v1\/payments on payment-service answered 503 after \d\.\d s\./)
+  assert.match(said, /Expect “Order confirmed” , not reached Not reached/)
+  assert.match(said, /shop\.cubedemo\.com\/checkout What the browser showed at step 7$/)
+  assert.equal((out.match(/class="mon-step [^"]*is-on/g) ?? []).length, 1)
+  assert.doesNotMatch(text(out), /Success codes|GET https/, 'nothing an address check has')
+  assert.match(panel(page(10), 'mon-run'), /every step passed .*What the browser showed at step 5$/)
+})
+
+test('a run and a step can be linked to; an address that names neither opens the latest', () => {
+  const id = page(9).match(/href="\/synthetic\/9\?run=(\d+)"/)[1]
+  const said = panel(page(9, HOUR, `?run=${id}&step=2`), 'mon-run')
+  assert.match(said, /^Run at [\w ,:]+ from .*Latest run Older Newer/)
+  assert.match(said, /What the browser showed at step 2$/)
+  for (const search of ['?run=1', '?run=nonsense', '?step=99', '?step=0']) assert.match(panel(page(9, HOUR, search), 'mon-run'), /^Latest run .*at step 7$/, search)
+})
+
+// It opened the latest run and said nothing, under an address that still named
+// the other.
+test('a link to a run that is not kept says so over the latest; one to a run that is says nothing', () => {
+  const NOTE = /The run this link names is not kept\. This is the latest one\./
+  for (const search of ['?run=1', '?run=1&step=3']) {
+    const said = panel(page(9, HOUR, search), 'mon-run')
+    assert.match(said, NOTE, search)
+    assert.match(said, /at step 7$/, 'at the step it opens on, not at the other run\'s')
+  }
+  const id = page(9).match(/href="\/synthetic\/9\?run=(\d+)"/)[1]
+  for (const search of ['', '?step=2', `?run=${id}`]) assert.doesNotMatch(text(page(9, HOUR, search)), NOTE, search)
+})
+
+// It said "1 failing" beside "Failing from all 8 locations".
+test('the Locations panel counts the failing ones once: its head, its sentence and the list agree', () => {
+  const store = alertsStore()
+  const shop = store.getState().monitors.find(m => m.id === 23)
+  store.actions.saveMonitor({ ...shop, success_codes_regex: '301' })
+  const said = panel(page(23), 'mon-locations')
+  assert.match(said, /8 failing/)
+  assert.match(said, /Failing from all 8 locations/)
+  assert.match(text(list()), /Storefront .*0 of 8 up/)
+  store.actions.reset()
+  assert.match(panel(page(23), 'mon-locations'), /1 failing/)
+})
+
+test('a script of one step has a step, not steps', () => {
+  const store = alertsStore()
+  const login = store.getState().monitors.find(m => m.id === 10)
+  store.actions.saveMonitor({ ...login, steps: login.steps.slice(0, 1) })
+  for (const out of [page(10), list()]) {
+    assert.match(text(out), /\b1 step\b/)
+    assert.doesNotMatch(out, /\b1 steps/)
+  }
+  store.actions.reset()
+})
+
+test('a hidden value is masked on a script\'s page, and only its own field on the form holds it', () => {
+  const { value } = MONITORS.find(m => m.id === 10).steps.find(s => s.secret)
+  for (const out of [page(10), page(10, HOUR, '?step=3'), list()]) assert.ok(!out.includes(value))
+  assert.match(text(page(10)), /Type “••••••••” in Password/)
+  const out = form('10')
+  assert.equal(out.split(value).length, 2)
+  assert.match(out, new RegExp(`type="password" aria-label="Step 3, text to type"[^>]*value="${value}"`))
+})
+
+test('the form of a script lists its steps with their controls, and an address\'s form has none', () => {
+  const out = form('9')
+  assert.equal((out.match(/class="mon-edit-step"/g) ?? []).length, 8)
+  for (const name of ['Step 2, field', 'Step 2, text to type', 'Move step 3 up', 'Move step 3 down', 'Remove step 3']) assert.ok(out.includes(`aria-label="${name}"`), name)
+  assert.ok(!out.includes('aria-label="Remove step 1"'), 'the page has to be opened first')
+  assert.match(out, /aria-checked="true"[^>]*>A browser script</)
+  assert.match(out, /aria-checked="true"[^>]*>Every minute</)
+  assert.equal((out.match(/<input type="checkbox" checked=""/g) ?? []).length, 4, 'its four locations')
+  const blank = form()
+  assert.doesNotMatch(blank, /mon-edit-step/)
+  assert.match(blank, /aria-checked="true"[^>]*>One address</)
+  assert.equal((blank.match(/<input type="checkbox" checked=""/g) ?? []).length, 8)
+})
+
+// Production's check records pass or fail and nothing else, and a test here
+// kept status codes and times off every screen. Ours records how long an answer
+// took, so times are shown; a code still is not kept, except by a script, whose
+// failed step carries the one the shop's own call came back with.
+test('no page prints a figure its checks did not record, or an em dash in a sentence', () => {
+  const said = out => [out.replace(/<[^>]+>/g, '|'), ...[...out.matchAll(/(?:title|aria-label)="([^"]*)"/g)].map(m => m[1])].join(' | ')
+  const week = { kind: 'preset', value: '7d' }
+  const addresses = [list('', week), page(18), page(20), page(23), page(24), form(), form('20')].map(said)
+  const scripts = [page(9), page(9, week), page(10), form('9')].map(said)
+  for (const words of [...addresses, ...scripts]) {
     // A figure nothing was measured for is a dash alone, not a pause in a line.
-    assert.doesNotMatch(said, /[a-z.] — [a-zA-Z]/)
-    assert.doesNotMatch(said.replace(/Accepts [^.]*\./g, ''), /\b(503|403)\b/)
+    assert.doesNotMatch(words, /[a-z.] — [a-zA-Z]/)
+  }
+  for (const words of addresses) assert.doesNotMatch(words.replace(/Accepts [^.]*\./g, ''), /\b(503|403)\b(?! ms)/)
+  for (const words of scripts) {
+    for (const [, before] of words.matchAll(/(.{0,9})\b503\b(?! ms)/g)) assert.equal(before, 'answered ', 'the shop\'s call, and only there')
   }
 })

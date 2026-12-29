@@ -6,10 +6,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   parseRoute, routeUrl, serviceUrl, traceUrl, canonicalUrl, alertRuleUrl, alertEditorUrl, SERVICE_TABS,
-  monitorUrl, monitorEditUrl, MONITORS_URL, MONITOR_NEW_URL, profileUrl, infraUrl,
+  monitorUrl, monitorEditUrl, MONITORS_URL, MONITOR_NEW_URL, profileUrl, infraUrl, hasInfraPlace, SAMPLING_URL,
 } from './route.js'
 import { services } from '@/data/services'
 import { endpointsOf } from '@/data/endpoints'
+import { INFRA_SOURCE_INDEX } from '@/data/observability'
 
 const first = services[0].id
 
@@ -247,6 +248,23 @@ test('Mobile and SLO are one page each, and Mobile Traces is not Mobile', () => 
   assert.equal(canonicalUrl('/slo', '?tab=error'), '/slo?tab=error')
 })
 
+// ---------- Smart sampling ----------
+
+test('Smart sampling sits under Traces, and keeps its own query string', () => {
+  assert.equal(SAMPLING_URL, '/traces/sampling')
+  assert.deepEqual(parseRoute('/traces/sampling'), { view: 'sampling' })
+  assert.deepEqual(parseRoute('/traces/sampling/'), { view: 'sampling' })
+  assert.deepEqual(parseRoute('/traces/sampling', '?service=payment-service&drawer=settings'), { view: 'sampling' })
+  assert.equal(routeUrl({ view: 'sampling' }), '/traces/sampling')
+  assert.equal(canonicalUrl('/traces/sampling', '?service=payment-service&drawer=settings'), '/traces/sampling?service=payment-service&drawer=settings')
+  assert.equal(canonicalUrl('/traces/sampling/', '?drawer=settings'), '/traces/sampling?drawer=settings')
+  // It claims its own path and nothing beside it.
+  assert.deepEqual(parseRoute('/traces'), { view: 'traces' })
+  for (const path of ['/traces/', '/traces/samplings', '/traces/4bf92f3577b34da6']) {
+    assert.deepEqual(parseRoute(path), { view: 'home' }, `${path}, as it was before`)
+  }
+})
+
 // ---------- Infrastructure: Kafka and Nginx ----------
 
 test('a Kafka or Nginx place is in the address, under production\'s own keys', () => {
@@ -297,6 +315,50 @@ test('every Kafka and Nginx address parses back to the same place', () => {
     assert.equal(canonicalUrl(path, `?${query}`), url)
   }
   assert.equal(infraUrl({ source: 'kafka' }), '/infrastructure?tab=kafka')
+})
+
+// ---------- Infrastructure: the message queues ----------
+
+// Production's word for each in an address, and the source list's id for it.
+const QUEUE_TABS = [['rabbitmq', 'rabbit'], ['aws-amq', 'aws-amazonmq'], ['aws-msk', 'aws-msk']]
+
+test('a message system is in the address under production\'s name for it, and in the app under the list\'s', () => {
+  for (const [tab, source] of QUEUE_TABS) {
+    assert.ok(INFRA_SOURCE_INDEX[source], `${source} is a source`)
+    assert.ok(hasInfraPlace(source), source)
+    const at = q => parseRoute('/infrastructure', `?tab=${tab}${q}`)
+    assert.deepEqual(at(''), { view: 'infra', infra: { source, section: null, section2: null } })
+    assert.deepEqual(at('&section=c1&section2=q1'), { view: 'infra', infra: { source, section: 'c1', section2: 'q1' } })
+    assert.equal(at('&section2=q1').infra.section2, null, 'a queue outside its cluster names nothing')
+    for (const place of [
+      { source, section: null, section2: null },
+      { source, section: 'a b/c&d', section2: 'orders.dlq+retry' },
+      { source, section: "o'cluster", section2: null },
+    ]) {
+      const [path, query] = infraUrl(place).split('?')
+      assert.ok(query.startsWith(`tab=${tab}`), query)
+      assert.deepEqual(parseRoute(path, `?${query}`).infra, place)
+      assert.equal(canonicalUrl(path, `?${query}`), infraUrl(place))
+    }
+    assert.equal(canonicalUrl('/infra', `?tab=${tab}&section=c1&section3=&account=1&time=24h`), `/infrastructure?tab=${tab}&section=c1`)
+    assert.equal(parseRoute('/infra', `?tab=${tab}&time=24h`).infra.time, '24h')
+  }
+})
+
+test('Queues is one page, with nothing inside it', () => {
+  assert.deepEqual(parseRoute('/infrastructure', '?tab=queues'), { view: 'infra', infra: { source: 'queues', section: null, section2: null } })
+  assert.deepEqual(parseRoute('/infrastructure', '?tab=queues&section=a&section2=b').infra, { source: 'queues', section: null, section2: null })
+  assert.equal(canonicalUrl('/infrastructure', '?tab=queues&section=a&section2=b'), '/infrastructure?tab=queues')
+  assert.equal(infraUrl({ source: 'queues', section: 'a' }), '/infrastructure?tab=queues')
+})
+
+test('the list\'s own ids are not addresses, and a source without a place has none', () => {
+  for (const q of ['?tab=rabbit', '?tab=aws-amazonmq', '?tab=aws-sqs', '?tab=aws']) {
+    assert.deepEqual(parseRoute('/infrastructure', q), { view: 'infra' }, q)
+  }
+  for (const source of ['host', 'mysql', 'postgres', 'aws-sqs', 'rabbitmq', 'constructor', undefined]) {
+    assert.equal(hasInfraPlace(source), false, String(source))
+  }
 })
 
 // ---------- Alerts (docs/alerts/DESIGN.md D14) ----------

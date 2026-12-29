@@ -11,12 +11,14 @@ import { spanSearchFields, spanSearchRow, spanValueIndex } from '@/utils/traceFi
 import TableQuerySearch from '@/components/TableQuerySearch'
 import SpanExceptionModal from '@/components/errors/SpanExceptionModal'
 import BrowserExceptionModal from '@/components/browser/BrowserExceptionModal'
-import { browserExceptionFor } from '@/data/browser'
+import { browserExceptionFor, sessionOf } from '@/data/browser'
 import { matchesPod } from '@/utils/tableQuery'
 
 // The profile data is the Profiles section's own bundle; a trace is read for
 // many reasons and most visits never open this tab.
 const TraceProfilesTab = lazy(() => import('@/components/profiles/TraceProfilesTab'))
+// Recordings are Session Replay's bundle, and only a browser session's trace has one.
+const WatchReplay = lazy(() => import('@/components/trace/WatchReplay'))
 
 /* The icon is a second handle on the tab, not decoration: at 12px the four
    labels are one grey word each, and the shape is what the eye comes back to
@@ -645,6 +647,9 @@ export default function TraceDetail({
                   <span className="tw-toggle-track" aria-hidden="true"><span className="tw-toggle-knob" /></span>
                   <span>Show Full Trace</span>
                 </label>
+              )}
+              {datasource === 'traces' && onOpenLink && sessionOf(traceId) && (
+                <Suspense fallback={null}><WatchReplay traceId={traceId} onOpenLink={onOpenLink} /></Suspense>
               )}
               {/* The reverse of the link that got you here: the drawer sends you
                   to the trace, and the trace sends you back to every log it

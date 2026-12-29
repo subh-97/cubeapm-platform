@@ -14,6 +14,7 @@ import CardMenu, { CardActionContext } from '@/components/CardMenu'
 import ChartActions from '@/components/charts/ChartActions'
 import { alertPayloadForHostCpu } from '@/utils/alerts/editorPayloads'
 import { rangeOfTime } from '@/utils/urlParams'
+import { hasInfraPlace } from '@/utils/route'
 import SearchGlyph from '@/components/shared/SearchGlyph'
 import FilterSelect from '@/components/shared/FilterSelect'
 import { useScrollReveal, revealClass } from '@/hooks/useScrollReveal'
@@ -44,10 +45,15 @@ import '@/components/charts/legend-line-chart.css'
 // loads apart from the main bundle as Alerts and Dashboards do.
 const PostgresView = lazy(() => import('@/pages/PostgresView'))
 
-// So do Kafka and Nginx, which nothing else here shares: a reader of the hosts
-// does not wait for them. Only their body is missing while they come.
+// So do Kafka, Nginx and the message queues, which nothing else here shares: a
+// reader of the hosts does not wait for them. Only their body is missing while
+// they come.
 const KafkaView = lazy(() => import('@/components/infra/KafkaView'))
 const NginxView = lazy(() => import('@/components/infra/NginxView'))
+const QueuesView = lazy(() => import('@/components/infra/QueuesView'))
+const QueueSystemView = lazy(() => import('@/components/infra/QueueSystemView'))
+// The message systems that are one view with a configuration each, by source id.
+const QUEUE_SYSTEMS = ['rabbit', 'aws-amazonmq', 'aws-msk']
 const LOADING_BODY = <div aria-busy="true" />
 
 /* ============ Tables ============ */
@@ -1227,10 +1233,11 @@ const K8S_EMPTY_COLUMNS = {
 }
 
 /**
- * `place` and `onPlace` are Kafka's and Nginx's: where in the source the
- * address points ({ source, section, section2, time }) and how to go somewhere
- * else in it. Those two are read from the URL alone, so Back works inside
- * them; the older sources still keep their place in App.
+ * `place` and `onPlace` are Kafka's, Nginx's and the message queues': where in
+ * the source the address points ({ source, section, section2, time }) and how to
+ * go somewhere else in it, or in another of them. Those are read from the URL
+ * alone, so Back works inside them; the older sources still keep their place in
+ * App.
  */
 export default function InfraView({ goHome, source, resource, pg, selectedHost, setSelectedHost, timeRange, setTimeRange, settingsOpen, setSettingsOpen, setToast, onOpenLink, onOpenTrace, place, onPlace }) {
   const win = useMemo(() => resolveWindow(timeRange), [timeRange])
@@ -1277,7 +1284,7 @@ export default function InfraView({ goHome, source, resource, pg, selectedHost, 
   )
   const time = useMemo(() => ({ win, setTimeRange, syncId }), [win, setTimeRange, syncId])
 
-  // A Kafka or Nginx link can carry the range its sender was looking at. It is
+  // A link to one of these can carry the range its sender was looking at. It is
   // the app's range from here on, set before the first paint and before App's
   // own effect corrects the address, which takes `time` out: so it is applied
   // once, and a range chosen afterwards stays chosen.
@@ -1298,9 +1305,9 @@ export default function InfraView({ goHome, source, resource, pg, selectedHost, 
 
   // The strip slides away and back as the body scrolls, as the service page's
   // Endpoint strip does. Only a host's, a node's or a pod's page, the Pod list
-  // and a place inside Kafka or Nginx have the strip, so only theirs is
-  // followed: every reveal re-renders this page, and the fleet views elsewhere
-  // draw dozens of series.
+  // and a place inside a source that has places have the strip, so only theirs
+  // is followed: every reveal re-renders this page, and the fleet views
+  // elsewhere draw dozens of series.
   const { reveal: stripReveal, onScroll: onStripScroll } = useScrollReveal(syncId)
   const hasStrip = Boolean(host || k8sNode || k8sPod) || source === 'k8s-pod' || Boolean(place?.section)
 
@@ -1308,8 +1315,8 @@ export default function InfraView({ goHome, source, resource, pg, selectedHost, 
   // A chart's Compare never reaches here: its corner opens the comparison
   // itself (ChartActions). Of the rest, only a host's CPU alert is wired to
   // this page; for every other item the menu says so rather than doing
-  // nothing, as the service page's does for its own gaps. Kafka's and Nginx's
-  // have one reason, which it gives, as Mobile's does.
+  // nothing, as the service page's does for its own gaps. Kafka's, Nginx's and
+  // the message queues' have one reason, which it gives, as Mobile's does.
   const onCardAction = useCallback((action, title) => {
     // A host's CPU chart can be alerted on: Explore's metrics store carries
     // the same CPU per host (docs/alerts/DESIGN.md D13). Other charts wait for
@@ -1319,8 +1326,8 @@ export default function InfraView({ goHome, source, resource, pg, selectedHost, 
       return
     }
     const said = `${action} · ${title}`
-    if ((source === 'kafka' || source === 'nginx') && /^(Create Alert|Explore)\b/.test(String(action ?? ''))) {
-      setToast?.(`${said} - ${sourceLabel} metrics are not in Explore yet, so this ${title === 'Summary' ? 'table' : 'chart'} cannot be opened or alerted on.`)
+    if (hasInfraPlace(source) && /^(Create Alert|Explore)\b/.test(String(action ?? ''))) {
+      setToast?.(`${said} - ${source === 'queues' ? 'Queue' : sourceLabel} metrics are not in Explore yet, so this ${title === 'Summary' ? 'table' : 'chart'} cannot be opened or alerted on.`)
       return
     }
     setToast?.(`${said} - that screen is not part of this prototype yet.`)
@@ -1351,6 +1358,18 @@ export default function InfraView({ goHome, source, resource, pg, selectedHost, 
     body = (
       <Suspense fallback={LOADING_BODY}>
         <NginxView place={place} onPlace={onPlace} timeRange={timeRange} onOpenLink={onOpenLink} reveal={stripReveal} />
+      </Suspense>
+    )
+  } else if (source === 'queues') {
+    body = (
+      <Suspense fallback={LOADING_BODY}>
+        <QueuesView onPlace={onPlace} timeRange={timeRange} />
+      </Suspense>
+    )
+  } else if (QUEUE_SYSTEMS.includes(source)) {
+    body = (
+      <Suspense fallback={LOADING_BODY}>
+        <QueueSystemView system={source} place={place} onPlace={onPlace} timeRange={timeRange} reveal={stripReveal} />
       </Suspense>
     )
   } else if (source === 'k8s-cluster') {
@@ -1476,6 +1495,12 @@ export default function InfraView({ goHome, source, resource, pg, selectedHost, 
             <>
               <span className="crumb-static">Infrastructure</span>
               <span className="sep">/</span>
+              {crumbParent && (
+                <>
+                  <span className="crumb-static">{crumbParent}</span>
+                  <span className="sep">/</span>
+                </>
+              )}
               <a {...placeLink({ source }, onPlace)}>{sourceLabel}</a>
               <span className="sep">/</span>
               {place.section2 ? (

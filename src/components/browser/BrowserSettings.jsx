@@ -1,6 +1,7 @@
 import { useState, useId, useRef, useEffect } from 'react'
 import { Plus, Trash2, Upload } from 'lucide-react'
 import BreakAtSlashes from './BreakAtSlashes'
+import AgentConfiguration from './AgentConfiguration'
 import './browser.css'
 
 // The Browser page's settings drawer body: production's two tabs, Path
@@ -514,13 +515,21 @@ function SourceMaps({ maps, setMaps, apps, appId }) {
 }
 
 /**
- * `tab` is the drawer's active tab, 'Path Patterns' or 'Source Maps'.
+ * `tab` is the drawer's active tab, 'Path Patterns', 'Source Maps' or 'Agent
+ * Configuration'.
  * `apps` are the browser apps ({ id, name, origin }); `appId` is the one the
  * page is showing. Path patterns are that app's (each row carries its
  * `appId`); the source map list shows every app's, naming each, and its upload
- * form starts on this one.
+ * form starts on this one. `agentConfig` is what has been saved in Agent
+ * Configuration, by app id, {} until something is. `onUnsaved(is)` is told
+ * whether that form holds changes nobody has saved.
  */
-export default function BrowserSettings({ tab, pathPatterns, setPathPatterns, sourceMaps, setSourceMaps, apps = [], appId }) {
+export default function BrowserSettings({
+  tab, pathPatterns, setPathPatterns, sourceMaps, setSourceMaps, agentConfig, setAgentConfig, setToast, onUnsaved, apps = [], appId,
+}) {
+  if (tab === 'Agent Configuration') {
+    return <AgentConfiguration appId={appId} apps={apps} agentConfig={agentConfig ?? {}} setAgentConfig={setAgentConfig} setToast={setToast} onUnsaved={onUnsaved} />
+  }
   if (tab === 'Source Maps') {
     return <SourceMaps maps={sourceMaps ?? []} setMaps={setSourceMaps} apps={apps} appId={appId} />
   }

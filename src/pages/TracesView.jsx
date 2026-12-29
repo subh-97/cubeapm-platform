@@ -3,6 +3,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { resolveWindow } from '@/data/timeWindow'
 import { TRACES_SOURCE, filterVolume, sortRows, nextSort } from '@/utils/explorerSources'
 import PageBar from '@/components/layout/PageBar'
+import AppLink from '@/components/shared/AppLink'
 import QueryBuilder, { applyChipsToLog, chipsToString } from '@/components/QueryBuilder'
 import FacetGroup from '@/components/explorer/FacetGroup'
 import { sortInUse } from '@/components/explorer/tableSort'
@@ -28,8 +29,9 @@ import EmptyState from '@/components/shared/EmptyState'
 import { SortArrow } from '@/components/shared/SortableTable'
 import '@/components/shared/sortable-table.css'
 import '@/components/explorer/volume.css'
-import { Sigma, Network, ArrowUpDown, Hash, Calculator, AlertCircle, Bookmark, BookmarkPlus, BookmarkCheck, List, ExternalLink } from 'lucide-react'
+import { Sigma, Network, ArrowUpDown, Hash, Calculator, AlertCircle, Bookmark, BookmarkPlus, BookmarkCheck, List, ExternalLink, ListFilter } from 'lucide-react'
 import { ALIASES } from '@/utils/logFields'
+import { SAMPLING_URL } from '@/utils/route'
 import { isPlainClick } from '@/utils/plainClick'
 import { rangeLabel } from '@/utils/timeRange'
 import { LogRecordDrawer } from '@/components/LogRecordDrawer'
@@ -417,10 +419,13 @@ const asLists = (filters) => Object.fromEntries(
  *                    only when these rows cannot be in the sort that asks for
  *   notice           a line above the graph, about these results
  *   onOpenRow(row)   follows a row to its page, for a source with `rowHref`
+ *
+ * And one for Traces alone: `onOpenSampling` opens Smart sampling, which says
+ * which of these traces were kept. The bar's link to it is drawn only with it.
  */
 export default function TracesView({
   source = TRACES_SOURCE, goHome, timeRange, setTimeRange, setToast, onOpenLink, onOpenTrace, incomingChip, onIncomingChipApplied,
-  initial, onApplied, notice, onOpenRow,
+  initial, onApplied, notice, onOpenRow, onOpenSampling,
 }) {
   const features = { ...FEATURES, ...source.features }
   // The span stream is read for the selected range, the same way the log stream
@@ -1113,7 +1118,12 @@ export default function TracesView({
         timeRange={timeRange}
         setTimeRange={wrappedSetTimeRange}
         {...refreshProps}
-        actions={
+        actions={<>
+          {onOpenSampling && (
+            <AppLink className="hbtn" href={SAMPLING_URL} onOpen={onOpenSampling} title="Which traces are kept, and why">
+              <ListFilter aria-hidden="true" />Sampling
+            </AppLink>
+          )}
           <div className="query-actions">
             <button
               ref={saveQueryBtnRef}
@@ -1143,7 +1153,7 @@ export default function TracesView({
               My Queries
             </button>
           </div>
-        }
+        </>}
       >
         <a onClick={goHome}>CubeAPM</a>
         <span className="sep">/</span>

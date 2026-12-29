@@ -6,7 +6,7 @@ import './monitors.css'
 // of the block it explains in both themes.
 const KEYS = [
   { state: 'up' },
-  { state: 'unhealthy', means: 'answered with the wrong status code' },
+  { state: 'unhealthy', means: 'wrong status code, or a step failed' },
   { state: 'down', means: 'no answer' },
   { state: 'unknown' },
 ]

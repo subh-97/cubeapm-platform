@@ -1,6 +1,6 @@
-// The Browser settings drawer's two tabs, read off the rendered markup: what
-// each says when its list is empty, how a row reads, and that every delete
-// button says what it deletes. The lists are App's (the drawer unmounts on
+// The Browser settings drawer's Path Patterns and Source Maps tabs, read off the
+// rendered markup: what each says when its list is empty, how a row reads, and
+// that every delete button says what it deletes. The lists are App's (the drawer unmounts on
 // close), so the component is rendered here straight from the props App
 // passes it.
 

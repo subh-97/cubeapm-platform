@@ -7,8 +7,9 @@ import CellLines from '@/components/shared/CellLines'
 import { SortableTable } from '@/components/shared/SortableTable'
 import { highlightTerms } from '@/utils/highlight'
 import {
-  NOW_SEC, blockTitle, formatUptime, heldText, lastIncidentText, shortUrl, stampText, stripLabel, uptimeTitle,
+  NOW_SEC, blockTitle, formatUptime, heldText, lastIncidentText, locationsText, shortUrl, stampText, stripLabel, uptimeTitle,
 } from '@/utils/monitors/model'
+import { stepsText } from '@/utils/monitors/script'
 import { monitorUrl } from '@/utils/route'
 import { statusForMonitor } from '@/utils/status'
 import { formatElapsed } from '@/utils/alerts/describe'
@@ -23,7 +24,7 @@ const NO_TERMS = { monitor: [], group: [], url: [] }
 const keyOf = r => r.key ?? String(r.id)
 const kidsOf = r => r.kids
 
-const STATE_TIP = 'Up: it answered, with a status code the monitor accepts. Unhealthy: it answered, but with another code. Down: it did not answer. Paused: it is not being checked.'
+const STATE_TIP = 'Up: it answered with a status code the monitor accepts, or every step of its script passed. Unhealthy: it answered with another code, or a step failed. Down: it did not answer. Paused: it is not being checked. An address fails once at least half of its locations do.'
 
 function rowActions(row) {
   return [
@@ -75,7 +76,7 @@ export default function MonitorsTable({
             {highlightTerms(r.name, terms.monitor)}
           </AppLink>
           <span className="mon-url" title={r.requestText}>
-            <span aria-hidden="true">{highlightTerms(shortUrl(r.url), terms.url)}</span>
+            <span aria-hidden="true">{highlightTerms(shortUrl(r.url), terms.url)}{r.steps && `, ${stepsText(r)}`}</span>
             <span className="sr-only">{r.requestText}</span>
           </span>
         </span>
@@ -98,7 +99,7 @@ export default function MonitorsTable({
       )),
     },
     {
-      key: 'strip', label: range, align: 'left', width: 220, sortable: false,
+      key: 'strip', label: range, align: 'left', width: 182, sortable: false,
       render: r => (r.kids ? null : (
         <span className="mon-strip">
           <HealthStrip
@@ -110,6 +111,14 @@ export default function MonitorsTable({
       )),
     },
     { key: 'uptime', label: 'Uptime', sortKey: 'uptimePct', render: r => <UptimeCell r={r} timeRange={timeRange} /> },
+    {
+      key: 'locations', label: 'Locations', sortable: false,
+      render: r => (r.kids ? null : (
+        <span className={r.locationCounts.failing ? undefined : 'mon-muted'} title={r.locationCounts.failing ? 'Open the monitor to see which of them fail' : `Checked from ${r.locationCounts.total} location${r.locationCounts.total === 1 ? '' : 's'}`}>
+          {locationsText(r.locationCounts)}
+        </span>
+      )),
+    },
     {
       key: 'lastCheck', label: 'Last check',
       render: r => (r.kids ? null : (
