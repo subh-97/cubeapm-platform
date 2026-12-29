@@ -262,18 +262,19 @@ function versionAt(points) {
 
 // Spread an aggregate across the bands. `idle` is 0 where the chart stacks - the
 // band has to reach the axis - and null where it draws lines, so a line stops at
-// the end of its deploy instead of diving to zero.
+// the end of its deploy instead of diving to zero. A bucket still to come is
+// null in every band.
 function bandByVersion(series, owner, { idle = null, jitter = 0, seed = 1 } = {}) {
   let s = seed
   const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280 }
   return ROLLOUT_VERSIONS.map(v => ({
     label: v,
-    series: series.map((d, i) => ({
-      ...d,
-      value: owner[i] === v
+    series: series.map((d, i) => {
+      const value = owner[i] === v
         ? Math.round(d.value * (1 + (rnd() - 0.5) * jitter) * 1000) / 1000
-        : idle,
-    })),
+        : idle
+      return { ...d, value: d.value == null ? null : value }
+    }),
   }))
 }
 
@@ -286,7 +287,7 @@ export function versionBandsForWindow(win) {
   // on the rate the KPI card reports for "now".
   const rpmSwell = series.rpm.map((d, i) => {
     const x = i - n + 1
-    return { ...d, value: d.value * (1 + 0.45 * Math.sin(x / 6.4) + 0.16 * Math.sin(x / 2.3)) }
+    return { ...d, value: d.value == null ? null : d.value * (1 + 0.45 * Math.sin(x / 6.4) + 0.16 * Math.sin(x / 2.3)) }
   })
   return {
     rpm: bandByVersion(rpmSwell, owner, { idle: 0, jitter: 0.12, seed: 301 }),
@@ -296,6 +297,21 @@ export function versionBandsForWindow(win) {
 }
 
 export const versionBands = versionBandsForWindow(REFERENCE_WINDOW)
+
+/**
+ * One endpoint's series in the same bands: the deploys versionBandsForWindow
+ * paints, each owning the same buckets, so the Detail tab and Overview change
+ * colour at the same minute. The values are left alone, no swell and no jitter
+ * of its own, because the cards above the charts are their mean.
+ */
+export function versionBandsOf(win, { rpm, errorRatePct, apdex }) {
+  const owner = versionAt(win.buckets.length)
+  const paint = (series, idle) => ROLLOUT_VERSIONS.map(v => ({
+    label: v,
+    series: series.map((d, i) => (d.value == null || owner[i] === v ? d : { ...d, value: idle })),
+  }))
+  return { rpm: paint(rpm, 0), errorRatePct: paint(errorRatePct, null), apdex: paint(apdex, null) }
+}
 
 const FLEET_PROFILES = {
   rpm: { baseline: 5700, noise: 0.05, seed: 101, diurnal: true },
@@ -622,17 +638,19 @@ export function errorRateProfiles(table) {
 }
 
 /**
- * The calibrated request-rate and p90 profiles behind one of the derived
- * tables, one entry per row: what the service page's Slow Requests panel
- * models each endpoint's requests from (data/requestLatency.js), so its
- * histogram's minutes are the same minutes the p90 chart above it draws.
- * Built through the same tables, in the same order, as errorRateProfiles.
+ * The calibrated request-rate, p90 and average profiles behind one of the
+ * derived tables, one entry per row. The RED table's are what the Detail tab
+ * describes payment-service's endpoints by (endpoints.js), its Slow Requests
+ * among them, and the DB and External tables' averages are how long each of
+ * their calls takes (serviceCalls.js). Built through the same tables, in the
+ * same order, as errorRateProfiles.
  */
 export function latencyProfiles(table) {
   return builtTable(table).map(({ row, profiles }) => ({
     endpoint: row.endpoint,
     rpm: profiles.rpm,
     p90: profiles.p90,
+    avg: profiles.avg,
   }))
 }
 
@@ -1059,6 +1077,13 @@ const RUNTIME_PROFILES = {
     used: { baseline: 2.38 * MIB, noise: 0.02, seed: 221, round: 0 },
   },
 }
+
+/**
+ * One runtime metric's profile by its key ('cpuPct'), for a page that reads the
+ * same process from another side: Profiles sizes a CPU profile off the CPU the
+ * Runtime tab draws, so the two can never disagree about how busy a JVM was.
+ */
+export const runtimeProfile = key => RUNTIME_PROFILES[key]
 
 /**
  * Eden fills and is emptied, over and over — the one shape in this panel that

@@ -8,11 +8,13 @@ import assert from 'node:assert/strict'
 import { statusForLatency, statusForErrorRate } from '@/utils/status'
 import { holds } from './condition'
 import { buildAdvancedQuery } from '@/utils/explore/builders'
-import { alertPayloadForCard, alertPayloadForQuery, groupForService, alertPayloadForHostCpu, alertPayloadForError, alertPayloadForExplore } from './editorPayloads'
+import { alertPayloadForCard, alertPayloadForQuery, groupForService, alertPayloadForHostCpu, alertPayloadForError, alertPayloadForExplore, alertPayloadForMonitor } from './editorPayloads'
 import { initialState, committedQuery } from '@/utils/explore/editorState'
-import { draftFromPayload, ruleFromDraft } from './editorDraft'
-import { ruleMetric } from './model'
+import { draftFromPayload, ruleFromDraft, validateDraft } from './editorDraft'
+import { ruleMetric, ruleManagedBy } from './model'
+import { tiersOf } from './condition'
 import { previewRule } from '@/data/alerts'
+import { MONITORS } from '@/data/monitors'
 import { resolveWindow, INCIDENT_START_MIN } from '@/data/timeWindow'
 
 test('a card\'s Create Alert watches what the card plots and fires where its colour changes', () => {
@@ -113,4 +115,19 @@ test('Explore\'s Create alert opens its builder while the chart draws it, its qu
   assert.deepEqual(onCode, { datasource: 'vlogs', query: logs.query })
   assert.equal(draftFromPayload(onCode).editors.vlogs.code.query, logs.query)
   assert.equal(alertPayloadForExplore(page.editors.prometheus, null), null)
+})
+
+test('a monitor\'s Create alert is production\'s rule for one, short only of a receiver', () => {
+  const m = MONITORS.find(x => x.id === 20)
+  const draft = draftFromPayload(alertPayloadForMonitor(m))
+  assert.deepEqual(validateDraft(draft).map(p => p.field), ['destination-0'], 'the empty card a new rule starts on')
+  const rule = ruleFromDraft(draft)
+  assert.equal(tiersOf(rule).query, 'max(cube_synthetic_monitor{id="20"}) by (id, group, name)')
+  assert.deepEqual(tiersOf(rule).critical, { op: '==', threshold: 0 })
+  assert.equal(tiersOf(rule).warning, null)
+  assert.deepEqual([rule.name, rule.labels.group, rule.labels.kind, rule.duration], ['Synthetic down - Payment API health', 'Cubedemo Shop', 'synthetic', 120])
+  assert.equal(rule.annotations.description, 'Fires when Payment API health does not answer, or answers with a status code that does not match 200.')
+  assert.deepEqual(ruleManagedBy(rule, { monitors: MONITORS }), { kind: 'synthetic', monitorId: 20, monitorName: 'Payment API health' })
+  const preview = previewRule(rule, resolveWindow({ kind: 'preset', value: '1h' }))
+  assert.ok(preview.lane.some(iv => iv.state === 'firing' && iv.severity === 'critical'), 'it would be firing now')
 })

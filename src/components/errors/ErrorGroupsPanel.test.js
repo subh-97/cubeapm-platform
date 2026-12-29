@@ -321,6 +321,19 @@ test('a row is opened by a named button on its Endpoint, not by a row-sized butt
   assert.ok(h.includes(`title="${g.message.replace(/'/g, '&#x27;').replace(/"/g, '&quot;')}"`))
 })
 
+test('a page whose rows lead somewhere else words them, and may hold the search', () => {
+  const g = GROUPS[0]
+  const h = html(<ErrorGroupsPanel side="server" groups={[g]} win={WIN} onOpenRow={noop} openTitle="View these requests in Mobile Traces" openVerb="See requests for" />)
+  assert.match(h, /aria-label="See requests for [^"]+"/)
+  assert.match(h, /title="View these requests in Mobile Traces" aria-label="View these requests in Mobile Traces: [^"]+"/)
+  assert.doesNotMatch(h, /in Traces|See traces/)
+  // The text it is given is what filters the list, and what the field shows.
+  const rows = search => (html(<ErrorGroupsPanel side="server" groups={GROUPS} win={WIN} search={search} onSearch={noop} />).match(/class="err-open"/g) ?? []).length
+  assert.equal(rows(''), Math.min(REVEAL_STEP, GROUPS.length))
+  assert.equal(rows('no group says this'), 0)
+  assert.match(html(<ErrorGroupsPanel side="server" groups={GROUPS} win={WIN} search="redis" onSearch={noop} />), /value="redis"/)
+})
+
 test('the Endpoint can be drawn as more than its text, and the spark at another height', () => {
   const g = GROUPS[0]
   const h = html(

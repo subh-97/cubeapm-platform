@@ -15,7 +15,8 @@ export default function ConfigDrawer({ title, onClose, footer, className, childr
   const titleId = useId()
   useEffect(() => {
     const opener = document.activeElement
-    const first = ref.current?.querySelector('input, textarea, select, button:not(.drawer-close)')
+    // tabindex -1 is a radio that is not the chosen one: not where Tab would go.
+    const first = ref.current?.querySelector('input, textarea, select, button:not(.drawer-close, [tabindex="-1"])')
     ;(first ?? ref.current)?.focus({ preventScroll: true })
     return () => {
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })

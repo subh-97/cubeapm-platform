@@ -8,6 +8,7 @@
 import { formatLocal } from '@/utils/timeRange'
 import { SNOOZE_PRESETS as PRESET_MINUTES } from '@/utils/alerts/catalog'
 import { durationWords, formatDuration, formatElapsed } from '@/utils/alerts/describe'
+import { ALERT_STATE_LABELS, alertStateKey } from '@/utils/status'
 
 /**
  * Production's snooze presets (the catalog's list, verbatim: DESIGN "What
@@ -20,6 +21,20 @@ export const SNOOZE_PRESETS = PRESET_MINUTES.map(min => ({
   minutes: min,
   spoken: durationWords(min * 60),
 }))
+
+// A critical or warning alert reads Firing, never its severity, and OK reads
+// Normal, as the State filter does (the user's call, 2 Dec 2026, replacing Q2's
+// "a firing alert names its severity").
+const STATE_WORD = { critical: 'Firing', warning: 'Firing', ok: 'Normal' }
+
+/**
+ * An alert's state in the word its chip shows (AlertStateChip), for wherever
+ * the chip cannot be read: a control's accessible name. Null for no state.
+ */
+export function alertStateWord(state, severity) {
+  const key = alertStateKey(state, severity)
+  return key ? STATE_WORD[key] ?? ALERT_STATE_LABELS[key] : null
+}
 
 // A clock time, with the date only when it is not the same day as now: a mute
 // that ends at 07:00 tomorrow should say so, one ending this afternoon should not.
@@ -86,7 +101,7 @@ export function customSnoozeSpec({ startSec, hours = 0, minutes = 0, comment = '
  *
  * An SLO burn-rate rule is configured by its SLO, so pausing, editing, cloning
  * or deleting it here would contradict the SLO's own switch: it keeps its
- * history and its link, and "Edit in SLO" waits for that page (DESIGN D18). A
+ * history and its link, and "Edit in SLO" goes to where it is set (DESIGN D18). A
  * read-only rule (production's `readonly`, loaded from a config file) can be
  * read and cloned, not changed.
  */
@@ -97,7 +112,7 @@ export function ruleActionItems(rule) {
       { id: 'history', label: 'Notification history', icon: 'history' },
       { id: 'copyLink', label: 'Copy link', icon: 'link' },
       { sep: true },
-      { id: 'editInSlo', label: 'Edit in SLO', icon: 'external', disabled: true, title: 'The SLO page comes later' },
+      { id: 'editInSlo', label: 'Edit in SLO', icon: 'external' },
     ]
   }
   const locked = rule.readonly ? 'This rule is read-only' : null

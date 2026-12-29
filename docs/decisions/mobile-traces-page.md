@@ -55,7 +55,8 @@ and a crash's `analytics_events` is the trail that session left just before it
 sessions so the rare records are always there to find: a crash triggered by a
 request that never got an answer (status 0), an ANR after a 4xx from the payment
 provider, a first launch (`Mobile/App/Install`), and a checkout whose
-`POST /v1/payments` gets a 502/503.
+`POST /v1/payments` gets a 502/503. The crash and the ANR are two of those the
+Mobile page counts in the range (`mobileFatalAt`), so opening one there finds it.
 
 The backend incident reaches the phone: calls that land on payment-service fail
 with the shared incident weight (`timeWindow.incidentWeight`), so the outage is
@@ -75,7 +76,19 @@ A trace id is decodable: it packs the session's offset from `BASE_TIME`, its
 identity word and the record's index behind a checksum, the way the Errors
 page's sample ids do. `mobileRecordForTraceId` rebuilds exactly that record from
 the id alone, so a reload or a pasted link from any window opens the same
-request, and an id that does not decode is not found.
+request, and an id that does not decode is not found. `session_id`, `device_id`
+and `span_id` are 16 digits and hold the same without the checksum, scrambled so
+that neighbours do not look alike. A query for one is answered from the id.
+
+The rows listed are a sample; the count and the graph are of everything. With no
+query the page reads "464 of 98,253 events" and its graph's Total is 98,253.
+Every query is counted over that same set, which is the one the Mobile page's
+figures add up (`exactFor`, `mobileExactFor` in `data/mobile.js`): its count and
+graph are exact, never estimated, and the rows are every match in the sample made
+up to 50. A record is therefore still there when it is filtered by any value of
+its own, and no filter can make the count grow. The set and what it costs are in
+`mobile-page.md`, "A hand-off lands on what was counted". Traces has no
+`exactFor`, so nothing there changes.
 
 ## Severity
 
@@ -112,8 +125,9 @@ mobile resolver returns a trace of one span: kind client, category http (an
 install is `internal`), the record's own duration (an install has none and
 reads 0), the HTTP code when it is three digits, status `error` and an exception
 `{ type: errorType, message: networkError || 'HTTP <code>' }` for a failed
-request, and every record attribute as a tag, sorted and not renamed. The
-breadcrumb reads "Mobile Traces" and goes back there, and the sidebar keeps
+request, and every record attribute as a tag, sorted and not renamed. The table's
+Time is when the phone recorded the request, which is when it ended, so the trace
+starts that much earlier. The breadcrumb reads "Mobile Traces" and goes back there, and the sidebar keeps
 MTraces lit. Database and Profiles are not offered, because a device's request
 has neither. Check Logs is hidden, because no log record carries a device's
 trace id and the button could only land on an empty page.
@@ -134,7 +148,7 @@ has no spans for, which log records rely on.
 | Row severity bar always grey | Coloured by the record's severity | A 5xx or a crash should look like one |
 | "0 ns" for records with no duration | "—" | No duration is not zero duration |
 | trace_id links to `/apm/inspect/undefined` when absent | "—" | A link to nothing reads as a broken trace |
-| crash_location links to the Mobile page's Crashes tab | Narrows the results to that location (AND chip on the applied query, runs) | That page is a stub here. The row came from the applied query, so the narrowed query is built from it — not from an unrun edit in the bar — and always keeps the row |
+| crash_location links to the Mobile page's Crashes tab | The same: the cell opens that crash on `/mobile` | It narrowed this page's results while Mobile was a stub |
 | Check Logs on a mobile trace | Hidden | It would always land on an empty Logs page |
 | Database and Profiles tabs on a mobile trace | Hidden | Empty by construction |
 | Open in Explore uses Explore's mobile datasource | Hidden (`exploreDatasource: null`) | Explore has no mobile datasource yet; sending `traces` would chart backend spans |
@@ -161,8 +175,6 @@ has no spans for, which log records rely on.
 
 ## Follow-ups
 
-- **crash_location's target.** Link it to the Mobile page's Crashes tab
-  (`/mobile?tab=crashes&service=…&crash_location=…`) once that page exists.
 - **Explore's mobile datasource.** Add `mobile` across `editorState`, `api.js`
   and `eventsStore` (and their tests), then set `exploreDatasource: 'mobile'`.
 - **JSON values in the drawer.** `stacktrace` and `analytics_events` show as one

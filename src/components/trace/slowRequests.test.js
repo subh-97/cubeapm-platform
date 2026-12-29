@@ -99,11 +99,11 @@ test('an emptied list says what it holds none of, and where', () => {
 // all the way: the link's filters through App's chips, through the query text
 // (Copy, recents, a pasted query), into the Traces stream for the window the
 // link opens on, filtered as the page filters.
-function assertLands(w, endpoint, sel) {
-  const model = endpointModel(SVC, endpoint)
+function assertLands(w, endpoint, sel, service = SVC) {
+  const model = endpointModel(service, endpoint)
   const now = w.nowSec * 1000
   const scope = selectionScope(sel, slowThresholdNs(model, w), now)
-  const chips = filtersToChips(tracesFilters({ serviceId: SVC, endpoint, scope }))
+  const chips = filtersToChips(tracesFilters({ serviceId: service, endpoint, scope }))
   const back = tryParseConditions(chipsToString(chips))
   assert.ok(back?.chips, `the query text parses: ${chipsToString(chips)}`)
   const range = tracesRange(sel, now)
@@ -139,6 +139,17 @@ test('every View in Traces link lands on the panel\'s own requests, and only in 
         { lat: [grid.k0, mid], time: timeOfColumns(w, n - 6, n - 2) },
       ]
       for (const sel of selections) assertLands(w, e.endpoint, sel)
+    }
+  }
+})
+
+test('another service\'s View in Traces lands on that service\'s requests', () => {
+  for (const [service, endpoint] of [['order-service', 'POST /v1/order'], ['shipment-service', 'POST /v1/shipment/bulk-sync'], ['analytics-service', 'GET /v1/analytics']]) {
+    const { k0, k1 } = latencyGrid(endpointModel(service, endpoint), REFERENCE_WINDOW)
+    const mid = k0 + Math.floor((k1 - k0) / 2)
+    const n = pastCols(REFERENCE_WINDOW)
+    for (const sel of [NO_SELECTION, { lat: [mid - 1, mid + 1], time: null }, { lat: [k0, mid], time: timeOfColumns(REFERENCE_WINDOW, n - 6, n - 2) }]) {
+      assertLands(REFERENCE_WINDOW, endpoint, sel, service)
     }
   }
 })
@@ -189,6 +200,9 @@ function panel(props) {
     Object.assign(console, { warn, error })
   }
 }
+// A row prints its latency to a hundredth, so one just inside an edge can print
+// as the edge itself.
+const inBand = (ms, [lo, hi]) => ms * 1e6 >= edgeNs(lo) - 5000 && ms * 1e6 <= edgeNs(hi + 1) + 5000
 const rowsOf = html => [...html.matchAll(/<div class="dur">([^<]*)<\/div>/g)].map(m => m[1])
 const count = (html, needle) => html.split(needle).length - 1
 
@@ -213,6 +227,8 @@ test('on mount: the histogram, the slowest tenth listed, five of them, and a hin
   assert.match(html, /<span class="srq-hint">Drag on the chart to filter by latency(<!-- -->)?<\/span>/, 'production\'s hint, and only it')
   assert.doesNotMatch(html, /Listing the slowest/)
   assert.doesNotMatch(html, /srq-sel/)
+  // Requests with Errors, under this panel, lists one that took 30 s.
+  assert.match(html, /Failed requests are listed under Requests with Errors\./)
   const grid = latencyGrid(endpointModel(SVC, CAPTURE), win)
   assert.equal(count(html, 'class="lat-bar"'), grid.bucketTotals.filter(v => v > 0).length)
   assert.equal(rowsOf(html).length, 5)
@@ -227,10 +243,11 @@ test('a latency selection: its summary, Clear and View in Traces, and the bars o
   assert.match(html, new RegExp(`<span class="srq-sel" title="${selectionLabel({ lat, time: null })}">`))
   assert.match(html, />Clear<\/button>/)
   assert.match(html, /View in Traces/)
+  assert.match(html, /Failed requests are listed under/, 'and still whose requests these are')
   assert.ok(count(html, 'fill-opacity="0.3"') > 0, 'bars outside are faded')
   for (const d of rowsOf(html)) {
     const ms = parseFloat(d)
-    assert.ok(ms * 1e6 >= edgeNs(lat[0]) && ms * 1e6 < edgeNs(lat[1] + 1), d)
+    assert.ok(inBand(ms, lat), d)
   }
 })
 
@@ -259,7 +276,7 @@ test('Show preview None: no chart and no hint — only the list, under a selecti
   assert.match(selected, /View in Traces/)
   for (const d of rowsOf(selected)) {
     const ms = parseFloat(d)
-    assert.ok(ms * 1e6 >= edgeNs(lat[0]) && ms * 1e6 < edgeNs(lat[1] + 1), `${d}: the hidden chart's selection still filters`)
+    assert.ok(inBand(ms, lat), `${d}: the hidden chart's selection still filters`)
   }
 })
 

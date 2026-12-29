@@ -55,7 +55,7 @@ import {
 } from './timeWindow'
 import { serviceProfile, errorRateProfiles } from './services'
 import { previousWindow, groupErrorSeries } from './errors'
-import { RUNTIME_HOSTS, livesOf } from './runtimeHosts'
+import { hostAt } from './serviceProcess'
 import { makeSpan, httpServerTags } from './tracesExplorer'
 import { statusForErrorRate, statusForWebVital, worstStatus } from '@/utils/status'
 import { formatLocal } from '@/utils/timeRange'
@@ -880,12 +880,11 @@ function carryRound(seqs) {
   }))
 }
 
-// The minutes of a bucket that have happened: "Today"'s bucket holding now is
-// a whole step long with most of it still to come.
-const elapsedMin = (win, b) => (b.future ? 0 : Math.min(b.durMin, Math.max(0, win.nowSec - b.t) / 60))
-
+// Errors in each bucket: requests in it times the share that failed. `durMin` is
+// what has passed of the bucket holding now, so none are counted that nobody
+// has thrown yet.
 const bucketErrors = (win, rate, err) => win.buckets.map(b => (
-  b.future ? null : (sampleAt(rate, b) * sampleAt(err, b) / 100) * elapsedMin(win, b)
+  b.future ? null : (sampleAt(rate, b) * sampleAt(err, b) / 100) * b.durMin
 ))
 
 // The incident's share of an error rate at weight w: the profile is
@@ -912,7 +911,7 @@ function calibrationOf(src) {
 // incidentErrorsIn).
 function incidentErrorsIn(win, b, rate, err, peak) {
   const startSec = b.t
-  const endSec = b.t + Math.round(elapsedMin(win, b) * 60)
+  const endSec = b.t + Math.round(b.durMin * 60)
   const from = Math.max(startSec, win.nowSec - INCIDENT_START_MIN * 60)
   let sum = 0
   for (let t = from - (((from % 60) + 60) % 60); t < endSec; t += 60) {
@@ -1472,27 +1471,6 @@ const BROWSER_RESOURCE = {
   '_resource.telemetry.sdk.version': '1.26.0',
 }
 
-// The hosts each backend's spans already name elsewhere, so a host in a
-// browser trace is one the Infra page has. payment-service runs on the JVMs
-// the Runtime tab tracks, and a request only lands on one that was up.
-const BACKEND_HOSTS = {
-  'order-service': ['ip-10-0-143-40'],
-  'shipment-service': ['ip-10-0-143-40'],
-  'search-service': ['ip-10-0-144-12'],
-  'notify-service': ['ip-10-0-130-150'],
-  'analytics-service': ['ip-10-0-129-151'],
-}
-const PAYMENT_HOSTS = RUNTIME_HOSTS.map(h => ({ id: h.id, load: h.load, lives: livesOf(h, BASE_SEC) }))
-
-function backendHost(service, tMs, u) {
-  const fixed = BACKEND_HOSTS[service]
-  if (fixed) return fixed[Math.floor(u * fixed.length) % fixed.length]
-  const t = tMs / 1000
-  const up = PAYMENT_HOSTS.filter(h => h.lives.some(l => l.from <= t && (t < l.to || l.running)))
-  const pool = up.length ? up : PAYMENT_HOSTS
-  return pool[pickWeighted(pool.map(h => h.load), u)].id
-}
-
 const JVM_TAIL = [
   'com.cubedemo.service.RequestHandler.handle(RequestHandler.java:57)',
   'com.cubedemo.server.HttpServer.dispatch(HttpServer.java:203)',
@@ -1625,7 +1603,7 @@ function factsOf(ref) {
     return {
       call: c, method, host, path, code, ms, backendMs, offset,
       url: `https://${host}${fill(path, params)}`,
-      backendHost: backendHost(c.calls.service, ref.tMs, draw(salt + 3)),
+      backendHost: hostAt(c.calls.service, ref.tMs / 1000, draw(salt + 3)),
     }
   }
 

@@ -20,7 +20,7 @@ import { fmtLoadTime, fmtCls, labelMatches } from '@/components/charts/chartDefa
  */
 export function splitFigure(text) {
   const s = String(text ?? '')
-  const m = /^(.*?)\s*(ms|s|%)$/.exec(s)
+  const m = /^(.*?)\s*(ms|s|%|MB)$/.exec(s)
   return m && m[1] ? { value: m[1], unit: m[2] } : { value: s, unit: '' }
 }
 

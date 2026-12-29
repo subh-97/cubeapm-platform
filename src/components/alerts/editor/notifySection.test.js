@@ -149,3 +149,19 @@ test('"New receiver group" sits beside the first row only, labelled, when the ed
   assert.ok(rows.indexOf('data-ae-new-group') < rows.indexOf('data-ae-row="1"'), 'on row one')
   assert.doesNotMatch(rows, /role="dialog"/, 'the drawer is closed until asked for')
 })
+
+test('two of them stand in one drawer: every field\'s name, in its id and its problem, carries the scope', () => {
+  const draft = { receiverGroupIds: [11], destinations: [newDestination('webhook')] }
+  const problems = { 'fast-notify': 'Choose who hears of a fast burn.', 'fast-destination-0': 'Enter a webhook URL.' }
+  const html = scope => renderToStaticMarkup(<NotifySection draft={draft} onDraft={() => {}} receiverGroups={groups} lookups={lookups} problems={problems} scope={scope} grouping={false} />)
+  const fast = html('fast-')
+  const idsOf = h => [...h.matchAll(/ id="(ae-[^"]+)"/g)].map(m => m[1])
+  assert.deepEqual(idsOf(fast), ['ae-field-fast-notify', 'ae-rgroup-fast-11-cards', 'ae-field-fast-destination-0'])
+  assert.match(fast, /aria-controls="ae-rgroup-fast-11-cards"/)
+  assert.ok(text(fast).includes('Choose who hears of a fast burn.') && text(fast).includes('Enter a webhook URL.'))
+  const slow = html('slow-')
+  assert.doesNotMatch(text(slow), /fast burn|Enter a webhook URL\./, 'the other pair\'s problems are the other pair\'s')
+  assert.deepEqual(idsOf(slow).filter(id => idsOf(fast).includes(id)), [])
+  // A burn-rate rule has no grouping to choose, and a drawer opens no drawer.
+  assert.doesNotMatch(text(fast), /Notification Grouping|New receiver group/)
+})

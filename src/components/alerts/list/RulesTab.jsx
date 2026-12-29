@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { DeleteRuleDialog, UndoMessage } from '@/components/alerts/shared'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { DeleteRuleDialog, UndoMessage, undoNote } from '@/components/alerts/shared'
 import { services as SERVICES } from '@/data/services'
 import { copyText } from '@/utils/clipboard'
 import { usePinnedRules } from '@/hooks/usePinnedRules'
@@ -8,7 +8,7 @@ import { pinStore } from '@/utils/alerts/pins'
 import { useOpenRule } from './useOpenRule'
 import { rulePath, ruleEditPath, NEW_RULE_PATH, TEMPLATES_PATH, displayName } from './adapters'
 import { suggestedRules } from './rulesQuery'
-import { toggleExpanded, withUrlRule, ruleKey, isPaused } from './rulesList'
+import { toggleExpanded, withUrlRule, ruleKey, isPaused, isPlainClick } from './rulesList'
 import { historyHref } from './ruleDisplay'
 import { changeRule } from './ruleActions'
 import FiringNow from './FiringNow'
@@ -53,6 +53,8 @@ export default function RulesTab({
   setTimeRange, loading = false, stale, onRetry,
 }) {
   const navigate = useNavigate()
+  const { pathname, search } = useLocation()
+  const from = pathname + search
   const byId = alerts?.byId ?? NO_RULE
   const seriesFor = alerts?.seriesFor ?? NO_SERIES
   const rules = useMemo(() => (alerts?.rules ?? NO_RULES).filter(r => !isSloRule(r)), [alerts])
@@ -77,7 +79,7 @@ export default function RulesTab({
   const say = useCallback(({ text, undo }) => {
     if (!setToast || !text) return
     setToast(undo
-      ? <UndoMessage text={text} onUndo={() => { undo(); setToast(null) }} />
+      ? <UndoMessage text={text} onUndo={() => setToast(undoNote(undo()))} />
       : text)
   }, [setToast])
 
@@ -123,10 +125,10 @@ export default function RulesTab({
         say(changeRule(actions, view, { kind: id }, nowSec))
         break
       case 'edit':
-        navigate(ruleEditPath(view.id))
+        navigate(ruleEditPath(view.id), { state: { from } })
         break
       case 'clone':
-        navigate(NEW_RULE_PATH, { state: { cloneOf: view.id } })
+        navigate(NEW_RULE_PATH, { state: { cloneOf: view.id, from } })
         break
       case 'history':
         onHistory(view.id)
@@ -142,7 +144,7 @@ export default function RulesTab({
       default:
         break
     }
-  }, [actions, navigate, nowSec, onHistory, say])
+  }, [actions, from, navigate, nowSec, onHistory, say])
 
   const confirmDelete = useCallback(() => {
     const view = deleting
@@ -153,12 +155,18 @@ export default function RulesTab({
     setExpanded(cur => { const next = new Set(cur); next.delete(ruleKey(view.id)); return next })
     // A deleted rule takes its pin with it, and its Undo brings both back.
     const repin = pinStore().drop(view.id)
-    say({ ...outcome, undo: () => { outcome.undo(); repin?.() } })
+    say({ ...outcome, undo: () => { const undone = outcome.undo(); if (undone !== false) repin?.(); return undone } })
   }, [deleting, actions, nowSec, say])
 
+  const goTo = useCallback(href => (e) => {
+    if (!isPlainClick(e)) return
+    e.preventDefault()
+    navigate(href)
+  }, [navigate])
+
   const handlers = useMemo(() => ({
-    onOpenRule, onOpenLink: openLink, onHistory, onSnooze, onUnsnooze, onAction, onTogglePin,
-  }), [onOpenRule, openLink, onHistory, onSnooze, onUnsnooze, onAction, onTogglePin])
+    onOpenRule, onOpenLink: openLink, onHistory, onSnooze, onUnsnooze, onAction, onTogglePin, goTo,
+  }), [onOpenRule, openLink, onHistory, onSnooze, onUnsnooze, onAction, onTogglePin, goTo])
 
   // ---- keys: / searches, n starts a new rule (D17) ----
 

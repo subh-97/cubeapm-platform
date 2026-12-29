@@ -5,6 +5,7 @@ import {
   sampleAt, sampleCount, spreadTimes, windowCount, windowMean, windowSeries,
 } from './timeWindow'
 import { ceilingPeak } from './percentCeiling'
+import { formatLocal } from '@/utils/timeRange'
 
 // The anchor now lives with the time model; re-exported because every module
 // that reads the mock stream has always imported it from here.
@@ -33,7 +34,7 @@ const STACKTRACE_TMPL = `com.cubedemo.db.ConnectionPool: Connection refused to d
 
 function makeMessage(level, svc, ts) {
   if (level === 'error') return 'Failed connecting to database'
-  if (level === 'warn') return `received HTTP 400 from https://notify.cubedemo.com${SVC_ENDPOINT[svc]}`
+  if (level === 'warn') return `received HTTP 400 from https://notify.cubedemo.com${SVC_ENDPOINT[svc] ?? `/v1/${svc}`}`
   return `processing request {\n  details: {\n    service: {\n      name: ${svc}\n    }\n  }\n  displayMessage: Transaction committed\n  systemMessage: request handled successfully\n  timestamp: ${ts}\n} operation successful`
 }
 
@@ -109,7 +110,7 @@ function generateLogs(win) {
       id: `log_${i}_${Math.floor(rnd() * 100000)}`,
       time: t,
       timeStr: `${t.getHours().toString().padStart(2, '0')}:${t.getMinutes().toString().padStart(2, '0')}:${t.getSeconds().toString().padStart(2, '0')}.${Math.floor(rnd() * 1000).toString().padStart(3, '0')}`,
-      dateStr: t.toISOString().slice(0, 10),
+      dateStr: formatLocal(times[i], 'YYYY-MM-DD'),
       level,
       service: svc,
       message,
@@ -302,12 +303,12 @@ export const INFRA_SOURCES = [
   { id: 'elastic', label: 'Elasticsearch', kind: 'store', enabled: false },
   { id: 'haproxy', label: 'HAProxy', kind: 'runtime', enabled: false },
   { id: 'iis', label: 'IIS', kind: 'runtime', enabled: false },
-  { id: 'kafka', label: 'Kafka', kind: 'queue', enabled: false },
+  { id: 'kafka', label: 'Kafka', kind: 'queue', enabled: true, count: 1 },
   { id: 'memcached', label: 'Memcached', kind: 'store', enabled: false },
   { id: 'mongo', label: 'MongoDB', kind: 'store', enabled: false },
   { id: 'mongo-atlas', label: 'MongoDB Atlas', kind: 'store', enabled: false },
   { id: 'mysql', label: 'MySQL', kind: 'store', enabled: true, count: 1 },
-  { id: 'nginx', label: 'Nginx', kind: 'runtime', enabled: false },
+  { id: 'nginx', label: 'Nginx', kind: 'runtime', enabled: true, count: 3 },
   { id: 'postgres', label: 'PostgreSQL', kind: 'store', enabled: true, count: 2 },
   { id: 'rabbit', label: 'RabbitMQ', kind: 'queue', enabled: false },
   { id: 'redis', label: 'Redis', kind: 'store', enabled: true, count: 1 },
@@ -471,10 +472,10 @@ function fleetRows() {
   // are coloured from each range's own mean, which the ±6% noise moves. A
   // worker published 0.04 under 70% read healthy beside an amber bar on most
   // ranges, so every figure is kept clear of the 70 and 85 lines by more than
-  // the noise can move it.
+  // the noise can move it, a Today of a few minutes included.
   const clearOfThresholds = v => {
     for (const t of [70, 85]) {
-      if (v > t - 4.5 && v < t + 4.5) return round2(v < t ? t - 4.5 : t + 4.5)
+      if (v > t - 5 && v < t + 5) return round2(v < t ? t - 5 : t + 5)
     }
     return v
   }

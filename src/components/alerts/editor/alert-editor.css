@@ -304,14 +304,13 @@
    the app's disabled primary does (index.css: the muted brand, at .38, with
    not-allowed), mixed into the colours rather than by opacity, so the focus
    ring keeps its strength: it stays `aria-disabled` and in the tab order, a
-   press still stopping at what is missing and saying so. Opacity 1 undoes
-   the rule page's `.hbtn[aria-disabled="true"]` (.45), which reaches here. */
+   press still stopping at what is missing and saying so. */
 .ae-step-foot .hbtn.primary[aria-disabled="true"],
 .ae-step-foot .hbtn.primary[aria-disabled="true"]:hover {
   background: color-mix(in srgb, var(--brand-muted) 38%, transparent);
   border-color: color-mix(in srgb, var(--brand-muted) 38%, transparent);
   color: color-mix(in srgb, var(--brand-on-muted) 38%, transparent);
-  opacity: 1; cursor: not-allowed;
+  cursor: not-allowed;
 }
 /* Forced colours (Windows contrast themes) replace the mix above with the
    button's own colours, so the held look is given in the system's word for
@@ -566,7 +565,7 @@ textarea.ae-input { resize: vertical; }
 .ae-rgroup-cards { margin-left: 24px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .ae-rgroup-cards[hidden] { display: none; }
 .ae-dest.is-readonly .ae-input { color: var(--text-secondary); }
-#ae-field-grouping .seg-toggle { align-self: flex-start; }
+.ae-notify > fieldset .seg-toggle { align-self: flex-start; }
 .ae-dest .ae-hint a { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
 .ae-readonly { font-size: 12.5px; color: var(--text-primary); display: inline-flex; align-items: center; gap: 8px; }
 .ae-readonly.mono { font-family: var(--font-mono); font-size: 12px; }

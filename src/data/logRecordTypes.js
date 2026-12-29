@@ -10,6 +10,8 @@
  * exact field names only works for whichever agent it was written against.
  */
 
+import { formatLocal } from '@/utils/timeRange'
+
 // Which keys are stream fields is a property of the row, not of the field name:
 // k8s.namespace.name is a stream key on a container log and a plain body field
 // on a k8s event. Filtering has to read this per record, so it is stored.
@@ -319,7 +321,7 @@ export function extraLogRecords({ baseTime, rnd, spread }) {
       id: `log_x${i}_${Math.floor(rnd() * 100000)}`,
       time: t,
       timeStr: `${t.getHours().toString().padStart(2, '0')}:${t.getMinutes().toString().padStart(2, '0')}:${t.getSeconds().toString().padStart(2, '0')}.${Math.floor(rnd() * 1000).toString().padStart(3, '0')}`,
-      dateStr: t.toISOString().slice(0, 10),
+      dateStr: formatLocal(t.getTime(), 'YYYY-MM-DD'),
     }
   })
 }

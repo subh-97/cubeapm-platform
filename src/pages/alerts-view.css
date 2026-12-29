@@ -12,6 +12,7 @@
 
 /* A tab a later phase builds: its reserved notice, in a scroller of its own. */
 .alerts-reserved { display: flex; align-items: flex-start; justify-content: center; }
+.ae-reserved-actions { display: inline-flex; gap: 8px; }
 
 /* Five tabs outgrow the card on a narrow window, and the strip clips the last
    one (7c). They tighten first, then drop their icons; the words and counts

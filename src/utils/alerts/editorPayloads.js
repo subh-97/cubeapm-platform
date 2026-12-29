@@ -131,6 +131,31 @@ export function alertPayloadForHostCpu(host) {
 const operation = value => newOperation(ADVANCED_OPERATIONS.flatMap(g => g.options).find(o => o.value === value && o.type !== 'operator'))
 
 /**
+ * A synthetic monitor's "Create alert" → the editor's payload: production's own
+ * query and condition for one, critical when the check fails, held for two
+ * minutes so that a single missed check wakes nobody. The `kind` tag is what
+ * ties the rule to its monitor here (model.js ruleManagedBy). Production sends
+ * no name and no words; with them only a receiver is left to choose.
+ */
+export function alertPayloadForMonitor(monitor) {
+  const max = operation('max')
+  return {
+    datasource: 'prometheus',
+    model: {
+      type: 'advanced', metric: 'cube_synthetic_monitor',
+      labelPairs: [{ label: 'id', operator: '=', values: [String(monitor.id)] }, emptyPair()],
+      functions: [{ ...max, args: max.args.map(a => ({ ...a, value: ['id', 'group', 'name'] })) }],
+    },
+    tiers: { critical: { op: '==', threshold: 0 } },
+    forSec: 120,
+    name: `Synthetic down - ${monitor.name}`,
+    group: monitor.group_name,
+    description: `Fires when ${monitor.name} does not answer, or answers with a status code that does not match ${monitor.success_codes_regex}.`,
+    tags: { kind: 'synthetic' },
+  }
+}
+
+/**
  * The Errors drawer's "Alert on this error" (D13): that exception on that
  * service, in errors a minute — `sum(rate(cube_apm_errors_total{…})) * 60`,
  * an Advanced model, so it opens editable rather than as text. It warns above

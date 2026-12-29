@@ -10,7 +10,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   TIME_PRESETS, AUTO_REFRESH_OPTIONS, COMPARE_OPTIONS, presetFromLabel, labelFromPreset,
-  stepForSpan, resolveRange, shiftRange, compareShift, formatAbsoluteLabel, rangeLabel,
+  stepForSpan, floorLocal, resolveRange, shiftRange, compareShift, formatAbsoluteLabel, rangeLabel,
   zoomRange, parseDateTimeInput, formatDateTimeInput, validateCustomRange, autoFillTo, timestamps,
 } from './timeRange.js'
 
@@ -141,6 +141,50 @@ test('any Nm/Nh/Nd resolves; an unknown value falls back to 1h', () => {
   assert.equal(resolveRange(preset('90m'), NOW).rawStart, sec(NOW) - 5400)
   assert.equal(resolveRange(preset('bogus'), NOW).rawStart, sec(NOW) - 3600)
   assert.equal(resolveRange(null, NOW).span, 3600)
+})
+
+// The offset is added to reach the local clock, not taken away: the two agree
+// only up to an hour in most zones, and a day starts on neither side of it.
+test('floorLocal lands on the reader\'s own clock, ahead of UTC, behind it, and across a clock change', () => {
+  const zone = process.env.TZ
+  const wall = s => { const d = new Date(s * 1000); return [d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()].join(' ') }
+  try {
+    for (const tz of ['Asia/Kolkata', 'Asia/Kathmandu', 'UTC', 'America/New_York']) {
+      process.env.TZ = tz
+      const at = sec(local(2026, 11, 28, 17, 47, 9))
+      assert.equal(wall(floorLocal(at, 60)), '12 28 17 47', tz)
+      assert.equal(wall(floorLocal(at, 3600)), '12 28 17 0', tz)
+      assert.equal(wall(floorLocal(at, 10800)), '12 28 15 0', tz)
+      assert.equal(wall(floorLocal(at, 43200)), '12 28 12 0', tz)
+      assert.equal(wall(floorLocal(at, 86400)), '12 28 0 0', tz)
+      assert.equal(floorLocal(sec(local(2026, 11, 28)), 86400), sec(local(2026, 11, 28)), `${tz}: midnight is its own`)
+    }
+    // New York's clocks go forward on Mar 8 and back on Nov 1: the day still
+    // starts at its midnight, 11 or 13 hours before noon.
+    assert.equal(wall(floorLocal(sec(local(2026, 2, 8, 12)), 86400)), '3 8 0 0')
+    assert.equal(wall(floorLocal(sec(local(2026, 10, 1, 12)), 86400)), '11 1 0 0')
+  } finally {
+    if (zone == null) delete process.env.TZ
+    else process.env.TZ = zone
+  }
+})
+
+// Read in December, July is on the other side of a clock change: the end as
+// much as the start is floored on July's clock, not on today's.
+test('both ends of a range are floored on the clock of their own day', () => {
+  const zone = process.env.TZ
+  const wall = s => { const d = new Date(s * 1000); return [d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()].join(' ') }
+  try {
+    process.env.TZ = 'America/New_York'
+    const read = (from, to) => { const r = resolveRange({ kind: 'absolute', from, to }, local(2026, 11, 28, 17, 47), 10800); return [wall(r.start), wall(r.end)] }
+    assert.deepEqual(read(local(2026, 6, 1, 4, 10), local(2026, 6, 8, 17, 47)), ['7 1 3 0', '7 8 15 0'])
+    // And across the change itself, each on its own side.
+    assert.deepEqual(read(local(2026, 9, 28, 4, 10), local(2026, 10, 3, 17, 47)), ['10 28 3 0', '11 3 15 0'])
+    assert.deepEqual(read(local(2026, 2, 5, 4, 10), local(2026, 2, 10, 17, 47)), ['3 5 3 0', '3 10 15 0'])
+  } finally {
+    if (zone == null) delete process.env.TZ
+    else process.env.TZ = zone
+  }
 })
 
 test('an absolute range: the drag-zoom worked example (14:10 → 14:25, step 60)', () => {

@@ -11,12 +11,15 @@ import assert from 'node:assert/strict'
 import { renderToStaticMarkup } from 'react-dom/server.browser'
 import { isValidElement, cloneElement } from 'react'
 import { INFRA_SOURCES, infraHostsForWindow, k8sNodesForWindow, k8sPodsForWindow } from '@/data/observability'
+import { kafkaForWindow, nginxForWindow } from '@/data/kafkaNginx'
 import { REFERENCE_WINDOW, shiftWindow } from '@/data/timeWindow'
 import { CHART_COMPARE_OPTIONS } from '@/components/charts/chartView'
 import CardChart from '@/components/charts/CardChart.jsx'
 import LegendLineChart from '@/components/charts/LegendLineChart.jsx'
 import ChartActions from '@/components/charts/ChartActions.jsx'
 import ChartModal from '@/components/charts/ChartModal.jsx'
+import KafkaView from '@/components/infra/KafkaView.jsx'
+import NginxView from '@/components/infra/NginxView.jsx'
 import InfraView from './InfraView.jsx'
 
 const noop = () => {}
@@ -34,13 +37,26 @@ function quietly(fn) {
   try { return fn() } finally { Object.assign(console, { warn, error }) }
 }
 
-const page = ({ source, resource = null, selectedHost = null }, timeRange = HOUR) => (
+// Kafka and Nginx keep their place in the address, so App hands them `place`
+// where the other sources have a resource or a host.
+const placeIn = ({ source, section = null, section2 = null }) => (
+  source === 'kafka' || source === 'nginx' ? { source, section, section2 } : null
+)
+const page = (v, timeRange = HOUR, setToast = noop) => (
   <InfraView
-    goHome={noop} source={source} resource={resource} selectedHost={selectedHost} setSelectedHost={noop}
-    timeRange={timeRange} setTimeRange={noop} settingsOpen={false} setSettingsOpen={noop} setToast={noop}
+    goHome={noop} source={v.source} resource={v.resource ?? null} selectedHost={v.selectedHost ?? null} setSelectedHost={noop}
+    timeRange={timeRange} setTimeRange={noop} settingsOpen={false} setSettingsOpen={noop} setToast={setToast}
+    place={placeIn(v)} onPlace={noop} onOpenLink={noop}
   />
 )
 const view = (v, timeRange) => quietly(() => renderToStaticMarkup(page(v, timeRange)))
+
+// Kafka's and Nginx's views load on their own, and a server render does not wait
+// for a chunk: it draws what stands in their place. So what the page draws while
+// one is on its way is read first, and each is then asked for once and arrived
+// before any test below draws it.
+const LOADING = Object.fromEntries(['kafka', 'nginx'].map(source => [source, view({ source, section: 'x' })]))
+await new Promise(done => { setTimeout(done, 0) })
 
 // What a view hands its charts, read off the tree it renders. The view renders
 // as it does on the page, except that every component is called inside a
@@ -54,8 +70,10 @@ const view = (v, timeRange) => quietly(() => renderToStaticMarkup(page(v, timeRa
 // and may call a handler on it — pick a container, a namespace, a Filter — as
 // a click would. The component that drew the element is the one rendering,
 // so its state updates in place and it renders again with the choice made.
+const LAZY = Symbol.for('react.lazy')
+const LazyView = props => (props.place.source === 'kafka' ? KafkaView(props) : NginxView(props))
 const STOPS = new Map([[CardChart, 'card'], [LegendLineChart, 'legend'], [ChartActions, 'panel']])
-function chartsOf(v, { timeRange, acts = [] } = {}) {
+function chartsOf(v, { timeRange, acts = [], setToast } = {}) {
   const charts = []
   const walk = node => {
     if (Array.isArray(node)) return node.map(walk)
@@ -66,6 +84,8 @@ function chartsOf(v, { timeRange, acts = [] } = {}) {
       charts.push({ kind: STOPS.get(type), props })
       return node
     }
+    // The page's two lazy views, by the props only they take.
+    if (type?.$$typeof === LAZY) return <Unfold key={node.key} el={<LazyView {...props} />} />
     if (typeof type === 'function' && !type.prototype?.isReactComponent) return <Unfold key={node.key} el={node} />
     if (props.children == null) return node
     const kids = walk(props.children)
@@ -74,7 +94,7 @@ function chartsOf(v, { timeRange, acts = [] } = {}) {
   function Unfold({ el }) {
     return walk(el.type(el.props))
   }
-  const html = quietly(() => renderToStaticMarkup(walk(page(v, timeRange))))
+  const html = quietly(() => renderToStaticMarkup(walk(page(v, timeRange, setToast))))
   return { charts, html }
 }
 
@@ -125,8 +145,11 @@ const VIEWS = [
   { source: 'k8s-cluster', resource: 'kube-system' },
   { source: 'k8s-node', resource: node.name },
   { source: 'k8s-pod', resource: pod.name },
+  { source: 'kafka', section: 'my-kafka-cluster' },
+  { source: 'kafka', section: 'my-kafka-cluster', section2: 'test-topic' },
+  { source: 'nginx', section: 'ip-10-0-142-133' },
 ]
-const nameOf = v => [v.source, v.selectedHost ?? v.resource].filter(Boolean).join(' › ')
+const nameOf = v => [v.source, v.selectedHost ?? v.resource ?? v.section, v.section2].filter(Boolean).join(' › ')
 // A source with no integration draws three flat "no data" cards and nothing to
 // act on, so they carry no menu.
 const isEmpty = html => html.includes('>Requests per Minute<') && html.includes('>Latency<')
@@ -191,6 +214,11 @@ test('the views with data draw the charts they did, in the service page\'s frame
   assert.deepEqual(shape({ source: 'k8s-deployment' }), { cards: 1, legendCharts: 0, panels: 0 })
   assert.deepEqual(shape({ source: 'mysql' }), { cards: 3, legendCharts: 0, panels: 0 })
   assert.deepEqual(shape({ source: 'redis' }), { cards: 3, legendCharts: 0, panels: 0 })
+  assert.deepEqual(shape({ source: 'kafka' }), { cards: 3, legendCharts: 0, panels: 0 })
+  assert.deepEqual(shape({ source: 'kafka', section: 'my-kafka-cluster' }), { cards: 2, legendCharts: 0, panels: 5 })
+  assert.deepEqual(shape({ source: 'kafka', section: 'my-kafka-cluster', section2: 'test-topic' }), { cards: 2, legendCharts: 0, panels: 2 })
+  assert.deepEqual(shape({ source: 'nginx' }), { cards: 3, legendCharts: 0, panels: 0 })
+  assert.deepEqual(shape({ source: 'nginx', section: 'ip-10-0-142-133' }), { cards: 3, legendCharts: 0, panels: 0 })
 })
 
 test('a fleet is three cards in one row, with no legend, each holding back what it cannot draw', () => {
@@ -240,6 +268,10 @@ const CASES = [
   },
 ]
 const linesOf = series => series.map(({ key, label, color, dash }) => ({ key, label, color, dash }))
+// A Kafka panel's plot is a stack: `layers` in the legend's order, and a series
+// for each.
+const isKafka = c => c.v.source === 'kafka'
+const layersOf = plot => plot.props.layers.map(({ key, label, color }) => ({ key, label, color }))
 
 test('the clicks reach the charts they open', () => {
   const titles = c => chartsOf(c.v, c).charts.map(x => x.props.title)
@@ -262,6 +294,17 @@ test('every chart a view draws can be compared, and over the page\'s window draw
       if (kind === 'panel') {
         const { win, render, comparable } = props.view
         assert.equal(comparable, true, `${at}: offers Compare`)
+        if (isKafka(c)) {
+          const { layers, layerSeries, total } = render(win).props
+          assert.deepEqual(layerSeries.map(l => l.key), layers.map(l => l.key), `${at}: a series for each layer`)
+          // One layer is its own total; two add up to the line drawn over them.
+          assert.equal(Boolean(total), layers.length > 1, `${at}: a Total`)
+          if (total) {
+            assert.equal(total.value, layers.reduce((a, l) => a + l.value, 0), `${at}: the Total's figure`)
+            total.series.forEach((r, i) => assert.equal(r.value, layerSeries.reduce((a, l) => a + l.series[i].value, 0), `${at}: the Total at ${i}`))
+          }
+          continue
+        }
         const host = infraHostsForWindow(win).find(h => h.host === c.v.selectedHost)
         assert.deepEqual(render(win).props.series, props.title === 'CPU Used %' ? host.cpuSeries : host.memSeries, at)
         continue
@@ -293,7 +336,14 @@ test('over an earlier window a chart is the same chart: the same lines in one or
           assert.equal(w.buckets.length, win.buckets.length, `${at}: buckets`)
           const times = w.buckets.map(b => b.t)
           const datedBy = rows => assert.deepEqual(rows.map(r => r.t), times, `${at}: its own window's buckets`)
-          if (kind === 'panel') {
+          if (kind === 'panel' && isKafka(c)) {
+            const then = props.view.render(w)
+            assert.deepEqual(layersOf(then), layersOf(props.view.render(win)), `${at}: layers`)
+            // The stack stops at now, so it is dated by the buckets that have
+            // happened.
+            const past = w.pastBuckets.map(b => b.t)
+            then.props.layerSeries.forEach(l => assert.deepEqual(l.series.map(r => r.t), past, `${at}: its own window's buckets`))
+          } else if (kind === 'panel') {
             datedBy(props.view.render(w).props.series)
           } else if (kind === 'card') {
             const then = props.forWindow(w).series
@@ -344,4 +394,115 @@ test('a host\'s CPU panel opens with its processes, once expanded and twice comp
   assert.doesNotMatch(compare, /height:260px/)
   // The tabs are the panel's: in the modal there is nothing to switch to.
   assert.doesNotMatch(compare, /seg-toggle/)
+})
+
+/* ---- Kafka and Nginx ---- */
+
+const CLUSTER = { source: 'kafka', section: 'my-kafka-cluster' }
+const TOPIC = { ...CLUSTER, section2: 'test-topic' }
+const NGINX_HOST = { source: 'nginx', section: 'ip-10-0-142-133' }
+const panelsOf = v => chartsOf(v).charts.filter(c => c.kind === 'panel').map(c => ({ title: c.props.title, plot: c.props.view.render(c.props.view.win) }))
+const textOf = html => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&')
+
+test('Kafka and Nginx load apart from the page, whose bar and scroller stand while they come', () => {
+  for (const [source, label] of [['kafka', 'Kafka'], ['nginx', 'Nginx']]) {
+    const html = LOADING[source]
+    assert.match(html, /<div class="svc-main infra-main"><div aria-busy="true"><\/div><\/div>$/, source)
+    assert.ok(textOf(html).includes(label) && textOf(html).includes('Infrastructure'), `${source}: its crumbs are there`)
+    assert.equal(frames(html).menus, 0, `${source}: and nothing of it yet`)
+    assert.doesNotMatch(view({ source }), /aria-busy/, `${source}: which its view replaces`)
+  }
+})
+
+// Every item of every ⋮ on a Kafka or Nginx page goes to the page's one
+// handler, so what it says is read off the context it is given on.
+test('a Kafka or Nginx menu gives the true reason, and no other source\'s borrows it', () => {
+  const said = (v, action, title) => {
+    let toast = null
+    let act = null
+    chartsOf(v, { acts: [({ value }) => { if (typeof value === 'function') act = value }], setToast: t => { toast = t } })
+    act(action, title)
+    return toast
+  }
+  for (const [source, label, section] of [['kafka', 'Kafka', 'my-kafka-cluster'], ['nginx', 'Nginx', 'ip-10-0-142-133']]) {
+    for (const v of [{ source }, { source, section }]) {
+      for (const action of ['Create Alert', 'Explore', 'Create Alert (Total)', 'Explore (Total)']) {
+        assert.equal(
+          said(v, action, 'Consumer Group Lag'),
+          `${action} · Consumer Group Lag - ${label} metrics are not in Explore yet, so this chart cannot be opened or alerted on.`,
+        )
+      }
+      assert.equal(
+        said(v, 'Explore - Lag', 'Summary'),
+        `Explore - Lag · Summary - ${label} metrics are not in Explore yet, so this table cannot be opened or alerted on.`,
+      )
+      // Not a matter of Explore, so not its reason.
+      assert.equal(said(v, 'Download CSV', 'Summary'), 'Download CSV · Summary - that screen is not part of this prototype yet.')
+    }
+  }
+  assert.match(said({ source: 'redis' }, 'Explore', 'Memory Used (bytes)'), /not part of this prototype yet/)
+})
+
+test('a Kafka cluster is read lag first, then what was written and what was read', () => {
+  assert.deepEqual(panelsOf(CLUSTER).map(p => p.title), [
+    'Consumer Group Lag', 'Messages In per Minute', 'Messages Consumed per Minute', 'Partitions', 'Consumer Group Members',
+  ])
+  assert.deepEqual(panelsOf(TOPIC).map(p => p.title), ['Consumer Group Lag', 'Messages Consumed per Minute'])
+})
+
+test('a topic is one colour wherever it is drawn, its groups included', () => {
+  const [lag, msgsIn, ...rest] = panelsOf(CLUSTER)
+  const colors = p => p.plot.props.layers.map(l => l.color)
+  assert.equal(new Set(colors(msgsIn)).size, 2)
+  for (const p of [lag, ...rest]) assert.deepEqual(colors(p), colors(msgsIn), p.title)
+  assert.deepEqual(panelsOf({ ...CLUSTER, section2: 'test-topic-2' })[0].plot.props.layers.map(l => l.color), [colors(msgsIn)[1]])
+})
+
+test('a legend\'s name isolates its layer, and a button of its own beside it opens the topic', () => {
+  const html = view(CLUSTER)
+  const names = html.match(/<button[^>]*class="drill2-label"[^>]*>.*?<\/button>/g) ?? []
+  assert.equal(names.length, 10, 'two layers on each of five panels')
+  for (const b of names) {
+    assert.match(b, /aria-pressed="false"/)
+    assert.doesNotMatch(b.slice(1), /<button/, 'no button inside a button')
+  }
+  assert.equal(count(html, 'class="drill2-go-btn" title="Open test-topic"'), 5)
+  assert.equal(count(html, 'class="drill2-go-btn" title="Open test-topic-2"'), 5)
+  // A topic's own page has nowhere further to open.
+  assert.doesNotMatch(view(TOPIC), /drill2-go-btn/)
+})
+
+test('a Kafka or Nginx figure says what it was a window earlier, and no other source\'s does', () => {
+  const kafkaHtml = view({ source: 'kafka' })
+  assert.match(kafkaHtml, /<span class="cval" title="8\.67 in the previous hour">8\.33<\/span>/)
+  assert.match(kafkaHtml, /<td[^>]*><span title="8\.67 in the previous hour">8\.33<\/span><\/td>/)
+  assert.equal(count(kafkaHtml, 'in the previous hour"'), 8, 'three cards and five columns')
+  assert.equal(count(view(NGINX_HOST), 'in the previous hour"'), 3)
+  assert.equal(count(view({ source: 'nginx' }), 'class="cval"'), 0, 'three hosts are three lines, not one figure')
+  for (const v of VIEWS) {
+    if (v.source !== 'kafka' && v.source !== 'nginx') assert.doesNotMatch(view(v), /class="cval" title=/, nameOf(v))
+  }
+})
+
+test('a fleet\'s rows are its window\'s, the largest first, and each name is a link', () => {
+  const win = REFERENCE_WINDOW
+  const linked = html => [...html.matchAll(/<a class="infra-row-link" href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, name]) => [name, href.replace(/&amp;/g, '&')])
+  assert.deepEqual(linked(view({ source: 'kafka' })), kafkaForWindow(win).map(c => [c.cluster, `/infrastructure?tab=kafka&section=${c.cluster}`]))
+  assert.deepEqual(linked(view({ source: 'nginx' })), nginxForWindow(win)
+    .sort((a, b) => b.requests - a.requests)
+    .map(h => [h.host, `/infrastructure?tab=nginx&section=${h.host}`]))
+})
+
+test('a name that is not there says so, and leads back to where there is something', () => {
+  for (const [v, title, words, label, href] of [
+    [{ source: 'kafka', section: 'nope' }, 'Cluster not found', 'No Kafka cluster called “nope” reported in this time range.', 'Back to Kafka', '/infrastructure?tab=kafka'],
+    [{ ...CLUSTER, section2: 'nope' }, 'Topic not found', 'my-kafka-cluster has no topic called “nope” in this time range.', 'Back to my-kafka-cluster', '/infrastructure?tab=kafka&amp;section=my-kafka-cluster'],
+    [{ source: 'nginx', section: 'nope' }, 'Host not found', 'No Nginx host called “nope” reported in this time range.', 'Back to Nginx', '/infrastructure?tab=nginx'],
+  ]) {
+    const html = view(v)
+    assert.ok(textOf(html).includes(title), title)
+    assert.ok(textOf(html).includes(words), words)
+    assert.ok(html.includes(`href="${href}">${label}</a>`), `${label} leads to ${href}`)
+    assert.equal(frames(html).charts, 0, `${title}: no charts`)
+  }
 })

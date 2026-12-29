@@ -85,7 +85,7 @@ journey.
 | J16 | Retire a contact point still in use | Disabled Delete says why and links the rules (D9) | P5 |
 | J12 | Debug a failing receiver | Notifications log with event type, failure detail, links (D12) | P6 |
 | J13 | Weekly noise review | Insights flags always-firing, flapping, never-fired; Tune (D11) | P6 |
-| J6 | Alert when a synthetic monitor goes down | Synthetic rules carry a "From monitor" chip and stay editable here (D18); the Monitors bell waits for the Monitors page | P2 (list), P4 (edit) |
+| J6 | Alert when a synthetic monitor goes down | Synthetic rules carry a "From monitor" chip and stay editable here (D18); the Monitors page lists a monitor's rules (built 2026-12) | P2 (list), P4 (edit) |
 | new | See SLO burn-rate alerts | Read-only "From the SLO" rules, fast = Critical, slow = Warning; production doesn't list them, and since 2026-11-26 the Rules tab doesn't either — they belong to their SLO (D18) | P1 (data), P2 (list, until 2026-11-26) |
 
 ## Phases at a glance
@@ -589,7 +589,8 @@ snooze dialog and snooze chips (P2, P3) already covered half of 5d.
 
 **Batches:**
 
-- [x] **5a — Contact points list:** integrations as icon + label + target, "Used by N rules"
+- [x] **5a — Contact points list:** integrations as icon + label + target, "Used by N rules" (and
+  SLOs, since 2026-12-28)
   linking to filtered Rules, and last delivery result from the log.
 - [x] **5b — Contact point drawer** (SettingsDrawer dialog mechanics):
   - the name;
@@ -828,9 +829,9 @@ Open, each with where its fix belongs.
 - **A wide engine preview blocks briefly.** The first 7-day preview of a Code, Logs or Traces
   query costs about 0.8 s on the main thread; the cached chunks make later ones cheap. *Fix:* a
   worker, if it matters with real data.
-- **One extra Back step after the guard.** Leaving a dirty editor any way other than Back leaves
-  the guard's copy of the entry behind, so Back from the next page passes through the editor's URL
-  once. *Fix:* a data router and `useBlocker`, when the app moves to one.
+- **One extra Back step after the guard.** Fixed 2026-12: `useLeaveGuard` takes its copy of the
+  entry off (`finish`) before a save or a way out goes on. A data router's `useBlocker` would need
+  no copy at all, when the app moves to one.
 - **The mock rewrites delivery history from the current routing.** Fix the broken webhook's URL and
   its last delivery reads "Sent" at once, because the log is regenerated from today's settings. A
   real backend keeps the failure until the next send. *Fix:* none until real data.
@@ -869,6 +870,7 @@ integration in the phase shown.
 | SLO burn-rate rules, listed or derivable | D18 kept them read-only beside user rules until 2026-11-26, then dropped them from the Rules tab (they keep their own page) | Generated server-side from `/slos`; the rules API doesn't return them (inferred) | P2 |
 | Snooze author and reason | D10's Reason note; who snoozed | Silences take `createdBy` and `comment`; the UI sends empty strings | P5 |
 | Series count per rule | D1's **No data**: a rule whose query returns no series is not OK | The rules API answers `inactive` for both; the mock adds `seriesCount` | P2 |
+| An alert's own series labels, apart from the rule's | One row per series: a monitor's `group` and the rule's `group` are written to the same alert | One `labels` map; the mock adds `seriesLabels` (2026-12-28) | P2 |
 
 ## Risks
 

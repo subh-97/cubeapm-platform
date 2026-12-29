@@ -90,14 +90,7 @@ export function clickTogglesRow(target, row) {
   return false
 }
 
-/**
- * A click the page handles itself: the main button with no modifier. Anything
- * else (⌘ or Ctrl for a new tab, Shift for a window, the middle button) is the
- * browser's, which can open the link's href on its own.
- */
-export function isPlainClick(e) {
-  return !!e && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
-}
+export { isPlainClick } from '@/utils/plainClick'
 
 /**
  * Where ↑ / ↓ go from the row toggle at `index` of `count` (D17). The list

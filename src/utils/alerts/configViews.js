@@ -11,20 +11,45 @@ import { muteWindowState, WEEKDAYS, WEEKDAY_SHORT } from './muteWeek'
 const byName = (a, b) => a.name.localeCompare(b.name)
 
 /**
- * The rules that use each receiver group: `Map(id → [{ id, name }])`, by name.
- * Read off the views, which already resolve a rule's receiver groups.
+ * What sends to each receiver group: `Map(id → users)`, its rules by name as
+ * `{ id, name }`, then its SLOs as `{ name, slo }`, `slo` being what
+ * `rule/links.js` sloHref opens. Read off the views, which already resolve a
+ * rule's receiver groups.
+ *
+ * An SLO is one user, whatever it generates: its rules are set on it, and the
+ * Rules tab does not list them. It counts with its alerts switched off too,
+ * because it keeps its receivers, and the store refuses the delete over them.
  */
-export function usageByContactPoint(views) {
+export function usageByContactPoint(views, slos = []) {
   const out = new Map()
+  const add = (id, user) => {
+    if (!out.has(id)) out.set(id, [])
+    out.get(id).push(user)
+  }
   for (const v of views ?? []) {
-    for (const c of v.contactPoints ?? []) {
-      if (!out.has(c.id)) out.set(c.id, [])
-      out.get(c.id).push({ id: v.id, name: v.name })
-    }
+    if (v.managedBy?.kind === 'slo') continue
+    for (const c of v.contactPoints ?? []) add(c.id, { id: v.id, name: v.name })
   }
   for (const list of out.values()) list.sort(byName)
+  const used = (slos ?? []).map(s => ({
+    ids: new Set([...(s.fastBurnGroupIds ?? []), ...(s.slowBurnGroupIds ?? [])]),
+    user: { name: `${s.service} ${s.endpoint}`, slo: { objective: s.errorExcluded ? 'latency' : 'error', service: s.service, endpoint: s.endpoint } },
+  }))
+  for (const { ids, user } of used.sort((a, b) => byName(a.user, b.user))) for (const id of ids) add(id, user)
   return out
 }
+
+const counted = (n, word) => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : null)
+
+/** Those users, counted: "3 rules", "1 SLO", "3 rules and 1 SLO". */
+export function usersText(users) {
+  const slos = users.filter(u => u.slo).length
+  return [counted(users.length - slos, 'rule'), counted(slos, 'SLO')].filter(Boolean).join(' and ')
+}
+
+/** Why a receiver group in use cannot be deleted. Null for one that can. */
+export const deleteBlocked = users => (users.length
+  ? `Used by ${usersText(users)}: move ${users.length === 1 ? 'it' : 'them'} to another receiver group first.` : null)
 
 /** The rules each mute schedule mutes: `Map(id → [{ id, name }])`, by name. */
 export function usageBySchedule(views) {

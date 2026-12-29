@@ -10,6 +10,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server.browser'
 import AlertStateChip from './AlertStateChip.jsx'
 import SuppressionChip from './SuppressionChip.jsx'
@@ -17,7 +18,9 @@ import SnoozeMenu from './SnoozeMenu.jsx'
 import RuleActionsMenu from './RuleActionsMenu.jsx'
 import DeleteRuleDialog from './DeleteRuleDialog.jsx'
 import CustomSnoozeDialog from './CustomSnoozeDialog.jsx'
+import LeaveDialog from './LeaveDialog.jsx'
 import UndoMessage from './UndoMessage.jsx'
+import { alertStateWord } from './alertShared.js'
 
 // The menus position their panel in a layout effect, which a server render
 // skips and React warns about. That one warning is expected; anything else
@@ -65,7 +68,11 @@ test('each non-firing state has its own word, and the quiet ones recede', () => 
     const out = html(<AlertStateChip state={state} />)
     assert.match(out, new RegExp(`>${word}</span>`), `${state} reads ${word}`)
     assert.match(out, new RegExp(`class="alr-chip ${cls}"`), `${state} is ${cls}`)
+    // And in a control's accessible name, where the chip itself is not read.
+    assert.equal(alertStateWord(state), word)
   }
+  for (const severity of ['critical', 'warning', null]) assert.equal(alertStateWord('firing', severity), 'Firing')
+  assert.equal(alertStateWord('resolving'), null)
 })
 
 test('the neutral states carry a glyph each, so paused, no data and a rule error tell apart without colour', () => {
@@ -136,6 +143,26 @@ test('deleting says what it does and names the act on its button', () => {
   assert.match(out, /<strong>payment-service error rate<\/strong> stops evaluating and notifying\. Its notification history is kept\./)
   assert.match(out, />Cancel</)
   assert.doesNotMatch(out, />Yes</)
+})
+
+test('leaving with unsaved changes is asked about in the words of what is being edited', () => {
+  const out = html(<LeaveDialog title="Discard changes to this rule?" onStay={noop} onLeave={noop} />)
+  assert.match(out, /role="dialog"/)
+  assert.match(out, />Discard changes to this rule\?</)
+  assert.match(out, /<p class="alr-dialog-text">Nothing you changed here has been saved\. Leaving now loses it\.<\/p>/)
+  assert.match(out, /Keep editing<\/button><button type="button" class="hbtn alr-btn-danger">Discard changes<\/button>/)
+  assert.match(html(<LeaveDialog title="x" body="Three edits." onStay={noop} onLeave={noop} />), /<p class="alr-dialog-text">Three edits\.<\/p>/)
+  // Something else to lose is asked about in its own words, the safe answer first.
+  const remove = html(<LeaveDialog title="Remove the SLO?" body={<>It goes back to <strong>0.5%</strong>.</>} stay="Keep it" go="Remove" onStay={noop} onLeave={noop} />)
+  assert.match(remove, /<p class="alr-dialog-text">It goes back to <strong>0\.5%<\/strong>\.<\/p>/)
+  assert.match(remove, /class="hbtn">Keep it<\/button><button type="button" class="hbtn alr-btn-danger">Remove<\/button>/)
+})
+
+test('a dialog that asks one thing is as narrow as the Dashboards one', () => {
+  // index.css sets the trace modals' 820px on .tw-modal and is loaded last, so
+  // one class here would lose to it.
+  const css = readFileSync('src/components/alerts/shared/alerts-shared.css', 'utf8')
+  assert.match(css, /^\.tw-modal\.alr-dialog \{ width: min\(440px, 100%\); \}/m)
 })
 
 test('the custom snooze starts now for two hours, with a reason field', () => {

@@ -61,6 +61,13 @@ test('a value sits beside the title, and a full-width card says so', () => {
   assert.match(html, /^<div class="runtime-chart-card rt-full"><div class="clbl"><span class="clbl-text">Disk Used %<span class="cval">72.8%<\/span><\/span>/)
 })
 
+test('a figure can say on hover what it was before, and without that carries no title', () => {
+  const card = { title: 'Total Lag', value: '8.33', series: one }
+  assert.match(render({ ...card, valueTitle: '8.67 in the previous hour' }), /<span class="cval" title="8\.67 in the previous hour">8\.33<\/span>/)
+  assert.match(render(card), /<span class="cval">8\.33<\/span>/)
+  assert.doesNotMatch(render({ ...card, value: undefined, valueTitle: '8.67 in the previous hour' }), /in the previous hour/)
+})
+
 test('a missing reading prints no figure rather than an empty one', () => {
   for (const value of [undefined, null]) {
     assert.doesNotMatch(render({ title: 'Evictions per Minute', value, series: one }), /class="cval"/)

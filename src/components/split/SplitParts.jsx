@@ -10,7 +10,7 @@ import SeriesBudgetFooter from '@/components/charts/SeriesBudgetFooter'
 import { TimeChart, rowInstant } from '@/components/charts/TimeChart'
 import { useSeriesBudget } from '@/components/charts/useSeriesBudget'
 import { fixesAxis, TOOLTIP_ROWS } from '@/components/charts/seriesBudget'
-import { GRID_PROPS, NO_ANIM, LINE_PROPS, valueAxisProps, maxOf, niceAxis, formatDecimals } from '@/components/charts/chartDefaults'
+import { GRID_PROPS, NO_ANIM, LINE_PROPS, loneDot, valueAxisProps, maxOf, niceAxis, formatDecimals } from '@/components/charts/chartDefaults'
 import { withX } from '@/components/charts/timeAxis'
 import { useSortedRows } from '@/hooks/useSortedRows'
 import { useRevealRows } from '@/hooks/useRevealRows'
@@ -61,7 +61,7 @@ export function MultiLineChart({ seriesList, drawCount = seriesList.length, fixA
           {drawn.map(s => (
             <Line key={s.key} {...LINE_PROPS} dataKey={s.key} stroke={s.color}
               strokeWidth={1.5} strokeOpacity={opacityFor(s.key)}
-              dot={false} activeDot={{ r: 3, strokeWidth: 0 }}
+              dot={loneDot} activeDot={{ r: 3, strokeWidth: 0 }}
               onMouseEnter={() => setHoverKey?.(s.key)}
               onMouseLeave={() => setHoverKey?.(null)} />
           ))}

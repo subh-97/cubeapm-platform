@@ -5,8 +5,8 @@ import { alertsStore, alertsFor } from '@/utils/alerts/store'
  * The Alerts module's data for a window (docs/alerts/DESIGN.md D15):
  *
  *   { rules, byId, seriesFor, timeline, log, stats, receiverGroups,
- *     muteGroups, silences, slos, monitors, lookups, updatedAt, stale,
- *     refresh, actions }
+ *     muteGroups, silences, slos, sloTargets, monitors, lookups, updatedAt,
+ *     stale, refresh, actions }
  *
  * One store behind every caller, so an edit anywhere is seen everywhere; the
  * derivation is memoised on the store's state and the window, and the data

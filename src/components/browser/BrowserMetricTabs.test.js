@@ -27,6 +27,7 @@ import LegendLineChart from '@/components/charts/LegendLineChart.jsx'
 import ChartActions from '@/components/charts/ChartActions.jsx'
 import ChartModal from '@/components/charts/ChartModal.jsx'
 import SummaryCard from './SummaryCard.jsx'
+import MetricPanel from './MetricPanel.jsx'
 import PageViewsTab from './PageViewsTab.jsx'
 import AjaxCallsTab from './AjaxCallsTab.jsx'
 import WebVitalsTab from './WebVitalsTab.jsx'
@@ -260,4 +261,35 @@ test('a day back, the Ajax Error % card shows the quiet baseline under the incid
   const then = card.forWindow(shiftWindow(win, DAY))
   assert.equal(then.value, ajaxSummaryForWindow(shiftWindow(win, DAY), app.id).errPct)
   assert.ok(then.value < card.value, `${then.value} a day ago, against ${card.value} now`)
+})
+
+/* ── What the Mobile page asks of the same two parts ── */
+
+test('a card\'s name can be a link, and its figure can carry a note; neither is there unasked', () => {
+  const props = { title: 'Failures', value: 412, prev: 400, fmt: v => String(v), prevText: 'the previous hour', series: win.buckets.map(b => ({ t: b.t, value: 1 })), win, syncId: 's', onFocus: noop }
+  const card = extra => quietly(() => renderToStaticMarkup(<SummaryCard {...props} {...extra} />))
+  const plain = card()
+  assert.match(plain, /<span class="brw-sum-title" title="Failures">Failures<\/span>/)
+  assert.doesNotMatch(plain, /brw-sum-note|<a /)
+  const linked = card({ link: { href: '/mobile?tab=http', title: 'Open HTTP errors' }, note: '22.7% of requests' })
+  assert.match(linked, /<a class="brw-sum-title is-link" href="\/mobile\?tab=http" title="Open HTTP errors">Failures<\/a>/)
+  assert.match(linked, /<div class="brw-sum-note">22\.7% of requests<\/div>/)
+  // Everything else is the card it was.
+  assert.equal(
+    linked.replace(/<a class="brw-sum-title[^>]*>Failures<\/a>/, '<span class="brw-sum-title" title="Failures">Failures</span>').replace(/<div class="brw-sum-note">.*?<\/div>/, ''),
+    plain,
+  )
+})
+
+test('a panel with no chart is named where its switch would be, and is the table whatever the view', () => {
+  for (const view of ['graph', 'table', undefined]) {
+    const out = renderToStaticMarkup(
+      <MetricPanel title="Crashes" menuColumns={['Count']} view={view} onView={noop} noun="crashes" search="" onSearch={noop} shown={2} total={2} table={<table />} />,
+    )
+    assert.match(out, /<div class="panel-head-left red-head-left">Crashes<\/div>/)
+    assert.match(out, /title="Crashes options"/)
+    assert.match(out, /aria-label="Search crashes"/)
+    assert.match(out, /<table><\/table>/)
+    assert.doesNotMatch(out, /view-toggle/)
+  }
 })

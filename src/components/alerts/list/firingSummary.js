@@ -5,7 +5,7 @@
 
 import { formatLocal } from '@/utils/timeRange'
 import {
-  isSuppressed, formatValue, formatThreshold, formatElapsed, multipleText,
+  isSuppressed, formatValue, formatThreshold, formatElapsed, multipleText, tierWhen,
 } from './adapters'
 
 /**
@@ -49,7 +49,8 @@ export function bannerFacts(view, nowSec) {
 /**
  * The same facts apart, for a layout that sets them on their own line:
  * `{ value: "14.2% now", threshold: "4.7× its 3% critical threshold",
- * firingFor: "16m" }`, each null when the rule has none.
+ * firingFor: "16m" }`, each null when the rule has none. A reading with no
+ * multiple says the condition it met: "critical when equal to 0".
  */
 export function bannerFactParts(view, nowSec) {
   const value = Number.isFinite(view?.value) ? `${formatValue(view, view.value)} now` : null
@@ -57,11 +58,10 @@ export function bannerFactParts(view, nowSec) {
   const crossed = crossedTier(view)
   if (crossed) {
     const t = crossed.tier
-    const line = formatThreshold(view, view.kind === 'anomaly' ? t.deviations : t.threshold)
-    const multiple = view.kind === 'anomaly' ? null : multipleText(view)
-    threshold = multiple
-      ? `${multiple} its ${line} ${crossed.name} threshold`
-      : `past its ${line} ${crossed.name} threshold`
+    const multiple = multipleText(view)
+    threshold = view.kind === 'anomaly' ? `past its ${formatThreshold(view, t.deviations)} ${crossed.name} threshold`
+      : multiple ? `${multiple} its ${formatThreshold(view, t.threshold)} ${crossed.name} threshold`
+        : tierWhen(view, crossed.name, t)
   }
   const firingFor = view?.since != null ? `${formatElapsed(nowSec - view.since)}${view.sinceOpen ? '+' : ''}` : null
   return { value, threshold, firingFor }

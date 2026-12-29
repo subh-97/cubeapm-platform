@@ -34,6 +34,8 @@ function spanOf(row) {
   const code = row.tags.status_code ?? ''
   const failed = row.tags.eventType === 'MobileRequestError'
   const isRequest = failed || row.tags.eventType === 'MobileRequest'
+  // The record's own duration; an install was never timed, and reads 0.
+  const duration = row.durationNs != null ? row.durationNs / 1e6 : 0
   return {
     id: row.spanId,
     parentId: null,
@@ -44,9 +46,9 @@ function spanOf(row) {
     // The install record is a launch, not a call over the wire.
     category: isRequest ? 'http' : 'internal',
     start: 0,
-    startTime: row.time,
-    // The record's own duration; an install was never timed, and reads 0.
-    duration: row.durationNs != null ? row.durationNs / 1e6 : 0,
+    // A phone records a request when it ends, and a span is timed from its start.
+    startTime: new Date(row.time.getTime() - duration),
+    duration,
     status: failed ? 'error' : 'ok',
     httpStatus: HTTP_CODE.test(code) ? code : null,
     db: false,

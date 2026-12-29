@@ -24,7 +24,17 @@ not re-deriving.
   dialect for the same thing.
 - **No data router**, so there is no `useBlocker`. A dirty editor guards leaving through
   `utils/leaveGuard.js` (App's sidebar, Home and logout ask it), `beforeunload`, and Back (it pushes
-  a duplicate entry and steps back over it).
+  a duplicate entry and steps back over it), all in `hooks/useLeaveGuard.js`. An edit opened from the
+  rule's page goes back to that page when it is saved or left by its crumb (`{ back: true }`), so the
+  rule is not in the history twice. The question is drawn over an open drawer, and there is one at a
+  time: asked while the drawer is asking its own, it takes that one's place (`AlertDialog`).
+- **Deleting a rule from its page goes back to the list it was opened from**, with its search.
+  Opened from anywhere else, the list takes the page's place, so Back never lands on the rule that
+  is gone. The list's links hand the page their address in the history entry (`location.state.from`).
+- **A form outlives its rule.** Deleted in another tab, the rule's open form keeps what was typed,
+  and Save says it was not saved, because it has been deleted (`useLastKnown`). "Alert not found" is
+  only for a rule that is not there on arrival. A second press of Save, while the first is still
+  leaving, does nothing.
 
 ## One store, production-shaped, holding only the viewer's edits
 
@@ -33,7 +43,9 @@ not re-deriving.
   only an overlay of edits keyed by id. Saving the whole state would freeze the seed's relative
   times at the moment of the save.
 - **Every action returns its own undo** (`utils/alerts/store.js`), or null when it changed
-  nothing, which is how a toast never claims a success that didn't happen.
+  nothing, which is how a toast never claims a success that didn't happen. An undo leaves alone an
+  item somebody has changed again since, in this tab or another: it would take that change with it,
+  and says "Not undone: it has been changed since."
 - **One store behind every caller** (`useAlerts`, `useSyncExternalStore`), so an edit on the rule
   page is there on Home and on the service page without a refetch.
 - **SLO burn-rate rules are derived, not stored** (`ruleDefsFor` adds them from the SLOs), which is
@@ -130,6 +142,24 @@ not re-deriving.
   errors, the service, Explore) that all go through `openLink`, as Errors' do. The banner is
   the top of Overview since 2026-12-22, not over the tabs, and the head names no group (the
   crumbs do; the user's calls, D5 revised).
+- **Where a reading has no multiple of its threshold, the page says the condition**: "0 now,
+  critical when equal to 0", in the banner, on the Now card and in Home's nudge. Nothing is a
+  multiple of 0, which is what a monitor's rule waits for, and a quiet rule has nothing to be a
+  multiple of. A rule made from one monitor goes further, since its 0 is only a code for down:
+  "Payment API health is failing its checks."
+- **An alert is known by the labels its query gave it** (`seriesLabels`, ours, on every alert the
+  evaluator writes). A monitor's series carries the monitor's `group`, and the evaluator writes the
+  rule's own `group` onto the same alert, so telling them apart by leaving `group` out made one
+  failing monitor two rows, one Firing and one Normal. An instance, its line in the legend and a
+  notification about it now share one name. A real alert has no such field; it is read the old way.
+- **What began with the minute in progress is in the page's events.** A range ends on the minute,
+  so a rule that went pending with it read Pending over "Nothing happened to this rule". Recent
+  events and Incidents count it (`stretchesToNow`); the state strip, which ends where the range
+  does, has no width to draw it in.
+- **Since is when a row began to fire**, in Instances as in the banner, not when it went pending.
+- **An SLO's rule names the budget it burns**: "Error budget burn rate" or "Latency budget burn
+  rate", and its line is the endpoint's. An endpoint can have both, and they read alike before. Its
+  hand-offs do not follow the word: either budget's evidence is all of the endpoint's traffic.
 - **The editor is a stepper** of production's four stages in one panel: a bar of the four across
   its top, drawn as the user's reference draws one (since 2026-12-17): each step's mark leading its
   column, and under it "Step N" and its title (where it stands, Completed, In Progress, Pending or
@@ -192,7 +222,7 @@ Each builds its payload in `utils/alerts/editorPayloads.js`, beside the others:
 | Logs and Traces bars | The bar's LogsQL, plus `\| stats count()` when it has no pipe | What production does |
 | Errors drawer → Alert on this error | `sum(rate(cube_apm_errors_total{service, exception})) * 60` as an Advanced model, above 1/min for 2 minutes, read as "JedisPoolException rate" | A quiet hour ticks at a fraction of one a minute, the incident at dozens; see "A count of spans is sampled" |
 | Explore → Create alert | The active tab's model while the chart still draws it, else the committed query in Code | `committedQuery()` is a `{ datasource, query }` pair; only its query is compared or sent |
-| Home | A nudge about the worst firing rule — its name, its value against its threshold and for how long, Open rule; nothing while nothing fires | A firing incident was a module away. A quiet tinted card, not a red bar: the table below already leads with the incident. An alerts pill, a coverage line and Home's summary strip came out on review |
+| Home | A nudge about the worst firing rule — its name, its value against its threshold (or the condition it met, where there is no multiple) and for how long, Open rule; nothing while nothing fires | A firing incident was a module away. A quiet tinted card, not a red bar: the table below already leads with the incident. An alerts pill, a coverage line and Home's summary strip came out on review |
 | Service settings drawer | The drawer's mock Alerts tab is now the service's rules plus Create | Create offers what the service lacks — error rate, then p90 latency, then throughput — never a copy. A "6 rules · 5 firing" header link came out on review |
 
 Mobile Traces lists the item disabled ("Mobile alerts aren't available yet"; deferred at
@@ -318,19 +348,24 @@ already uses it. Nothing waits for a Search click (rule 5).
 - **Explore can't read #437's query**: `(x default 0)[5m]` doesn't parse in Explore's PromQL
   worker. The editor reads it with the same parser, so editing #437 keeps steps 2–4 locked until
   the query is changed (since the steps open in order, 2026-12-17).
-- **One extra Back step after the leave guard**, until the app has a data router.
 - **The mock rewrites delivery history from today's routing**, so fixing a broken webhook reads
   "Sent" at once.
 - **A mute schedule has no Rules filter**; its "Used by" lists the rules as links.
+- **A quiet rule's Now card has no reading**: it shows a dash, though the chart above it draws one.
+  The view takes its value from the worst open alert, and a quiet rule has none.
 - **A week's Insights have no comparison**: the previous week is past the 8-day horizon.
 - **The log's payload is reconstructed** from the row, and the log scrolls sideways below about
   1,000 px rather than drop its Why column.
+- **Insights leaves out a stretch that began with the minute in progress**: its incidents and
+  firing time end where the range does, so the rule's own page can count one more.
+- **A changed receiver group drawer does not stop Back by itself**: opened from a rule form with
+  no change of its own, what was typed in it goes without a question. Escape and Cancel ask.
 - **The mock's now is fixed at load**; a reload re-anchors it and draws new jitter.
-- **A contact point in use can't be retired in one step**: Delete waits until no rule sends
-  there, and moving the rules means editing each (bulk changes were built and removed on review).
+- **A contact point in use can't be retired in one step**: Delete waits until no rule or SLO sends
+  there, and moving them means editing each (bulk changes were built and removed on review).
 - **App-wide, not Alerts'**: focus lands on the page after a route change and there is no skip
   link; a facet group's header collapses on click only; the toast's 4.5 s does not pause on hover.
-- **Waiting on other pages**: the Monitors page's bell, "Edit in SLO", and the Mobile datasource.
+- **Waiting on other work**: the Mobile datasource.
 - **Browse Templates' gaps**: Redis has no Sub-domain, so its connection templates have no home
   (the pool-exhausted log template is the only Redis-facing one); there is no dependency-side
   error or latency template, because client calls carry neither in the store; LogsQL cannot

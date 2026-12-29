@@ -45,13 +45,14 @@ import {
 import {
   serviceProfile, errorRateProfiles, dbEndpoints, dbEndpointCallers, externalEndpointCallers, errorRequests,
 } from './services'
-import { RUNTIME_HOSTS, livesOf } from './runtimeHosts'
+import { routeMix } from './endpoints'
+import { callsOf } from './serviceCalls'
+import { hostAt } from './serviceProcess'
 import { makeSpan, makeSpanEvent, httpServerTags, dbTags, DOMAIN_TAGS } from './tracesExplorer'
 
 export const ERROR_SIDES = ['server', 'client']
 
 const BASE_MS = BASE_TIME.getTime()
-const BASE_SEC = Math.floor(BASE_MS / 1000)
 
 /* ---- vocabulary ---- */
 
@@ -176,7 +177,7 @@ const EXC = {
     clientCode: '',
     ms: [3, 40],
     lib: () => ['com.cubedemo.db.ConnectionPool.acquire(ConnectionPool.java:84)'],
-    site: () => 'com.cubedemo.service.Repository.findById(Repository.java:112)',
+    site: c => (c.write ? 'com.cubedemo.service.Repository.save(Repository.java:131)' : 'com.cubedemo.service.Repository.findById(Repository.java:112)'),
     cause: [
       'java.net.ConnectException: Connection refused',
       'java.base/sun.nio.ch.Net.pollConnect(Native Method)',
@@ -198,7 +199,7 @@ const EXC = {
       'com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java:181)',
       'com.zaxxer.hikari.HikariDataSource.getConnection(HikariDataSource.java:100)',
     ],
-    site: c => `com.cubedemo.${c.pkg}.${c.entity}Repository.save(${c.entity}Repository.java:88)`,
+    site: c => `com.cubedemo.${c.pkg}.${c.entity}Repository.${c.write ? 'save' : 'findById'}(${c.entity}Repository.java:${c.write ? 88 : 41})`,
   },
   downstream: {
     type: 'java.lang.RuntimeException',
@@ -254,7 +255,6 @@ const CALLS = {
   'SETEX redis.session:*': { db: { ...REDIS, op: 'SETEX' } },
   'UPDATE payments.transactions': { db: { ...PAYMENTS_DB, op: 'UPDATE' }, statement: 'UPDATE transactions SET status = ? WHERE id = ?' },
   'SELECT payments.transactions': { db: { ...PAYMENTS_DB, op: 'SELECT' }, statement: 'SELECT * FROM transactions WHERE id = ?' },
-  'find cubedemo.search': { db: { system: 'mongodb', op: 'find', name: 'cubedemo', collection: 'search', peer: 'mongodb.cubedemo', port: '27017' } },
   'POST api.twilio.com/2010-04-01/Messages.json': { url: 'https://api.twilio.com/2010-04-01/Messages.json' },
   'GET api.twilio.com/2010-04-01/Accounts': { url: 'https://api.twilio.com/2010-04-01/Accounts' },
   'POST maps.googleapis.com/maps/api/geocode': { url: 'https://maps.googleapis.com/maps/api/geocode' },
@@ -276,6 +276,9 @@ function callOf(name) {
   if (redis) return { db: { ...REDIS, op: redis[1] } }
   const own = name.match(/^([A-Z]+) payments\.(\w+)$/)
   if (own) return { db: { ...PAYMENTS_DB, op: own[1], table: own[2] } }
+  // MongoDB's commands are lower case, SQL's are not.
+  const mongo = name.match(/^([a-z]+) cubedemo\.(\w+)$/)
+  if (mongo) return { db: { system: 'mongodb', op: mongo[1], name: 'cubedemo', collection: mongo[2], peer: 'mongodb.cubedemo', port: '27017' } }
   const table = name.slice(name.lastIndexOf('.') + 1)
   return { db: { system: 'mysql', op: 'SELECT', name: 'cubedemo', table, peer: 'cubedemo.abcdefgh.us-west-2.rds.amazonaws.com', port: '3306', user: 'cubedemo' } }
 }
@@ -293,25 +296,17 @@ function entityOf(call) {
   return singular.replace(/(^|_)([a-z])/g, (_, __, ch) => ch.toUpperCase())
 }
 
-// `hosts` are the infrastructure hosts each service's logs and metrics already
-// name, so a host in the breakdown is a link that resolves. payment-service is
-// the exception: it runs on the four JVMs the Runtime tab tracks, and a sample
-// only lands on one that was up at that instant.
+// What each service's code is called. Its host is serviceProcess.js's, so a
+// host in the breakdown is a link that resolves and one that was up then.
 const SERVICES = {
-  'payment-service': { pkg: 'payment', ctrlClass: 'PaymentsController', ctrlSpan: 'PaymentsController', dao: 'TransactionDao', entity: 'Transaction', hosts: null },
-  'order-service': { pkg: 'order', ctrlClass: 'OrderController', ctrlSpan: 'orderController', dao: 'orderDao', entity: 'Order', hosts: ['ip-10-0-143-40'] },
-  'shipment-service': { pkg: 'shipment', ctrlClass: 'ShipmentController', ctrlSpan: 'shipmentController', dao: 'shipmentDao', entity: 'Shipment', hosts: ['ip-10-0-143-40'] },
-  'notify-service': { pkg: 'notify', ctrlClass: 'NotifyController', ctrlSpan: 'notifyController', dao: 'notifyDao', entity: 'Notification', hosts: ['ip-10-0-130-150'] },
-  'search-service': { pkg: 'search', ctrlClass: 'SearchController', ctrlSpan: 'searchController', dao: 'searchDao', entity: 'Search', hosts: ['ip-10-0-144-12'] },
+  'payment-service': { pkg: 'payment', ctrlClass: 'PaymentsController', ctrlSpan: 'PaymentsController', dao: 'TransactionDao', entity: 'Transaction' },
+  'order-service': { pkg: 'order', ctrlClass: 'OrderController', ctrlSpan: 'orderController', dao: 'orderDao', entity: 'Order' },
+  'shipment-service': { pkg: 'shipment', ctrlClass: 'ShipmentController', ctrlSpan: 'shipmentController', dao: 'shipmentDao', entity: 'Shipment' },
+  'notify-service': { pkg: 'notify', ctrlClass: 'NotifyController', ctrlSpan: 'notifyController', dao: 'notifyDao', entity: 'Notification' },
+  'search-service': { pkg: 'search', ctrlClass: 'SearchController', ctrlSpan: 'searchController', dao: 'searchDao', entity: 'Search' },
 }
 
 /* ---- the catalog ---- */
-
-// The route mix eventsStore gives every service: POST, GET, PATCH and a
-// long-tail batch route.
-const routeMix = route => [
-  [`POST ${route}`, 0.46], [`GET ${route}`, 0.28], [`PATCH ${route}`, 0.13], [`POST ${route}/bulk-sync`, 0.013],
-]
 
 const REDIS_GET = 'GET redis.session:*'
 const STRIPE = 'POST api.stripe.com/v1/charges'
@@ -562,16 +557,11 @@ function carryRound(seqs) {
   }))
 }
 
-// The minutes of a bucket that have happened. "Today" runs to midnight, so the
-// bucket holding now is a whole step long with most of it still to come, and
-// counting all of it would count errors nobody has thrown yet — a few minutes
-// past midnight, more than Last 15 minutes holds. A trailing window's buckets
-// have all happened, so the reference hour, and its calibration, are untouched.
-const elapsedMin = (win, b) => (b.future ? 0 : Math.min(b.durMin, Math.max(0, win.nowSec - b.t) / 60))
-
-// Errors in each bucket: requests in it times the share that failed.
+// Errors in each bucket: requests in it times the share that failed. `durMin` is
+// what has passed of the bucket holding now, so none are counted that nobody
+// has thrown yet.
 const bucketErrors = (win, rate, err) => win.buckets.map(b => (
-  b.future ? null : (sampleAt(rate, b) * sampleAt(err, b) / 100) * elapsedMin(win, b)
+  b.future ? null : (sampleAt(rate, b) * sampleAt(err, b) / 100) * b.durMin
 ))
 
 /**
@@ -619,7 +609,7 @@ const incidentShare = (peak, w) => {
  */
 function incidentErrorsIn(win, b, rate, err, peak) {
   const startSec = b.t
-  const endSec = b.t + Math.round(elapsedMin(win, b) * 60)
+  const endSec = b.t + Math.round(b.durMin * 60)
   const from = Math.max(startSec, win.nowSec - INCIDENT_START_MIN * 60)
   let sum = 0
   for (let t = from - (((from % 60) + 60) % 60); t < endSec; t += 60) {
@@ -694,9 +684,8 @@ export function previousWindow(win) {
   const buckets = win.pastBuckets.map((b, i) => {
     const t = b.t - by
     const m = b.m + by / 60
-    const durMin = elapsedMin(win, b)
     const clock = formatLocal(t * 1000, 'MMM DD HH:mm')
-    return { ...b, i, t, ms: t * 1000, m, durMin, w: incidentWeightOver(m, durMin), future: false, label: clock, exactTime: clock }
+    return { ...b, i, t, ms: t * 1000, m, w: incidentWeightOver(m, b.durMin), future: false, label: clock, exactTime: clock }
   })
   const last = buckets[buckets.length - 1]
   return {
@@ -907,25 +896,6 @@ function decodeTraceId(id) {
 
 /* ---- where and on what ---- */
 
-const PAYMENT_HOSTS = RUNTIME_HOSTS.map(h => ({ id: h.id, load: h.load, lives: livesOf(h, BASE_SEC) }))
-
-// A payment-service error lands on a JVM that was running at that instant,
-// weighted by its load — never on the host added by hand before it was added,
-// nor on the one restarting while it was down.
-function hostAt(service, tMs, u) {
-  const fixed = SERVICES[service]?.hosts
-  if (fixed) return fixed[Math.floor(u * fixed.length) % fixed.length]
-  const t = tMs / 1000
-  const up = PAYMENT_HOSTS.filter(h => h.lives.some(l => l.from <= t && (t < l.to || l.running)))
-  const pool = up.length ? up : PAYMENT_HOSTS
-  let left = u * pool.reduce((a, h) => a + h.load, 0)
-  for (const h of pool) {
-    left -= h.load
-    if (left < 0) return h.id
-  }
-  return pool[pool.length - 1].id
-}
-
 // payment-service runs a 20% canary that fails 2.2x as often while the pool is
 // out (the explore stores' ARCH D11), so it owns 0.2·2.2 / (0.8 + 0.2·2.2) of
 // incident errors and its plain 20% of everything else.
@@ -950,7 +920,7 @@ function factsOf(ref) {
   return {
     seed,
     draw,
-    host: hostAt(spec.service, ref.tMs, draw(1)),
+    host: hostAt(spec.service, ref.tMs / 1000, draw(1)),
     version: versionAt(spec.service, ref.tMs, draw(2)),
   }
 }
@@ -1178,7 +1148,7 @@ function stackFor(excKey, ctx) {
 // `GET redis.session:*` → `session:usr_3f9a01c`; the other families get ids
 // in the shape their keys hold.
 const KEY_IDS = { session: 'usr_', idem: 'key_', ratelimit: 'mch_', token: 'tok_', merchant: 'mch_', lock: 'pay_' }
-function redisKey(name, hex) {
+export function redisKey(name, hex) {
   const pattern = name.slice(name.indexOf('redis.') + 'redis.'.length)
   const family = pattern.split(/[:.]/)[0]
   return pattern.replace(/\*$/, `${KEY_IDS[family] ?? ''}${hex}`)
@@ -1213,11 +1183,25 @@ function callTags(name, code, rnd) {
 
 const exceptionOf = (excKey, ctx) => ({ type: EXC[excKey].type, message: EXC[excKey].message, stacktrace: stackFor(excKey, ctx) })
 
-// The successful query a request makes before the call that fails it. Left
-// out when the failure IS the database being unreachable.
+// The successful query a request makes before the call that fails it: the
+// first its endpoint makes (serviceCalls.js), so a failed request's trace names
+// no call Hits per request does not list. Left out when the failure IS the
+// database being unreachable.
 function siblingOf(spec) {
   if (spec.exc === 'hikari' || spec.exc === 'dbFail') return null
-  return spec.service === 'payment-service' ? 'SELECT payments.transactions' : `SELECT cubedemo.${SERVICES[spec.service].pkg}`
+  return callsOf(spec.service, spec.endpoint).find(c => c.db && c.db.system !== 'redis')?.name ?? null
+}
+
+// Whether a request that never got its connection was writing. Hikari gives up
+// under writes and a refused connection is met by a read, unless the endpoint
+// makes no such statement on its own table: a GET saves nothing, and a payment
+// is created without one being looked up.
+function wasWriting(spec) {
+  if (spec.call) return spec.exc === 'hikari'
+  const table = spec.service === 'payment-service' ? 'payments.transactions' : `cubedemo.${SERVICES[spec.service].pkg}`
+  const verbs = callsOf(spec.service, spec.endpoint).filter(c => c.name.endsWith(` ${table}`)).map(c => c.name.split(' ')[0])
+  const isRead = verb => verb === 'SELECT' || verb === 'find'
+  return spec.exc === 'hikari' ? verbs.some(v => !isRead(v)) : !verbs.some(isRead)
 }
 
 const ROOT_ATTRS = ['http.method', 'http.route', 'http.target', 'http.status_code']
@@ -1258,7 +1242,8 @@ function buildErrorTrace(ref) {
   const endpoint = spec.endpoint
   const [method, route] = splitEndpoint(endpoint)
   const handler = handlerOf(spec.service, endpoint)
-  const ctx = { pkg: svc.pkg, entity: entityOf(spec.call) ?? svc.entity, call: spec.call, handlerFrame: handler.frame }
+  const write = wasWriting(spec)
+  const ctx = { pkg: svc.pkg, entity: entityOf(spec.call) ?? svc.entity, call: spec.call, write, handlerFrame: handler.frame }
   const exception = exceptionOf(spec.exc, ctx)
 
   const rootFails = spec.root === 'error'
@@ -1355,7 +1340,7 @@ function buildErrorTrace(ref) {
     if (callee) {
       // The other side of the call: payment-service answering 500 because its
       // own Redis lookup could not get a connection.
-      const cHost = hostAt(callee.service, ref.tMs, draw(9))
+      const cHost = hostAt(callee.service, ref.tMs / 1000, draw(9))
       const cVersion = versionAt(callee.service, ref.tMs, draw(10))
       const cHandler = handlerOf(callee.service, callee.endpoint)
       const cExc = exceptionOf('pool', { pkg: SERVICES[callee.service].pkg, call: REDIS_GET, handlerFrame: cHandler.frame })
@@ -1397,7 +1382,7 @@ function buildErrorTrace(ref) {
     // No connection could be had, so no statement ever ran: the failure is the
     // data layer's own, and an internal span carries the status, not the
     // exception.
-    const op = spec.exc === 'hikari' ? 'save' : 'find'
+    const op = write ? 'save' : 'find'
     rows.push(makeSpan({
       id: nextId(), time: at(f0), service: spec.service, spanName: `${svc.dao}.${op}`, spanKind: 'internal',
       durationNs: failMs * 1e6, statusCode: 'ERROR',

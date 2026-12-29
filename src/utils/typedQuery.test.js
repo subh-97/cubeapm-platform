@@ -335,3 +335,18 @@ test('isComparison names the four range operators', () => {
   assert.deepEqual(['gt', 'gte', 'lt', 'lte', 'eq', 'word', 'toString'].map(isComparison),
     [true, true, true, true, false, false, false])
 })
+
+// ---------- Quotes round a value, for a page that opts in ----------
+import { isQuoteOpen, unquoted } from './typedQuery.js'
+
+test('one pair of quotes round a whole value comes off, and nothing else does', () => {
+  assert.equal(unquoted('"heap"'), 'heap')
+  assert.equal(unquoted(" 'heap' "), 'heap')
+  assert.equal(unquoted('"POST /v1/payments"'), 'POST /v1/payments')
+  for (const v of ['heap', '"heap', 'heap"', '"heap\'', 'a "b" c', '""', '"']) assert.equal(unquoted(v), v)
+})
+
+test('a quoted value is unfinished until its closing quote, so a space in it stays', () => {
+  for (const v of ['"', '"POST ', "'a b"]) assert.equal(isQuoteOpen(v), true, v)
+  for (const v of ['', 'heap', 'a "b', '"heap"', '"a b"']) assert.equal(isQuoteOpen(v), false, v)
+})

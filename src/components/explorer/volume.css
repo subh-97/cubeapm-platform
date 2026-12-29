@@ -1,0 +1,7 @@
+/* The graph's legend beside a source with many bands (a profile's eight types).
+   One to a line it would stand twice as tall as the graph, so it runs in
+   columns, and under the graph where there is no room for both. */
+.logs-volume:has(.logs-volume-legend.is-long) { flex-wrap: wrap; }
+.logs-volume:has(.logs-volume-legend.is-long) .logs-volume-chart { flex: 999 1 420px; }
+.logs-volume-legend.is-long { display: block; flex: 1 1 292px; width: auto; columns: 132px; column-gap: 16px; }
+.logs-volume-legend.is-long .lvl-row { break-inside: avoid; }

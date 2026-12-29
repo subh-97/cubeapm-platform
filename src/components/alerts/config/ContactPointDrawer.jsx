@@ -5,7 +5,7 @@ import { integrationIcon } from '@/components/alerts/rule/integrationIcons'
 import DestinationCard from '@/components/alerts/editor/DestinationCard'
 import { RECEIVER_TYPES } from '@/utils/alerts/catalog'
 import { newDestination, receiverOf } from '@/utils/alerts/editorDraft'
-import { contactPointIssues, contactPointDraft } from '@/utils/alerts/configViews'
+import { contactPointIssues, contactPointDraft, usersText, deleteBlocked } from '@/utils/alerts/configViews'
 import ConfigDrawer from './ConfigDrawer.jsx'
 import { focusFirstIssue } from './focusIssue'
 
@@ -23,8 +23,8 @@ import { focusFirstIssue } from './focusIssue'
  *
  * Saving a receiver group other rules use says what it touches: "Save ·
  * changes routing for 3 rules". Production re-routes them without a word.
- * Delete is refused while any rule still sends here, with the reason and the
- * rules, rather than production's silently disabled button.
+ * Delete is refused while any rule or SLO still sends here, with the reason and
+ * their names, rather than production's silently disabled button.
  */
 export default function ContactPointDrawer({ group, mode, usedBy, others, lookups, onSave, onDelete, onClose }) {
   const initial = useMemo(() => {
@@ -62,7 +62,7 @@ export default function ContactPointDrawer({ group, mode, usedBy, others, lookup
           type="button"
           className="hbtn cfg-delete"
           aria-disabled={routes > 0 || undefined}
-          title={routes > 0 ? `Used by ${routes} rule${routes === 1 ? '' : 's'}: move them to another receiver group first.` : undefined}
+          title={deleteBlocked(usedBy) ?? undefined}
           onClick={routes > 0 ? undefined : () => setAsking('delete')}
         >
           <Trash2 aria-hidden="true" />Delete
@@ -71,7 +71,7 @@ export default function ContactPointDrawer({ group, mode, usedBy, others, lookup
       <span className="cfg-foot-note">{issues.length && attempted ? `${issues.length} to finish` : ''}</span>
       <button type="button" className="hbtn" onClick={close}>Cancel</button>
       <button type="button" className="hbtn primary" aria-disabled={issues.length > 0 || undefined} onClick={save}>
-        {routes > 0 ? `Save · changes routing for ${routes} rule${routes === 1 ? '' : 's'}` : 'Save receiver group'}
+        {routes > 0 ? `Save · changes routing for ${usersText(usedBy)}` : 'Save receiver group'}
       </button>
     </>
   )
@@ -93,7 +93,7 @@ export default function ContactPointDrawer({ group, mode, usedBy, others, lookup
 
       {mode === 'edit' && routes > 0 && (
         <p className="ae-hint">
-          {routes} rule{routes === 1 ? '' : 's'} send{routes === 1 ? 's' : ''} here: {usedBy.slice(0, 4).map(r => r.name).join(', ')}{routes > 4 ? `, and ${routes - 4} more` : ''}. A change here changes where they notify.
+          {usersText(usedBy)} send{routes === 1 ? 's' : ''} here: {usedBy.slice(0, 4).map(u => (u.slo ? `the SLO for ${u.name}` : u.name)).join(', ')}{routes > 4 ? `, and ${routes - 4} more` : ''}. A change here changes where they notify.
         </p>
       )}
 

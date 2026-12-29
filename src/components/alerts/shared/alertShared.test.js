@@ -39,8 +39,8 @@ test('an SLO rule keeps its history and link, and leaves changes to its SLO', ()
   const items = ruleActionItems({ id: 's1', name: 'x', status: 'ACTIVE', managedBy: { kind: 'slo' } })
   assert.deepEqual(ids(items), ['history', 'copyLink', 'editInSlo'])
   const edit = items.find(i => i.id === 'editInSlo')
-  assert.ok(edit.disabled)
-  assert.equal(edit.title, 'The SLO page comes later')
+  assert.ok(!edit.disabled, 'the SLO page is where it is changed')
+  assert.equal(edit.label, 'Edit in SLO')
 })
 
 test('a synthetic rule is editable here, like any other', () => {

@@ -26,7 +26,7 @@ import { instanceRows } from './rulePage.js'
 import { failingExceptions } from './evidence.js'
 import {
   serviceHandoff, hostHandoff, tracesHandoff, logsHandoff, errorsHandoff, exploreHandoff, exploreCanRead, handoffsFor,
-  handoffRange, HANDOFF_HALF_SPAN_SEC, EXPLORE_UNREADABLE,
+  ownerHandoff, handoffRange, HANDOFF_HALF_SPAN_SEC, EXPLORE_UNREADABLE, EXPLORE_NO_BURN_RATE,
 } from './handoffs.js'
 
 const win = resolveWindow({ kind: 'preset', value: '1h' })
@@ -54,8 +54,35 @@ test('the service handoff opens the rule\'s service on the tab with its evidence
   assert.deepEqual(serviceHandoff(view(437)), { view: 'service', serviceId: 'payment-service', subTab: 'errors', endpoint: 'POST /v1/payments' })
   const link = serviceHandoff(view(501))
   assert.deepEqual(parseRoute(serviceUrl(link.serviceId, link.subTab).split('?')[0], '?tab=errors'),
-    { view: 'service', serviceId: 'payment-service', serviceSubTab: 'errors' })
+    { view: 'service', serviceId: 'payment-service', serviceSubTab: 'errors', serviceEndpoint: '' })
   assert.equal(serviceHandoff(view(514)), null, 'redis.0 is not a service the app has a page for')
+})
+
+test('a rule made for something offers that first: its monitor, or the endpoint its SLO counts', () => {
+  const [monitor] = handoffsFor(view(426), { nowSec })
+  assert.deepEqual(monitor, { id: 'monitor', label: 'Open monitor', title: 'The monitor Docs', link: { view: 'monitor', monitorId: 15 }, range: null })
+  const { managedBy } = view(426)
+  assert.equal(ownerHandoff({ managedBy: { ...managedBy, monitorName: null } }), null, 'one deleted since has no page to open')
+  assert.equal(ownerHandoff({ managedBy: { kind: 'synthetic', monitorId: null, monitorName: null } }), null)
+
+  const slo = handoffsFor(view(9011), { nowSec })
+  assert.deepEqual([slo[0].id, slo[0].label], ['slo', 'Open endpoint'])
+  const { link } = slo[0]
+  const [path, search] = serviceUrl(link.serviceId, link.subTab, link.endpoint).split('?')
+  assert.deepEqual(parseRoute(path, `?${search}`), { view: 'service', serviceId: 'payment-service', serviceSubTab: 'detail', serviceEndpoint: 'POST /v1/payments' })
+  assert.equal(slo[1].label, 'Open payment-service', 'and the rest follow')
+  // Either budget's evidence is the endpoint's whole traffic, whatever its name says.
+  for (const id of [9011, 9013]) {
+    const v = view(id)
+    assert.equal(handoffsFor(v, { nowSec }).find(h => h.id === 'traces').label, 'Traces', v.metric)
+    assert.equal(serviceHandoff(v).subTab, 'detail', v.metric)
+  }
+  // Its query parses, and would chart nothing: no such metric is stored.
+  const explore = slo.find(h => h.id === 'explore')
+  assert.deepEqual([explore.disabled, explore.title], [true, EXPLORE_NO_BURN_RATE])
+
+  assert.equal(ownerHandoff(view(501)), null)
+  assert.equal(handoffsFor(view(501), { nowSec })[0].id, 'service')
 })
 
 test('a host rule\'s series opens its host on Infrastructure, a host the Hosts source lists', () => {

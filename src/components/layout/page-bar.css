@@ -62,3 +62,7 @@ button.time-preset {
   cursor: pointer;
   outline-offset: 1px;
 }
+
+/* A bar with no controls (a form's) is as tall as one with them, so a page does
+   not sit higher than the one it was opened from. */
+.card-crumbs-right:empty { height: 31px; }

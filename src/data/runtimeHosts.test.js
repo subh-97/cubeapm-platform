@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BASE_TIME, resolveWindow } from './timeWindow.js'
-import { runtimeMetricsForWindow } from './services.js'
+import { runtimeMetricsForWindow, runtimeProfile } from './services.js'
 import { RUNTIME_HOSTS, hostPresence, runtimeRoster, hostNote, fmtDur, DRAW_MIN, DEPLOY_MIN } from './runtimeHosts.js'
 
 // A range's end is floored to its query step — 15 minutes once it spans a day —
@@ -141,8 +141,10 @@ test('pieces cover the whole window, and Today does not count its future as abse
       }
     }
   }
+  // `nowMs` is the last quarter hour, which until 00:15 is midnight itself: none
+  // of the day has passed, and there is nothing to have been up for.
   const today = preset('today')
-  assert.equal(hostPresence(RUNTIME_HOSTS[0], today).coverage, 1)
+  if (today.pastMinutes >= 15) assert.equal(hostPresence(RUNTIME_HOSTS[0], today).coverage, 1)
 })
 
 test('a past hour before the extra host existed lists three hosts and no events', () => {
@@ -211,4 +213,14 @@ test('durations read in two units', () => {
   assert.equal(fmtDur(58 * 60), '58m')
   assert.equal(fmtDur(14 * 3600 + 20 * 60), '14h 20m')
   assert.equal(fmtDur((2 * 24 + 19) * 3600), '2d 19h')
+})
+
+test('a runtime metric can be asked for by its key, and is the one the tab draws', () => {
+  assert.equal(typeof runtimeProfile('cpuPct').baseline, 'number')
+  const win = preset('1h')
+  const drawn = runtimeMetricsForWindow(win).cpuPct.filter(d => d.value != null)
+  const mean = drawn.reduce((a, d) => a + d.value, 0) / drawn.length
+  const { baseline, peak = 1 } = runtimeProfile('cpuPct')
+  assert.ok(mean > baseline * 0.7 && mean < baseline * Math.max(1, peak) * 1.3, `${mean} against ${baseline}`)
+  assert.equal(runtimeProfile('noSuchMetric'), undefined)
 })

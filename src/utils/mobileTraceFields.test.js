@@ -73,8 +73,13 @@ test('the table opens on the span table\'s columns plus crash_location', () => {
   const trace = MOBILE_COLUMNS.find(c => c.key === 'trace_id')
   assert.equal(trace.link, 'trace')
   const crash = MOBILE_COLUMNS[MOBILE_COLUMNS.length - 1]
-  assert.deepEqual(crash, {
-    key: 'crash_location', label: 'crash_location', width: 320, link: 'filter', linkTitle: 'Show every crash at this location',
+  const { linkFor, ...rest } = crash
+  assert.deepEqual(rest, {
+    key: 'crash_location', label: 'crash_location', width: 320, link: 'page', linkTitle: 'Open this crash in Mobile',
+  })
+  // It opens that crash on the Mobile page, as production's link does.
+  assert.deepEqual(linkFor('ImageCache.swift line 133 in X'), {
+    view: 'mobile', tab: 'crashes', crash_location: 'ImageCache.swift line 133 in X',
   })
   assert.deepEqual([...MOBILE_DEFAULT_ACTIVE_FIELDS], MOBILE_COLUMNS.map(c => c.key))
   assert.deepEqual(MOBILE_CSV_COLUMNS, ['time', ...MOBILE_COLUMNS.map(c => c.key)])
@@ -94,7 +99,7 @@ test('columns come back in the picker\'s order, whatever order they were ticked 
   const cols = mobileColumnsFor(new Set(['crash_location', 'eventType', 'service']))
   assert.deepEqual(cols.map(c => c.key), ['service', 'crash_location', 'eventType'])
   assert.equal(cols[2].width, 160)
-  assert.equal(cols[1].link, 'filter')
+  assert.equal(cols[1].link, 'page')
 })
 
 test('a record\'s severity: no answer, 5xx and crashes critical; 4xx warning; the rest healthy or neutral', () => {

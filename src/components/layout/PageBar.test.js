@@ -26,3 +26,13 @@ test('showTime={false} leaves only the picker out', () => {
   assert.match(without, /aria-label="Refresh"/, 'refresh stays')
   assert.match(without, /<span class="current">Alerts<\/span>/, 'and the crumbs')
 })
+
+test('showRefresh={false} leaves only ↻ out', () => {
+  assert.equal(bar({}), bar({ showRefresh: true }))
+  const without = bar({ showRefresh: false })
+  assert.doesNotMatch(without, /aria-label="Refresh"/)
+  assert.match(without, /class="hbtn time-btn"/, 'the range stays')
+  // With neither, the bar's right side is empty, which page-bar.css goes by to
+  // keep the bar's height.
+  assert.match(bar({ showRefresh: false, showTime: false }), /<div class="card-crumbs-right"><\/div>/)
+})

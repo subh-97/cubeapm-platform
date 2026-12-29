@@ -166,3 +166,44 @@ test('idle in transaction: 5 s warns, 30 s is critical', async () => {
   assert.equal(statusForIdleTxn(30), STATUS.critical)
   assert.equal(statusForIdleTxn(undefined), STATUS.neutral)
 })
+
+test('a monitor: up is healthy, up but slow warns, down is critical, the rest say nothing', async () => {
+  const { statusForMonitor } = await import('./status.js')
+  assert.deepEqual(['up', 'unhealthy', 'down'].map(statusForMonitor), [STATUS.healthy, STATUS.warning, STATUS.critical])
+  for (const s of ['paused', 'pending', 'UP', '', 'toString', null, undefined]) assert.equal(statusForMonitor(s), STATUS.neutral, String(s))
+})
+
+test('error budget: 75% spent warns, all of it is critical, inclusive', async () => {
+  const { statusForBudgetSpent, SLO_THRESHOLDS } = await import('./status.js')
+  assert.deepEqual(SLO_THRESHOLDS, { budgetSpentPct: { warn: 75, critical: 100 } })
+  assert.equal(statusForBudgetSpent(0), STATUS.healthy)
+  assert.equal(statusForBudgetSpent(74.99), STATUS.healthy)
+  assert.equal(statusForBudgetSpent(75), STATUS.warning)
+  assert.equal(statusForBudgetSpent(99.99), STATUS.warning)
+  assert.equal(statusForBudgetSpent(100), STATUS.critical)
+  assert.equal(statusForBudgetSpent(431), STATUS.critical)
+  assert.equal(statusForBudgetSpent(null), STATUS.neutral)
+  assert.equal(statusForBudgetSpent(NaN), STATUS.neutral)
+  assert.ok(Object.isFrozen(SLO_THRESHOLDS) && Object.isFrozen(SLO_THRESHOLDS.budgetSpentPct))
+})
+
+test('the Mobile scales, inclusive at each threshold, and frozen', async () => {
+  const { statusForCrashRate, statusForAnrRate, statusForMobileHttpErrors, MOBILE_THRESHOLDS } = await import('./status.js')
+  assert.deepEqual(MOBILE_THRESHOLDS, {
+    crashRatePct: { warn: 1, critical: 4 }, anrRatePct: { warn: 0.5, critical: 2.5 }, httpErrorPct: { warn: 3, critical: 8 },
+  })
+  for (const [resolve, t] of [
+    [statusForCrashRate, MOBILE_THRESHOLDS.crashRatePct],
+    [statusForAnrRate, MOBILE_THRESHOLDS.anrRatePct],
+    [statusForMobileHttpErrors, MOBILE_THRESHOLDS.httpErrorPct],
+  ]) {
+    assert.equal(resolve(0), STATUS.healthy)
+    assert.equal(resolve(t.warn - 0.01), STATUS.healthy)
+    assert.equal(resolve(t.warn), STATUS.warning)
+    assert.equal(resolve(t.critical - 0.01), STATUS.warning)
+    assert.equal(resolve(t.critical), STATUS.critical)
+    assert.equal(resolve(null), STATUS.neutral)
+    assert.ok(Object.isFrozen(t))
+  }
+  assert.ok(Object.isFrozen(MOBILE_THRESHOLDS))
+})

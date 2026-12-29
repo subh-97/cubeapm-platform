@@ -337,7 +337,9 @@ export function LatencyHeatmap({ grid, axis, win, selected, onSelect, onClear, a
   const nx = cols.length
   const span = win.end - win.start
   const xOf = t => ((t - win.start) / span) * 100
-  const wOf = b => ((b.durMin * 60) / span) * 100
+  // A whole step wide even while it fills: one opened a second ago would leave
+  // nothing to see or point at.
+  const wOf = b => (Math.min(win.step, win.end - b.t) / span) * 100
   const [measureRef, width] = useMeasuredWidth()
 
   const countAt = (c, k) => {

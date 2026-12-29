@@ -41,7 +41,8 @@ test('every request in the reference hour opens as a one-span trace of that requ
     assert.equal(s.kind, 'client')
     assert.equal(s.category, 'http')
     assert.equal(s.id, r.spanId)
-    assert.equal(s.startTime.getTime(), r.time.getTime())
+    // The phone recorded it when it ended: the trace starts that much earlier.
+    assert.equal(s.startTime.getTime(), Math.trunc(r.time.getTime() - s.duration))
     assert.equal(s.duration, Number(r.tags.duration) / 1e6)
     assert.equal(t.totalMs, s.duration)
     assert.equal(s.status, r.tags.eventType === 'MobileRequestError' ? 'error' : 'ok')
@@ -110,7 +111,7 @@ test('a row opened from any window resolves to the same request', () => {
       const t = buildMobileTrace(r.traceId)
       assert.ok(t, `${v}: ${r.traceId}`)
       assert.equal(t.root.name, r.spanName)
-      assert.equal(t.root.startTime.getTime(), r.time.getTime())
+      assert.equal(t.root.startTime.getTime(), Math.trunc(r.time.getTime() - t.root.duration))
       assert.equal(t.root.status, r.tags.eventType === 'MobileRequestError' ? 'error' : 'ok')
     }
   }

@@ -17,6 +17,7 @@ import { RULE_TEMPLATES, templatePayload } from '@/utils/alerts/ruleTemplates'
 import { blockerBefore, heldNote, liveStopNote, nextStopNote, stopFor } from '@/components/alerts/editor/stepOrder'
 import EditorStepper from '@/components/alerts/editor/EditorStepper'
 import { createElement } from 'react'
+import { sloUrl } from '@/utils/slo/sloUrl'
 import AlertEditorView from './AlertEditorView.jsx'
 
 const noop = () => {}
@@ -394,7 +395,8 @@ test('a clone of a paused monitor rule says it will be saved paused, and where i
   // says so under the name; the editor has no control to change it (2026-12-16).
   assert.match(text(html), /This rule will be saved paused: it won't be evaluated or notify anyone until it's resumed from its page\./)
   assert.doesNotMatch(html, /ae-status|role="radio"[^>]*aria-label="(Active|Paused)"/, 'no status control')
-  assert.match(text(html), /Created from the monitor “Marketing Site”/)
+  assert.match(html.replace(/<[^>]+>/g, ''), /Created from the monitor “Marketing Site”\. Changes apply to this rule only, not to the monitor\./)
+  assert.match(html, /“<a class="alr-link" href="\/synthetic\/14">Marketing Site<\/a>”/, 'its name opens it')
   // Editing the paused rule itself says the same; saving does not resume it.
   assert.match(text(page({ path: '/alerts/427/edit', ruleId: '427' })), /This rule will be saved paused/)
 })
@@ -404,6 +406,9 @@ test('a rule that is gone, and one its SLO owns, say so instead of opening a for
   const slo = text(page({ path: '/alerts/9011/edit', ruleId: '9011' }))
   assert.match(slo, /This rule belongs to its SLO/)
   assert.doesNotMatch(slo, /Save changes/)
+  assert.match(slo, /Edit SLO +Back to the rule/, 'where it can be edited comes first')
+  const target = sloUrl({ tab: 'error', service: 'payment-service', endpoint: 'POST /v1/payments' }).replaceAll('&', '&amp;')
+  assert.ok(page({ path: '/alerts/9011/edit', ruleId: '9011' }).includes(`<a class="hbtn primary" href="${target}">Edit SLO</a>`))
 })
 
 test('a rule that arrives with its query shows its sentence from the start; only one from scratch waits', () => {

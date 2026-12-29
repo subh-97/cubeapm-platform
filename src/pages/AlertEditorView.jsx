@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, FileQuestion, Lock } from 'lucide-react'
 import PageBar from '@/components/layout/PageBar'
 import EmptyState from '@/components/shared/EmptyState'
-import AlertDialog from '@/components/alerts/shared/AlertDialog'
 import UndoMessage from '@/components/alerts/shared/UndoMessage'
+import { undoNote } from '@/components/alerts/shared/undoNote'
+import { useLastKnown } from '@/components/alerts/shared/useLastKnown'
 import EditorHead from '@/components/alerts/editor/EditorHead'
 import EditorStepper from '@/components/alerts/editor/EditorStepper'
 import { heldNote, liveStopNote, nextStopNote, stopFor } from '@/components/alerts/editor/stepOrder'
@@ -15,7 +16,9 @@ import NotifySection from '@/components/alerts/editor/NotifySection'
 import MutesAccessSection from '@/components/alerts/editor/MutesAccessSection'
 import HeadPreview from '@/components/alerts/editor/HeadPreview'
 import { useRulePreview } from '@/components/alerts/editor/useRulePreview'
+import { managedSource, sloHref } from '@/components/alerts/rule/links'
 import { useAlerts } from '@/hooks/useAlerts'
+import { useLeaveGuard } from '@/hooks/useLeaveGuard'
 import { resolveWindow } from '@/data/timeWindow'
 import { ALERTS_NOW } from '@/data/alerts'
 import { ruleView } from '@/utils/alerts/model'
@@ -27,7 +30,6 @@ import {
 import { groupForService } from '@/utils/alerts/editorPayloads'
 import { templateOfDraft, templateDrift, restoreTemplate } from '@/utils/alerts/templateDrift'
 import { alertRuleUrl, routeUrl } from '@/utils/route'
-import { requestLeave, setLeaveGuard } from '@/utils/leaveGuard'
 import './alerts-view.css'
 import '@/components/alerts/editor/alert-editor.css'
 
@@ -75,20 +77,34 @@ const isPlain = e => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.but
  * handed App (`incoming`, from a card's or a query bar's Create Alert); or a
  * blank rule. All of it arrives as router or App state, never in the URL,
  * as production's entry points do.
+ *
+ * A rule that is not there on arrival says so. One deleted in another tab while
+ * its form is open leaves the form up, and Save says that it has gone.
  */
-export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRange, setToast, incoming, onIncomingApplied }) {
+export default function AlertEditorView(props) {
+  const alerts = useAlerts()
+  // A draft is made once, from what was there when the form opened: a rule that
+  // comes back (its deletion undone) after "not found" opens the form afresh.
+  const { ruleId } = props
+  const here = ruleId == null || alerts.byId(ruleId) != null
+  const [opened, setOpened] = useState(here)
+  if (here && !opened) setOpened(true)
+  return <RuleEditor key={opened ? 'form' : 'missing'} {...props} alerts={alerts} />
+}
+
+function RuleEditor({ alerts, ruleId, goHome, timeRange, setTimeRange, setToast, incoming, onIncomingApplied }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const alerts = useAlerts()
   const win = useMemo(() => resolveWindow(timeRange), [timeRange])
   const ctx = useMemo(() => ({
     receiverGroups: alerts.receiverGroups, muteGroups: alerts.muteGroups, silences: alerts.silences,
-    slos: alerts.slos, monitors: alerts.monitors, ...alerts.lookups,
+    slos: alerts.slos, sloTargets: alerts.sloTargets, monitors: alerts.monitors, ...alerts.lookups,
   }), [alerts])
 
   const cloneOf = location.state?.cloneOf ?? null
   const mode = ruleId != null ? 'edit' : cloneOf != null ? 'clone' : 'new'
-  const source = ruleId != null ? alerts.byId(ruleId) : cloneOf != null ? alerts.byId(cloneOf) : null
+  const asked = ruleId ?? cloneOf
+  const source = useLastKnown(asked != null ? alerts.byId(asked) : null, asked)
   const sloManaged = source?.managedBy?.kind === 'slo'
 
   const [initial] = useState(() => {
@@ -121,9 +137,6 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
   const [stopNote, setStopNote] = useState(null)
   const [listAsk, setListAsk] = useState(0)
   const headFocus = useRef(false)
-  const [leaveAsk, setLeaveAsk] = useState(null)
-  const done = useRef(false)
-  const armed = useRef(false)
 
   // An incoming payload is applied once, then handed back (as Explore's is).
   useEffect(() => {
@@ -164,37 +177,20 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
   const drift = useMemo(() => (template && draft ? templateDrift(draft, template) : []), [template, draft])
   const dirty = draft ? isDirty(draft, initial) : false
 
-  // ---- leaving with unsaved changes (R24) ----
-
-  useEffect(() => {
-    if (!dirty || done.current) return undefined
-    const remove = setLeaveGuard(proceed => setLeaveAsk(() => proceed))
-    const onBeforeUnload = (e) => { e.preventDefault(); e.returnValue = '' }
-    // Back: a copy of this entry to step back onto, so the browser's own
-    // button lands here first and can be asked about. Pushed once per page,
-    // however often the form goes clean and dirty again.
-    if (!armed.current) {
-      armed.current = true
-      window.history.pushState(window.history.state, '', window.location.href)
-    }
-    const onPop = () => {
-      if (done.current) return
-      // Back again past this entry and the copy it was re-armed with.
-      setLeaveAsk(() => () => { done.current = true; window.history.go(-2) })
-      window.history.pushState(window.history.state, '', window.location.href)
-    }
-    window.addEventListener('beforeunload', onBeforeUnload)
-    window.addEventListener('popstate', onPop)
-    return () => {
-      remove()
-      window.removeEventListener('beforeunload', onBeforeUnload)
-      window.removeEventListener('popstate', onPop)
-    }
-  }, [dirty])
-
-  const leave = useCallback((go) => requestLeave(() => { done.current = true; go() }), [])
+  // Leaving with unsaved changes asks first (R24). An edit opened from its
+  // rule's page goes back to that page's own entry, by Save or by its crumb,
+  // so the page is not in the history twice.
+  const rulePage = mode === 'edit' && source ? alertRuleUrl(source.id) : null
+  const opener = location.state?.from ?? null
+  const toOpener = { back: rulePage != null && opener === rulePage }
+  const { leave, finish, finished, dialog: leaveDialog } = useLeaveGuard({
+    dirty,
+    title: 'Discard changes to this rule?',
+    body: 'Nothing you changed here has been saved. Leaving now loses it.',
+    home: () => navigate(rulePage ?? ALERTS_PATH, { replace: true }),
+  })
   const crumbHome = (e) => { if (!isPlain(e)) return; e.preventDefault(); leave(goHome) }
-  const crumbTo = url => (e) => { if (!isPlain(e)) return; e.preventDefault(); leave(() => navigate(url)) }
+  const crumbTo = (url, options) => (e) => { if (!isPlain(e)) return; e.preventDefault(); leave(() => navigate(url), options) }
 
   // ---- steps and fields ----
 
@@ -272,20 +268,22 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = () => {
+    if (finished()) return
     setAttempted(true)
     if (issues.length) {
       setListAsk(n => n + 1)
       return
     }
-    const before = mode === 'edit' ? source.rule : null
-    const { rule: saved } = alerts.actions.saveRule(rule)
-    done.current = true
+    const done = alerts.actions.saveRule(rule)
+    if (!done) { setToast?.(`${displayName(source)} was not saved. It has been deleted.`); return }
+    const { rule: saved, undo } = done
     const name = displayName(saved)
-    setToast?.(before
-      ? <UndoMessage text={`Saved ${name}.`} onUndo={() => { alerts.actions.saveRule(before); setToast?.(null) }} />
+    setToast?.(mode === 'edit'
+      ? <UndoMessage text={`Saved ${name}.`} onUndo={() => setToast?.(undoNote(undo()))} />
       : `Created ${name}.`)
     // Replace, not push: Back from the rule should not reopen a finished form.
-    navigate(alertRuleUrl(saved.id), { replace: true })
+    // It is told what this form was opened from, which is then what is behind it.
+    finish(() => navigate(alertRuleUrl(saved.id), { replace: true, state: opener && { from: opener } }), toOpener)
   }
 
   // ---- states with no form ----
@@ -298,7 +296,7 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
       {mode === 'edit' && source && (
         <>
           <span className="sep">/</span>
-          <a href={alertRuleUrl(source.id)} onClick={crumbTo(alertRuleUrl(source.id))}>{displayName(source)}</a>
+          <a href={rulePage} onClick={crumbTo(rulePage, toOpener)}>{displayName(source)}</a>
         </>
       )}
       {fromTemplates && (
@@ -336,7 +334,12 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
             icon={Lock}
             title="This rule belongs to its SLO"
             description={`${displayName(source)} is generated by the SLO it watches, so its thresholds and receivers are set there. You can still snooze it from its page.`}
-            action={<a className="hbtn" href={alertRuleUrl(source.id)} onClick={crumbTo(alertRuleUrl(source.id))}>Back to the rule</a>}
+            action={(
+              <span className="ae-reserved-actions">
+                <a className="hbtn primary" href={sloHref(source.managedBy)} onClick={crumbTo(sloHref(source.managedBy))}>Edit SLO</a>
+                <a className="hbtn" href={alertRuleUrl(source.id)} onClick={crumbTo(rulePage, toOpener)}>Back to the rule</a>
+              </span>
+            )}
           />
         </div>
       </>
@@ -403,6 +406,7 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
     footer: footer(n),
     body,
   })
+  const monitor = source?.managedBy?.kind === 'synthetic' ? managedSource(source.managedBy) : null
   const title = mode === 'edit' ? `Edit ${displayName(source)}` : mode === 'clone' ? draft.name || 'Copy' : 'New rule'
 
   return (
@@ -448,9 +452,11 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
             onRestore={() => setDraft(d => restoreTemplate(d, template))}
           />
         )}
-        {source?.managedBy?.kind === 'synthetic' && (
+        {monitor && (
           <p className="ae-managed">
-            Created from the monitor “{source.managedBy.monitorName ?? source.managedBy.monitorId}”. Changes apply to this rule only, not to the monitor.
+            {monitor.href
+              ? <>Created from the monitor “<a className="alr-link" href={monitor.href} onClick={crumbTo(monitor.href)}>{monitor.name}</a>”. Changes apply to this rule only, not to the monitor.</>
+              : `${monitor.lead}. Changes apply to this rule only.`}
           </p>
         )}
         <EditorStepper
@@ -480,31 +486,7 @@ export default function AlertEditorView({ ruleId, goHome, timeRange, setTimeRang
           {liveStopNote(stopNote, draft) && <span key={stopNote.n}>{stopNote.text}</span>}
         </div>
       </div>
-      {leaveAsk && (
-        <LeaveDialog
-          onStay={() => setLeaveAsk(null)}
-          onLeave={() => { const go = leaveAsk; setLeaveAsk(null); done.current = true; go() }}
-        />
-      )}
+      {leaveDialog}
     </>
-  )
-}
-
-function LeaveDialog({ onStay, onLeave }) {
-  const stayRef = useRef(null)
-  return (
-    <AlertDialog
-      title="Discard changes to this rule?"
-      onCancel={onStay}
-      initialFocus={stayRef}
-      footer={(
-        <>
-          <button ref={stayRef} type="button" className="hbtn" onClick={onStay}>Keep editing</button>
-          <button type="button" className="hbtn alr-btn-danger" onClick={onLeave}>Discard changes</button>
-        </>
-      )}
-    >
-      <p>Nothing you changed here has been saved. Leaving now loses it.</p>
-    </AlertDialog>
   )
 }

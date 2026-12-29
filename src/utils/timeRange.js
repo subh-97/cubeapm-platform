@@ -103,6 +103,21 @@ function presetBounds(value, nowMs) {
   return [unix(nowMs) - sec, unix(nowMs)]
 }
 
+const offsetSec = (tSec) => -new Date(tSec * 1000).getTimezoneOffset() * 60
+
+/**
+ * The last whole step of the local clock at or before `tSec`: at three hours,
+ * midnight, 3, 6 and so on, wherever the reader is. The offset is the one in
+ * force at the moment itself, not today's, so November read from December
+ * starts at its own midnight in a zone whose clocks changed in between; and
+ * where they changed between the step and `tSec`, the step's.
+ */
+export function floorLocal(tSec, step) {
+  const off = offsetSec(tSec)
+  const t = tSec - ((((tSec + off) % step) + step) % step)
+  return t + off - offsetSec(t)
+}
+
 /**
  * Resolves a range to what a query is sent with (reference `Ef.get`).
  * Relative presets resolve against `nowMs`, so they roll forward on every run.
@@ -124,8 +139,8 @@ export function resolveRange(range, nowMs = Date.now(), minStepSec = 60) {
   }
   const off = -new Date(nowMs).getTimezoneOffset()
   const step = stepForSpan(rawEnd - rawStart, minStepSec, off)
-  const start = rawStart - ((rawStart - off * 60) % step)
-  const end = rawEnd - ((rawEnd - off * 60) % step)
+  const start = floorLocal(rawStart, step)
+  const end = floorLocal(rawEnd, step)
   return { start, end, step, rawStart, rawEnd, span: end - start }
 }
 

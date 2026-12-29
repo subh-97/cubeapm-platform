@@ -7,7 +7,11 @@
 //
 // The service tab rides in the query string, as the production app does
 // (/apm?service=…&tab=red): /service/notify-service?tab=red. Overview is the
-// default and is left out, so a bare /service/:id still means Overview.
+// default and is left out, so a bare /service/:id still means Overview. The
+// Detail tab is about one endpoint, and names it there too, under production's
+// own key: /service/payment-service?tab=detail&endpoint=POST%20%2Fv1%2Fpayments.
+// So a link to an endpoint can be copied, opened in a new tab or reloaded and
+// still answer for the same one.
 //
 // A trace's dataset rides there too (production: /apm/inspect/<id>?datasource=
 // mobile). A trace id alone does not say which store holds it — a device's
@@ -18,9 +22,14 @@
 // Errors and Browser own their whole query string instead, in the production
 // app's own dialect (errorsUrl.js, browserUrl.js), so this module names only
 // their paths. /browser is production's path too, so a link copied out of it
-// (/browser?service=cubedemo-web&tab=traces…) lands here as it is.
+// (/browser?service=cubedemo-web&tab=traces…) lands here as it is. The newer
+// sections follow it: /synthetic, /profiles, /mobile and /slo are production's
+// paths, and their query strings are monitorsUrl.js's, profilesUrl.js's,
+// mobileUrl.js's and slo/sloUrl.js's.
 
 import { services } from '@/data/services'
+import { endpointsOf } from '@/data/endpoints'
+import { timeIn } from '@/utils/urlParams'
 
 // The service page's views, in the order its tab strip shows them. The strip
 // is built from this list, so a tab the URL can name is a tab the page has.
@@ -39,6 +48,11 @@ const VIEW_PATHS = {
   alerts: '/alerts',
   alertTemplates: '/alerts/templates',
   dashboards: '/dashboards',
+  monitors: '/synthetic',
+  profiles: '/profiles',
+  profileDiff: '/profiles/diff',
+  mobile: '/mobile',
+  slo: '/slo',
 }
 const VIEW_FOR_PATH = new Map(Object.entries(VIEW_PATHS).map(([view, path]) => [path, view]))
 
@@ -53,6 +67,11 @@ function segmentAfter(pathname, prefix) {
   }
 }
 
+// A value in a query string this module writes whole. The apostrophe is escaped
+// too: the address bar escapes it itself, and a spelling the browser changes
+// would be corrected once for nothing.
+const queryValue = v => encodeURIComponent(String(v)).replace(/'/g, '%27')
+
 // The datasources a trace URL can name besides the default backend one. Any
 // other value — a typo, or a dataset this build does not have — reads as the
 // backend, the same way an unknown tab reads as Overview.
@@ -61,6 +80,16 @@ const TRACE_DATASOURCES = new Set(['mobile'])
 function traceDatasource(search) {
   const ds = new URLSearchParams(search).get('datasource')
   return TRACE_DATASOURCES.has(ds) ? ds : null
+}
+
+// The endpoint a Detail tab's URL names, or '' when it names none and the tab
+// opens on the service's own first. One the service does not have (a link that
+// outlived a rename, or another service's route) reads as that first one: the
+// page would otherwise draw figures for a request nobody ever made.
+function serviceEndpointOf(serviceId, tab, endpoint) {
+  if (tab !== 'detail' || !endpoint) return ''
+  const known = endpointsOf(serviceId)
+  return known.some(e => e.endpoint === endpoint) ? endpoint : known[0]?.endpoint ?? ''
 }
 
 // An unknown service falls back to the first one, which is the most severe
@@ -72,6 +101,12 @@ function traceDatasource(search) {
 // to exactly the shape it always has, so nothing that compares routes has to
 // learn that `datasource: undefined` and no key at all mean the same thing.
 export function parseRoute(pathname, search = '') {
+  // Before the exact-path lookup, which would answer /infrastructure without
+  // reading its query string. /infra is production's spelling of it.
+  if (pathname === '/infra' || pathname === INFRA_BASE) {
+    const infra = parseInfraPlace(search)
+    return infra ? { view: 'infra', infra } : { view: 'infra' }
+  }
   const page = VIEW_FOR_PATH.get(pathname)
   if (page) return { view: page }
   // Production's Query Insights paths (docs/query-insights/DESIGN.md D12):
@@ -107,21 +142,52 @@ export function parseRoute(pathname, search = '') {
     const second = segmentAfter(pathname, `/dashboards/${pathname.slice('/dashboards/'.length).split('/')[0]}/`)
     return second === 'edit' ? { view: 'dashboardEditor', dashboardId: first } : { view: 'dashboard', dashboardId: first }
   }
+  // Production's Monitors paths (docs/monitors/DESIGN.md 4), in the shape of
+  // the Alerts ones: /synthetic/:id is a monitor, /synthetic/new and
+  // /synthetic/:id/edit its form.
+  if (pathname.startsWith('/synthetic/')) {
+    const first = segmentAfter(pathname, '/synthetic/')
+    if (!first) return { view: 'monitors' }
+    if (first === 'new') return { view: 'monitorEditor', monitorId: null }
+    const second = segmentAfter(pathname, `/synthetic/${pathname.slice('/synthetic/'.length).split('/')[0]}/`)
+    return second === 'edit' ? { view: 'monitorEditor', monitorId: first } : { view: 'monitor', monitorId: first }
+  }
+  // Production's Profiles paths (docs/profiles/DESIGN.md 4). `diff` is claimed
+  // before a segment can be read as a profile's id (`<start in ns>:<hash>`).
+  if (pathname.startsWith('/profiles/')) {
+    const first = segmentAfter(pathname, '/profiles/')
+    if (!first) return { view: 'profiles' }
+    return first === 'diff' ? { view: 'profileDiff' } : { view: 'profile', profileId: first }
+  }
+  // One page each, with no paths under them. The slash is part of the test:
+  // /mobile-traces is another page.
+  if (pathname.startsWith('/mobile/')) return { view: 'mobile' }
+  if (pathname.startsWith('/slo/')) return { view: 'slo' }
   if (pathname.startsWith('/service/')) {
     const id = segmentAfter(pathname, '/service/')
-    const tab = new URLSearchParams(search).get('tab')
+    const params = new URLSearchParams(search)
+    const tab = params.get('tab')
+    const serviceId = services.some(s => s.id === id) ? id : services[0].id
+    const serviceSubTab = SERVICE_TABS.includes(tab) ? tab : DEFAULT_SERVICE_TAB
     return {
       view: 'service',
-      serviceId: services.some(s => s.id === id) ? id : services[0].id,
-      serviceSubTab: SERVICE_TABS.includes(tab) ? tab : DEFAULT_SERVICE_TAB,
+      serviceId,
+      serviceSubTab,
+      serviceEndpoint: serviceEndpointOf(serviceId, serviceSubTab, params.get('endpoint')),
     }
   }
   return { view: 'home' }
 }
 
-export function serviceUrl(serviceId, subTab = DEFAULT_SERVICE_TAB) {
+/**
+ * A service's page, on a tab, and on its Detail tab on an endpoint. No other
+ * tab is about one endpoint, so none of them carries it.
+ */
+export function serviceUrl(serviceId, subTab = DEFAULT_SERVICE_TAB, endpoint = '') {
   const path = `/service/${encodeURIComponent(serviceId)}`
-  return subTab && subTab !== DEFAULT_SERVICE_TAB ? `${path}?tab=${encodeURIComponent(subTab)}` : path
+  if (!subTab || subTab === DEFAULT_SERVICE_TAB) return path
+  const url = `${path}?tab=${encodeURIComponent(subTab)}`
+  return subTab === 'detail' && endpoint ? `${url}&endpoint=${queryValue(endpoint)}` : url
 }
 
 export function traceUrl(traceId, datasource) {
@@ -140,6 +206,55 @@ export const dashboardUrl = id => `/dashboards/${encodeURIComponent(id)}`
 export const dashboardEditUrl = id => `${dashboardUrl(id)}/edit`
 export const DASHBOARD_NEW_URL = '/dashboards/new'
 export const DASHBOARDS_URL = '/dashboards'
+
+/** The monitors, one of them, and the form that makes or edits one. */
+export const MONITORS_URL = '/synthetic'
+export const MONITOR_NEW_URL = '/synthetic/new'
+export const monitorUrl = id => `/synthetic/${encodeURIComponent(id)}`
+export const monitorEditUrl = id => `${monitorUrl(id)}/edit`
+
+/**
+ * A profile. Its id is `<start in ns>:<hash>`, and the colon is left as it is:
+ * a path may hold one, production writes it so, and an escaped one would be a
+ * second spelling for App to correct, which reads as a new page. Every link to
+ * a profile is built here.
+ */
+export const profileUrl = id => `/profiles/${encodeURIComponent(id).replace(/%3A/gi, ':')}`
+
+/* ============ Infrastructure: Kafka and Nginx ============ */
+
+const INFRA_BASE = '/infrastructure'
+
+// The two sources whose place is in the query string, under production's own
+// keys (docs/infra/DESIGN-kafka-nginx.md 4): `section` is the cluster or the
+// host, `section2` a topic. The rest keep their state in App.
+const INFRA_PLACES = new Set(['kafka', 'nginx'])
+
+// Null unless the URL names one of the two. A topic only means something
+// inside its cluster, and Nginx has nothing below a host. `time` is there only
+// when the link carries a range, as a trace's datasource is there only on a
+// mobile one: App applies it once and the corrected address drops it.
+function parseInfraPlace(search) {
+  const params = new URLSearchParams(search)
+  const source = params.get('tab')
+  if (!INFRA_PLACES.has(source)) return null
+  const section = params.get('section') || null
+  const time = timeIn(params)
+  return {
+    source,
+    section,
+    section2: source === 'kafka' && section ? params.get('section2') || null : null,
+    ...(time ? { time } : null),
+  }
+}
+
+/** The one URL a Kafka or Nginx place is spelled as. Never the time range. */
+export function infraUrl({ source, section = null, section2 = null }) {
+  const url = `${INFRA_BASE}?tab=${source}`
+  if (!section) return url
+  const inside = `${url}&section=${queryValue(section)}`
+  return source === 'kafka' && section2 ? `${inside}&section2=${queryValue(section2)}` : inside
+}
 
 /* ============ PostgreSQL Query Insights ============ */
 
@@ -191,26 +306,33 @@ export function pgUrl({ instance = null, tab = DEFAULT_PG_TAB, queryId = null } 
 // The one URL a route is spelled as.
 export function routeUrl(route) {
   if (route.view === 'infra' && route.pg) return pgUrl(route.pg)
-  if (route.view === 'service') return serviceUrl(route.serviceId, route.serviceSubTab)
+  if (route.view === 'infra' && route.infra) return infraUrl(route.infra)
+  if (route.view === 'service') return serviceUrl(route.serviceId, route.serviceSubTab, route.serviceEndpoint)
   if (route.view === 'trace') return traceUrl(route.traceId, route.datasource)
   if (route.view === 'alertRule') return alertRuleUrl(route.ruleId)
   if (route.view === 'alertEditor') return alertEditorUrl(route.ruleId)
   if (route.view === 'dashboard') return dashboardUrl(route.dashboardId)
   if (route.view === 'dashboardEditor') return route.dashboardId == null ? DASHBOARD_NEW_URL : dashboardEditUrl(route.dashboardId)
+  if (route.view === 'monitor') return monitorUrl(route.monitorId)
+  if (route.view === 'monitorEditor') return route.monitorId == null ? MONITOR_NEW_URL : monitorEditUrl(route.monitorId)
+  if (route.view === 'profile') return profileUrl(route.profileId)
   return VIEW_PATHS[route.view] ?? VIEW_PATHS.home
 }
 
-// What App corrects the address to. On a service or a trace it owns the whole
-// URL — the path and the ?tab= or ?datasource= that routeUrl already prints;
+// What App corrects the address to. On a service, a trace, or a Kafka or Nginx
+// place it owns the whole URL — the path and the keys that routeUrl prints;
 // appending the search on top would spell the datasource twice, and the second
 // copy would be read back as part of the first. A trace URL with no id hands
 // over to a list, and the ?datasource= that picked which list was the trace
-// view's, so it is not carried onto the list either. Anywhere else it owns only
-// the path: the query string is the page's (the Errors page keeps its filters
-// there), so it is carried across untouched rather than stripped.
+// view's, so it is not carried onto the list either; nor is what followed
+// production's /infra, whose other tabs this app opens from its own list.
+// Anywhere else it owns only the path: the query string is the page's (the
+// Errors page keeps its filters there), so it is carried across untouched
+// rather than stripped.
 export function canonicalUrl(pathname, search = '') {
   const route = parseRoute(pathname, search)
   const url = routeUrl(route)
-  const ownsQuery = route.view === 'service' || route.view === 'trace' || pathname.startsWith('/trace/')
+  const ownsQuery = route.view === 'service' || route.view === 'trace' || Boolean(route.infra)
+    || pathname.startsWith('/trace/') || pathname === '/infra'
   return ownsQuery ? url : url + search
 }

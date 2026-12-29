@@ -1,10 +1,11 @@
 import { useState, useMemo, useRef, useCallback, useEffect, useContext } from 'react'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import { resolveWindow } from '@/data/timeWindow'
-import { TRACES_SOURCE, filterVolume } from '@/utils/explorerSources'
+import { TRACES_SOURCE, filterVolume, sortRows, nextSort } from '@/utils/explorerSources'
 import PageBar from '@/components/layout/PageBar'
 import QueryBuilder, { applyChipsToLog, chipsToString } from '@/components/QueryBuilder'
 import FacetGroup from '@/components/explorer/FacetGroup'
+import { sortInUse } from '@/components/explorer/tableSort'
 import FieldsDropdown from '@/components/explorer/FieldsDropdown'
 import { newGroup } from '@/utils/queryTree'
 import { toExploreLogsQuery } from '@/utils/explore/builders'
@@ -22,8 +23,15 @@ import SaveQueryPopover from '@/components/SaveQueryPopover'
 import MyQueriesDrawer from '@/components/MyQueriesDrawer'
 import { useSavedQueries } from '@/hooks/useSavedQueries'
 import { useHeaderScrollSync } from '@/hooks/useHeaderScrollSync'
+import { useRevealRows } from '@/hooks/useRevealRows'
+import EmptyState from '@/components/shared/EmptyState'
+import { SortArrow } from '@/components/shared/SortableTable'
+import '@/components/shared/sortable-table.css'
+import '@/components/explorer/volume.css'
 import { Sigma, Network, ArrowUpDown, Hash, Calculator, AlertCircle, Bookmark, BookmarkPlus, BookmarkCheck, List, ExternalLink } from 'lucide-react'
 import { ALIASES } from '@/utils/logFields'
+import { isPlainClick } from '@/utils/plainClick'
+import { rangeLabel } from '@/utils/timeRange'
 import { LogRecordDrawer } from '@/components/LogRecordDrawer'
 import SpanTraceTab from '@/components/trace/SpanTraceTab'
 import SpanExceptionModal from '@/components/errors/SpanExceptionModal'
@@ -50,9 +58,21 @@ const LOOKS_LIKE_QUERY = /[:(]|!=|!~|\s(?:AND|OR|in|not_in)\s/i
 // width it is given: that strip is not room a label can be drawn in.
 const VOLUME_MARGIN = { top: 8, right: 6, left: 0, bottom: 0 }
 
-// A band is a severity, so its colour is its status's token rather than a hex
-// of its own: one place decides what "critical" looks like, in either theme.
-const bandColor = (band) => `var(--${band.status})`
+// More bands than this, listed one to a line, stand taller than the graph.
+const LONG_LEGEND = 6
+
+// A band that is a severity takes its status's token rather than a hex of its
+// own: one place decides what "critical" looks like, in either theme. A band
+// that is a kind (a profile's type) names its palette colour itself.
+const bandColor = (band) => band.color ?? `var(--${band.status})`
+
+// What a source may switch on or off (explorerSources, `features`). One that
+// says nothing gets the page Traces has.
+const FEATURES = { pipes: true, live: true, alert: true, autoRefresh: false }
+
+// How long a refresh dims the results: the Browser page's figure. The rows are
+// read synchronously, so without it the button would seem to do nothing.
+const REFRESH_MS = 280
 
 // The legend's value emphasis follows the band's severity, not its name, so a
 // dataset's own failing band is marked without the page knowing what it is
@@ -175,7 +195,7 @@ export function VolumeStrip({ win, data, series, legendSeries, totals, zoomed, o
           </ResponsiveContainer>
         </div>
       </div>
-      <div className="logs-volume-legend">
+      <div className={`logs-volume-legend${legendSeries.length > LONG_LEGEND ? ' is-long' : ''}`}>
         <div className="lvl-row"><span className="lvl-key">Total</span><span className="lvl-val">{compactCount(totals.total)}</span></div>
         {legendSeries.map(s => (
           <div key={s.key} className="lvl-row" title={s.desc}>
@@ -220,13 +240,13 @@ function truncate(text, max) {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t
 }
 
-function downloadCSV(rows, cols, prefix) {
+function downloadCSV(rows, { csvColumns: cols, csvPrefix: prefix, csvValue }) {
   const escape = v => `"${String(v ?? '').replace(/"/g, '""')}"`
   const lines = [
     cols.map(escape).join(','),
     ...rows.map(r => cols.map(c => {
-      if (c === 'time') return escape(`${r.dateStr}T${r.timeStr}Z`)
-      return escape(r.tags[c] ?? '')
+      if (c === 'time') return escape(r.time.toISOString())
+      return escape((csvValue ? csvValue(r, c) : r.tags[c]) ?? '')
     }).join(','))
   ]
   const blob = new Blob([lines.join('\n')], { type: 'text/csv' })
@@ -239,10 +259,22 @@ function downloadCSV(rows, cols, prefix) {
 const isBlank = (v) => v == null || v === ''
 
 /**
- * One cell of the table. Only duration, status_code and the columns marked as
- * links are more than their text.
+ * One cell of the table. Only duration, status_code, the columns marked as
+ * links and those that draw their own content are more than their text. What a
+ * column may say, and the order it is asked in, is in explorerSources.
  */
-function SpanCell({ col, row, source, onShowTrace, onFilter }) {
+export function SpanCell({ col, row, source, onShowTrace, onFilter, onOpenPage }) {
+  if (col.render) {
+    const content = col.render(row, source, { onShowTrace, onFilter, onOpenPage })
+    return (
+      <span
+        className={`span-cell${col.mono ? ' mono' : ''}${col.grow ? ' grow' : ''}${col.align === 'right' ? ' right' : ''}`}
+        style={{ width: col.width }}
+      >
+        {isBlank(content) ? <span className="span-empty">—</span> : content}
+      </span>
+    )
+  }
   const raw = row.tags[col.key]
   if (col.key === 'duration') {
     // A record with no duration has not "taken 0 ns" — it was never timed — so
@@ -267,19 +299,19 @@ function SpanCell({ col, row, source, onShowTrace, onFilter }) {
       </span>
     )
   }
-  if (col.link === 'trace' || col.link === 'filter') {
+  if (col.link === 'trace' || col.link === 'filter' || col.link === 'page') {
     // The values on the row that lead somewhere else: a trace id opens the
     // waterfall for the whole request (the row's drawer, on its Waterfall
-    // tab), a filter link narrows the results to its value. A record without
-    // the value has nowhere to lead, so it gets the blank rather than a link
-    // to nothing.
+    // tab), a filter link narrows the results to its value, a page link leaves
+    // for the page that is about it. A record without the value has nowhere to
+    // lead, so it gets the blank rather than a link to nothing.
     const cls = `span-cell${col.mono ? ' mono' : ''}${col.grow ? ' grow' : ''}`
     if (isBlank(raw)) {
       return <span className={cls} style={{ width: col.width }}><span className="span-empty">—</span></span>
     }
     const isTrace = col.link === 'trace'
-    // A filter link's values are long and the column cuts them off, so the
-    // full value leads the tooltip and the action follows it.
+    // A filter or page link's values are long and the column cuts them off, so
+    // the full value leads the tooltip and the action follows it.
     const title = isTrace
       ? (col.linkTitle ?? `Open trace ${raw} in the Waterfall tab`)
       : (col.linkTitle ? `${raw}\n${col.linkTitle}` : `Filter to ${raw}`)
@@ -293,6 +325,7 @@ function SpanCell({ col, row, source, onShowTrace, onFilter }) {
           onClick={(e) => {
             e.stopPropagation()
             if (isTrace) onShowTrace(row, raw)
+            else if (col.link === 'page') onOpenPage(col.linkFor(raw))
             else onFilter({ field: col.key, op: 'eq', value: String(raw) })
           }}
         >
@@ -319,9 +352,42 @@ function SpanCell({ col, row, source, onShowTrace, onFilter }) {
   )
 }
 
+/**
+ * A column's header. One that sorts is a button with the arrow every sortable
+ * header in the app has: up or down on the column in use, faint on the others.
+ * `blocked` is why these rows cannot be ordered by it; the header then says so
+ * and stays put. `aria-disabled` rather than `disabled`, so the reason can be
+ * reached from the keyboard.
+ */
+function HeadLabel({ label, dir, blocked, onSort }) {
+  if (!onSort) return label
+  return (
+    <button
+      type="button"
+      className={`sortable-th-btn span-sort${blocked ? ' is-blocked' : ''}`}
+      aria-disabled={blocked ? true : undefined}
+      title={blocked || undefined}
+      aria-label={dir ? `${label}, sorted ${dir === 'asc' ? 'ascending' : 'descending'}` : `Sort by ${label}`}
+      onClick={blocked ? undefined : onSort}
+    >
+      {label}
+      {!blocked && <SortArrow dir={dir} />}
+    </button>
+  )
+}
+
 // What a source without extra rows contributes: one shared empty array, so
 // the merged stream stays the seeded one and nothing downstream recomputes.
 const NO_EXTRA_ROWS = []
+
+// The rail's ticks as sets, from what a caller hands in ({ field: values }),
+// and back again, without the groups nothing is ticked in.
+const asSets = (filters) => Object.fromEntries(
+  Object.entries(filters ?? {}).map(([field, values]) => [field, new Set(values)]),
+)
+const asLists = (filters) => Object.fromEntries(
+  Object.entries(filters).filter(([, set]) => set?.size).map(([field, set]) => [field, [...set]]),
+)
 
 /**
  * Traces explorer.
@@ -339,8 +405,24 @@ const NO_EXTRA_ROWS = []
  * reads it on mount and assumes it never changes — a caller showing a different
  * dataset mounts a new page (`key={source.id}`), because the bar's chips,
  * recents and saved queries belong to the dataset they were written about.
+ *
+ * Four more props are for a page that wraps this one and owns its URL. All are
+ * optional, and Traces and Mobile Traces pass none:
+ *   initial { filters, chips, sort }
+ *                    what the page opens on, already run: the rail's ticks as
+ *                    { field: values }, the bar's query, and the table's sort
+ *                    ({ key, dir }, null for newest first). Read once.
+ *   onApplied(state) told what the results answer, in the same shape, each time
+ *                    that changes; on opening it is `initial`, and is told
+ *                    only when these rows cannot be in the sort that asks for
+ *   notice           a line above the graph, about these results
+ *   onOpenRow(row)   follows a row to its page, for a source with `rowHref`
  */
-export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, setTimeRange, setToast, onOpenLink, onOpenTrace, incomingChip, onIncomingChipApplied }) {
+export default function TracesView({
+  source = TRACES_SOURCE, goHome, timeRange, setTimeRange, setToast, onOpenLink, onOpenTrace, incomingChip, onIncomingChipApplied,
+  initial, onApplied, notice, onOpenRow,
+}) {
+  const features = { ...FEATURES, ...source.features }
   // The span stream is read for the selected range, the same way the log stream
   // is — see LogsView. Facets count over the window's rows, so the number
   // beside each value describes what is actually on screen. The error samples
@@ -364,9 +446,13 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
   const volumeSeries = useMemo(() => source.bands.map(b => ({ ...b, color: bandColor(b) })), [source])
   const legendSeries = useMemo(() => [...volumeSeries].reverse(), [volumeSeries])
 
-  const [filters, setFilters] = useState({})
+  const [filters, setFilters] = useState(() => asSets(initial?.filters))
   const [selectedId, setSelectedId] = useState(null)
-  const [chips, setChips] = useState([])
+  const [chips, setChips] = useState(initial?.chips ?? [])
+  // Null is the table's own order, newest first, however it was spelled.
+  const [sort, setSort] = useState(() => (
+    initial?.sort && !(initial.sort.key === 'time' && initial.sort.dir === 'desc') ? initial.sort : null
+  ))
   const [runRequested, setRunRequested] = useState(false)
   const [recents, setRecents] = useState(source.initialRecents)
   const addRecent = useCallback((next) => {
@@ -433,6 +519,8 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
   }, [runRequested, runQuery])
 
   const isRunning = queryState.status === 'running'
+
+  const commitText = useRef(null)
 
   const queryDirty =
     chipsToString(effectiveChips) !== chipsToString(appliedChips)
@@ -570,7 +658,13 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
   }, [setToast])
 
   const parsePastedQuery = useCallback((raw) => {
-    const { conditions, pipes: pipeStages } = splitQuery(raw)
+    // Only what looks like a query is translated: a plain word that was pasted
+    // stays text.
+    const said = source.translateQuery && LOOKS_LIKE_QUERY.test(raw) ? source.translateQuery(raw) : raw
+    const { conditions, pipes: pipeStages } = splitQuery(said)
+    if (pipeStages.length && !features.pipes) {
+      return { ok: false, error: `${source.title} has no pipe stages. Paste only the filter part, before the first “|”.` }
+    }
     const parsed = tryParseConditions(conditions)
     if (!parsed.ok) return { ok: false, error: LOOKS_LIKE_QUERY.test(raw) ? parsed.error : null }
     const pipeRes = pipeStages.length ? parsePipes(pipeStages) : null
@@ -583,7 +677,7 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
         ? `Kept ${pipeRes.unsupported.map(n => `“${n}”`).join(', ')} as written — no builder control for ${pipeRes.unsupported.length > 1 ? 'those stages' : 'that stage'}.`
         : null
     return { ok: true, chips: parsed.chips, pipes: gotPipes ? pipeRes.pipes : null, notice }
-  }, [])
+  }, [features.pipes, source])
 
   const applyPastedPipes = useCallback((next) => {
     setPipes(next)
@@ -709,9 +803,14 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
 
   const getSet = key => filters[key] || new Set()
 
+  // What the query comes to where the source can count it (`exactFor`): the list,
+  // the count over it and the graph are then one answer, and nothing is estimated.
+  const exact = useMemo(() => source.exactFor?.(win, appliedChips, filters) ?? null, [source, win, appliedChips, filters])
+
   // Rows matching chips and facets but NOT the time window — the histogram is
   // built from these, so the chart keeps its shape while a zoom narrows the table.
   const chipFilteredRows = useMemo(() => {
+    if (exact) return exact.rows
     const active = Object.entries(filters).filter(([, set]) => set?.size)
     return spanRows.filter(s => {
       for (const [field, set] of active) {
@@ -720,7 +819,7 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
       if (appliedChips.length && !applyChipsToLog(s, appliedChips, source.getValue)) return false
       return true
     })
-  }, [source, spanRows, filters, appliedChips])
+  }, [source, spanRows, filters, appliedChips, exact])
 
   const effectivePipes = useMemo(() => withImpliedCount(appliedPipes), [appliedPipes])
   const livePipes = useMemo(() => withImpliedCount(pipes), [pipes])
@@ -814,6 +913,7 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
   // chart keeps a realistic silhouette while still agreeing with the filter —
   // see `filterVolume`. With nothing filtered the baseline is drawn untouched.
   const filteredVolume = useMemo(() => {
+    if (exact) return exact.volume
     const hasFilters = appliedChips.length > 0 || Object.values(filters).some(s => s?.size)
     if (!hasFilters) return volume
     return filterVolume({
@@ -824,10 +924,13 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
       allRows: spanRows,
       filteredRows: chipFilteredRows,
     })
-  }, [source, chipFilteredRows, spanRows, volume, win, filters, appliedChips])
+  }, [source, chipFilteredRows, spanRows, volume, win, filters, appliedChips, exact])
 
   // No time filter left to apply: the spans were read for this window.
   const filtered = chipFilteredRows
+  // "50 of 1,314 events" where the source counted more than it lists.
+  const matching = exact?.total ?? filtered.length
+  const listedOf = matching > filtered.length ? `${filtered.length.toLocaleString()} of ` : ''
   const visibleVolume = filteredVolume
 
   const streamScroll = useHeaderScrollSync()
@@ -889,6 +992,77 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
 
   const columns = useMemo(() => source.columnsFor(activeFields), [source, activeFields])
 
+  // The rows as the table lists them. Only a source with a column to sort by
+  // offers sorting, Time's included, and only one that asks for it draws its
+  // rows a step at a time: both arrive with a list too long to read as a stream.
+  const sortable = columns.some(c => c.sortBy)
+  // What was asked for is kept, for when these rows can be ordered by it.
+  const sortNow = useMemo(() => sortInUse(sort, columns, filtered), [sort, columns, filtered])
+  const listed = useMemo(() => sortRows(filtered, columns, sortNow), [filtered, columns, sortNow])
+  const revealed = useRevealRows(
+    source.reveal ? listed : NO_EXTRA_ROWS,
+    -1,
+    `${win.start}|${win.end}|${JSON.stringify([asLists(filters), sort])}|${appliedQuery}`,
+  )
+  const drawnRows = source.reveal ? revealed.rows : listed
+
+  // What the results answer, told to the page that keeps it in its URL. Compared
+  // as text, so opening on a link's own state reports nothing, unless the link
+  // names a sort these rows cannot be in.
+  const reported = useRef(null)
+  useEffect(() => {
+    if (!onApplied) return
+    const state = { filters: asLists(filters), chips: appliedChips, sort: sortNow }
+    const key = JSON.stringify([state.filters, chipsToString(appliedChips), sortNow])
+    const before = reported.current
+    reported.current = key
+    if (before === null ? sortNow !== sort : before !== key) onApplied(state)
+  }, [onApplied, filters, appliedChips, sort, sortNow])
+
+  const clearFilters = useCallback(() => {
+    setFilters({})
+    setChips([])
+    setRunRequested(true)
+  }, [])
+
+  const emptyState = () => {
+    const state = source.emptyFor({
+      filtered: appliedChips.length > 0 || Object.values(filters).some(s => s?.size),
+      total: spanRows.length,
+      win,
+    })
+    return (
+      <EmptyState
+        title={state.title}
+        description={state.text}
+        action={(state.clear || state.range || state.link) && (
+          state.clear
+            ? <button type="button" className="hbtn small" onClick={clearFilters}>Clear filters</button>
+            : state.range
+              ? <button type="button" className="hbtn small" onClick={() => wrappedSetTimeRange(state.range)}>{rangeLabel(state.range)}</button>
+              : <a className="hbtn small" href={state.link.href} target="_blank" rel="noopener noreferrer">{state.link.label}</a>
+        )}
+      />
+    )
+  }
+
+  // ---- refresh, for a source that offers it ----
+
+  const [refreshing, setRefreshing] = useState(false)
+  // The interval chosen in the bar's Auto control. The bar runs the timer; the
+  // page only remembers the choice while it is open, as Browser does.
+  const [autoRefresh, setAutoRefresh] = useState(0)
+  const refreshTimer = useRef(null)
+  const refresh = useCallback(() => {
+    clearTimeout(refreshTimer.current)
+    setRefreshing(true)
+    refreshTimer.current = setTimeout(() => setRefreshing(false), REFRESH_MS)
+  }, [])
+  useEffect(() => () => clearTimeout(refreshTimer.current), [])
+  const refreshProps = features.autoRefresh
+    ? { onRefresh: refresh, refreshing, autoRefresh, onAutoRefreshChange: setAutoRefresh }
+    : null
+
   const openTrace = useCallback((id) => {
     if (onOpenTrace) onOpenTrace(id)
     else onOpenLink?.({ view: 'traces', traceId: id })
@@ -911,13 +1085,15 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
   // leaving for the trace page, which the tab links to. The request is a new
   // object per click, so the drawer applies it even when already open, and a
   // plain click on a row (null) leaves whatever tab the reader is on. A
-  // dataset with no Waterfall tab still opens the trace page.
+  // dataset with no Waterfall tab, or whose rows open a page of their own and
+  // so have no drawer, opens the trace page.
+  const linked = typeof source.rowHref === 'function'
   const [drawerRequest, setDrawerRequest] = useState(null)
   const showTrace = useCallback((row, traceId) => {
-    if (!traceDatasource) { openTrace(traceId); return }
+    if (linked || !traceDatasource) { openTrace(traceId); return }
     setSelectedId(row.id)
     setDrawerRequest({ view: 'waterfall' })
-  }, [traceDatasource, openTrace])
+  }, [linked, traceDatasource, openTrace])
   const drawerTabs = useMemo(() => (traceDatasource ? [{
     id: 'waterfall',
     label: 'Waterfall',
@@ -936,6 +1112,7 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
       <PageBar
         timeRange={timeRange}
         setTimeRange={wrappedSetTimeRange}
+        {...refreshProps}
         actions={
           <div className="query-actions">
             <button
@@ -948,7 +1125,9 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
                   ? 'Save query'
                   : composedButUnrun
                     ? 'Run the query first — saving keeps the one you have run'
-                    : 'Add a filter or a pipe first — there is nothing to save yet'}
+                    : features.pipes
+                      ? 'Add a filter or a pipe first — there is nothing to save yet'
+                      : 'Add a filter first. There is nothing to save yet'}
               aria-label={savedAs ? `Saved as ${savedAs.name}` : 'Save query'}
               onClick={() => setSaveQueryOpen(o => !o)}
             >
@@ -1020,6 +1199,10 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
                 placeholder={source.placeholder}
                 freeTextNoun={source.freeTextNoun}
                 freeTextMeta={source.freeTextMeta}
+                enterCommitsFreeText={source.enterCommitsFreeText}
+                freeTextLead={source.freeTextLead}
+                quotedValues={source.quotedValues}
+                commitRef={commitText}
               />
               <button className="hbtn small icon-only" title="Query history" aria-label="Query history" onClick={() => setHistoryOpen(true)}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
@@ -1029,7 +1212,7 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
                 title={runBlocked || (isRunning ? 'Running…' : queryDirty ? 'Run query — the bar has changes the results do not show yet' : 'Run query')}
                 aria-label={isRunning ? 'Running query' : 'Run query'}
                 disabled={!!runBlocked || isRunning}
-                onClick={() => { addRecent(chips); runQuery() }}
+                onClick={() => { if (!commitText.current?.()) { addRecent(chips); runQuery() } }}
               >
                 {isRunning ? (
                   <svg className="run-spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg>
@@ -1051,20 +1234,22 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
                 </button>
                 {moreOpen && (
                   <div className="logs-more-menu" role="menu">
-                    <button role="menuitem" className="logs-more-item" onClick={() => { downloadCSV(filtered, source.csvColumns, source.csvPrefix); setMoreOpen(false) }}>
+                    <button role="menuitem" className="logs-more-item" onClick={() => { downloadCSV(filtered, source); setMoreOpen(false) }}>
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                       Download CSV
                     </button>
-                    <button
-                      role="menuitem"
-                      className="logs-more-item"
-                      aria-disabled={exploreDatasource ? undefined : true}
-                      title={exploreDatasource ? undefined : 'Mobile alerts aren\'t available yet'}
-                      onClick={exploreDatasource ? () => { openAlertEditor(); setMoreOpen(false) } : undefined}
-                    >
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 10a6 6 0 1112 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10 20a2 2 0 004 0"/><line x1="12" y1="2" x2="12" y2="4"/></svg>
-                      Create Alert
-                    </button>
+                    {features.alert && (
+                      <button
+                        role="menuitem"
+                        className="logs-more-item"
+                        aria-disabled={exploreDatasource ? undefined : true}
+                        title={exploreDatasource ? undefined : source.alertUnavailable}
+                        onClick={exploreDatasource ? () => { openAlertEditor(); setMoreOpen(false) } : undefined}
+                      >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 10a6 6 0 1112 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10 20a2 2 0 004 0"/><line x1="12" y1="2" x2="12" y2="4"/></svg>
+                        Create Alert
+                      </button>
+                    )}
                     {exploreDatasource && (
                       <button role="menuitem" className="logs-more-item" onClick={() => { openInExplore(); setMoreOpen(false) }}>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M16 8l-2.4 5.6L8 16l2.4-5.6z"/></svg>
@@ -1101,99 +1286,101 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
               </div>
             )}
 
-            <div className="pipe-toolbar">
-              <PipePill
-                ref={groupByPillRef}
-                icon={<Network />}
-                label="Group by"
-                active={groupByPopOpen}
-                onAddClick={() => setGroupByPopOpen(o => !o)}
-              >
-                {groupBy.map(field => (
-                  <PipePillChip
-                    key={field}
-                    title={`Grouping by ${field}`}
-                    onRemove={() => setGroupBy(prev => prev.filter(f => f !== field))}
-                  >
-                    {field}
-                  </PipePillChip>
-                ))}
-              </PipePill>
-              <PipePill
-                ref={aggPillRef}
-                icon={<Sigma />}
-                label="Aggregation"
-                active={aggPopOpen}
-                onAddClick={openCreateAggregation}
-              >
-                {statsFunctions.map(fn => (
-                  <PipePillChip
-                    key={fn.id}
-                    title={fullFn(fn)}
-                    active={editingFuncId === fn.id && aggPopOpen}
-                    onClick={() => openEditAggregation(fn.id)}
-                    onRemove={() => removeAggregation(fn.id)}
-                  >
-                    {summarizeFn(fn)}
-                  </PipePillChip>
-                ))}
-              </PipePill>
-              <PipePill
-                ref={mathPillRef}
-                icon={<Calculator />}
-                label="Math"
-                active={mathPopOpen && !editingMathId}
-                onAddClick={openCreateMath}
-              >
-                {mathPipes.map(mp => (
-                  <PipePillChip
-                    key={mp.id}
-                    title={mp.expression + (mp.as ? ` as ${mp.as}` : '')}
-                    active={editingMathId === mp.id && mathPopOpen}
-                    onClick={() => openEditMath(mp.id)}
-                    onRemove={() => removePipeById(mp.id)}
-                  >
-                    {mp.as || mp.expression || 'expr'}
-                  </PipePillChip>
-                ))}
-              </PipePill>
-              <PipePill
-                ref={orderPillRef}
-                icon={<ArrowUpDown />}
-                label="Order"
-                active={orderPopOpen}
-                addAffordance={sortPipe ? 'chevron' : 'plus'}
-                onAddClick={() => setOrderPopOpen(o => !o)}
-              >
-                {sortPipe && (
-                  <PipePillChip
-                    title={`Sort by ${sortPipe.field || '…'} ${sortPipe.dir === 'asc' ? 'ascending' : 'descending'}`}
-                    onClick={() => setOrderPopOpen(true)}
-                    onRemove={() => removePipeById(sortPipe.id)}
-                  >
-                    {sortPipe.field || '…'} {sortPipe.dir === 'asc' ? '↑' : '↓'}
-                  </PipePillChip>
-                )}
-              </PipePill>
-              <PipePill
-                ref={limitPillRef}
-                icon={<Hash />}
-                label="Limit"
-                active={limitPopOpen}
-                addAffordance={limitPipe ? 'chevron' : 'plus'}
-                onAddClick={() => setLimitPopOpen(o => !o)}
-              >
-                {limitPipe && (
-                  <PipePillChip
-                    title={`Return at most ${Number(limitPipe.n).toLocaleString()} rows`}
-                    onClick={() => setLimitPopOpen(true)}
-                    onRemove={() => removePipeById(limitPipe.id)}
-                  >
-                    {Number(limitPipe.n).toLocaleString()}
-                  </PipePillChip>
-                )}
-              </PipePill>
-            </div>
+            {features.pipes && (
+              <div className="pipe-toolbar">
+                <PipePill
+                  ref={groupByPillRef}
+                  icon={<Network />}
+                  label="Group by"
+                  active={groupByPopOpen}
+                  onAddClick={() => setGroupByPopOpen(o => !o)}
+                >
+                  {groupBy.map(field => (
+                    <PipePillChip
+                      key={field}
+                      title={`Grouping by ${field}`}
+                      onRemove={() => setGroupBy(prev => prev.filter(f => f !== field))}
+                    >
+                      {field}
+                    </PipePillChip>
+                  ))}
+                </PipePill>
+                <PipePill
+                  ref={aggPillRef}
+                  icon={<Sigma />}
+                  label="Aggregation"
+                  active={aggPopOpen}
+                  onAddClick={openCreateAggregation}
+                >
+                  {statsFunctions.map(fn => (
+                    <PipePillChip
+                      key={fn.id}
+                      title={fullFn(fn)}
+                      active={editingFuncId === fn.id && aggPopOpen}
+                      onClick={() => openEditAggregation(fn.id)}
+                      onRemove={() => removeAggregation(fn.id)}
+                    >
+                      {summarizeFn(fn)}
+                    </PipePillChip>
+                  ))}
+                </PipePill>
+                <PipePill
+                  ref={mathPillRef}
+                  icon={<Calculator />}
+                  label="Math"
+                  active={mathPopOpen && !editingMathId}
+                  onAddClick={openCreateMath}
+                >
+                  {mathPipes.map(mp => (
+                    <PipePillChip
+                      key={mp.id}
+                      title={mp.expression + (mp.as ? ` as ${mp.as}` : '')}
+                      active={editingMathId === mp.id && mathPopOpen}
+                      onClick={() => openEditMath(mp.id)}
+                      onRemove={() => removePipeById(mp.id)}
+                    >
+                      {mp.as || mp.expression || 'expr'}
+                    </PipePillChip>
+                  ))}
+                </PipePill>
+                <PipePill
+                  ref={orderPillRef}
+                  icon={<ArrowUpDown />}
+                  label="Order"
+                  active={orderPopOpen}
+                  addAffordance={sortPipe ? 'chevron' : 'plus'}
+                  onAddClick={() => setOrderPopOpen(o => !o)}
+                >
+                  {sortPipe && (
+                    <PipePillChip
+                      title={`Sort by ${sortPipe.field || '…'} ${sortPipe.dir === 'asc' ? 'ascending' : 'descending'}`}
+                      onClick={() => setOrderPopOpen(true)}
+                      onRemove={() => removePipeById(sortPipe.id)}
+                    >
+                      {sortPipe.field || '…'} {sortPipe.dir === 'asc' ? '↑' : '↓'}
+                    </PipePillChip>
+                  )}
+                </PipePill>
+                <PipePill
+                  ref={limitPillRef}
+                  icon={<Hash />}
+                  label="Limit"
+                  active={limitPopOpen}
+                  addAffordance={limitPipe ? 'chevron' : 'plus'}
+                  onAddClick={() => setLimitPopOpen(o => !o)}
+                >
+                  {limitPipe && (
+                    <PipePillChip
+                      title={`Return at most ${Number(limitPipe.n).toLocaleString()} rows`}
+                      onClick={() => setLimitPopOpen(true)}
+                      onRemove={() => removePipeById(limitPipe.id)}
+                    >
+                      {Number(limitPipe.n).toLocaleString()}
+                    </PipePillChip>
+                  )}
+                </PipePill>
+              </div>
+            )}
 
             <SaveQueryPopover
               anchorRef={saveQueryBtnRef}
@@ -1208,60 +1395,62 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
                 ? composeQuery(chipsToString(updatable.chips ?? []), withImpliedCount(updatable.pipes ?? []))
                 : null}
             />
-            <AggregationPopover
-              anchorRef={aggPillRef}
-              open={aggPopOpen}
-              onClose={closeAggregation}
-              onSave={upsertAggregation}
-              initial={editingFunc}
-              allFields={aggAllFields}
-              numericFields={aggNumericFields}
-            />
-            <GroupByPopover
-              anchorRef={groupByPillRef}
-              open={groupByPopOpen}
-              onClose={() => setGroupByPopOpen(false)}
-              fields={source.fieldCatalog}
-              selected={groupBy}
-              onChange={setGroupBy}
-            />
-            <OrderPopover
-              anchorRef={orderPillRef}
-              open={orderPopOpen}
-              onClose={() => setOrderPopOpen(false)}
-              pipe={sortPipe}
-              onChange={(patch) => setPipes(prev => {
-                const idx = prev.findIndex(p => p.kind === 'sort')
-                if (idx === -1) return [...prev, newSortPipe({ field: '', dir: 'desc', ...patch })]
-                const next = [...prev]
-                next[idx] = { ...next[idx], ...patch }
-                return next
-              })}
-              onRemove={() => setPipes(prev => prev.filter(p => p.kind !== 'sort'))}
-              fieldOptions={orderFieldOptions}
-            />
-            <LimitPopover
-              anchorRef={limitPillRef}
-              open={limitPopOpen}
-              onClose={() => setLimitPopOpen(false)}
-              pipe={limitPipe}
-              onChange={(patch) => setPipes(prev => {
-                const idx = prev.findIndex(p => p.kind === 'limit')
-                if (idx === -1) return [...prev, newLimitPipe({ n: 100, ...patch })]
-                const next = [...prev]
-                next[idx] = { ...next[idx], ...patch }
-                return next
-              })}
-              onRemove={() => setPipes(prev => prev.filter(p => p.kind !== 'limit'))}
-            />
-            <MathPopover
-              anchorRef={mathPillRef}
-              open={mathPopOpen}
-              onClose={closeMath}
-              onSave={upsertMathPipe}
-              initial={editingMath}
-              availableNames={mathAvailableNames}
-            />
+            {features.pipes && (<>
+              <AggregationPopover
+                anchorRef={aggPillRef}
+                open={aggPopOpen}
+                onClose={closeAggregation}
+                onSave={upsertAggregation}
+                initial={editingFunc}
+                allFields={aggAllFields}
+                numericFields={aggNumericFields}
+              />
+              <GroupByPopover
+                anchorRef={groupByPillRef}
+                open={groupByPopOpen}
+                onClose={() => setGroupByPopOpen(false)}
+                fields={source.fieldCatalog}
+                selected={groupBy}
+                onChange={setGroupBy}
+              />
+              <OrderPopover
+                anchorRef={orderPillRef}
+                open={orderPopOpen}
+                onClose={() => setOrderPopOpen(false)}
+                pipe={sortPipe}
+                onChange={(patch) => setPipes(prev => {
+                  const idx = prev.findIndex(p => p.kind === 'sort')
+                  if (idx === -1) return [...prev, newSortPipe({ field: '', dir: 'desc', ...patch })]
+                  const next = [...prev]
+                  next[idx] = { ...next[idx], ...patch }
+                  return next
+                })}
+                onRemove={() => setPipes(prev => prev.filter(p => p.kind !== 'sort'))}
+                fieldOptions={orderFieldOptions}
+              />
+              <LimitPopover
+                anchorRef={limitPillRef}
+                open={limitPopOpen}
+                onClose={() => setLimitPopOpen(false)}
+                pipe={limitPipe}
+                onChange={(patch) => setPipes(prev => {
+                  const idx = prev.findIndex(p => p.kind === 'limit')
+                  if (idx === -1) return [...prev, newLimitPipe({ n: 100, ...patch })]
+                  const next = [...prev]
+                  next[idx] = { ...next[idx], ...patch }
+                  return next
+                })}
+                onRemove={() => setPipes(prev => prev.filter(p => p.kind !== 'limit'))}
+              />
+              <MathPopover
+                anchorRef={mathPillRef}
+                open={mathPopOpen}
+                onClose={closeMath}
+                onSave={upsertMathPipe}
+                initial={editingMath}
+                availableNames={mathAvailableNames}
+              />
+            </>)}
 
             <div className="logs-query-preview">
               <span className="qb-preview-label">Generated Query</span>
@@ -1278,45 +1467,51 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
                   <ChartExpandButton title={graphExpand.title} label="Expand graph" className="hbtn small" view={graphExpand.view} />
                 )}
                 <FieldsDropdown fields={source.allFields} activeFields={activeFields} setActiveFields={setActiveFields} />
-                <div className="live-toggle">
-                  <button
-                    className={`live-btn${live === 'on' ? ' active' : live === 'pause' ? ' paused' : ''}`}
-                    onClick={() => setLive(live === 'off' ? 'on' : 'off')}
-                    title={live === 'off' ? 'Start live stream' : 'Stop live stream'}
-                  >
-                    <span className={`live-dot${live === 'on' ? ' on' : live === 'pause' ? ' paused' : ''}`} />
-                    {live === 'off' ? 'Live' : live === 'on' ? 'Live' : 'Paused'}
-                  </button>
-                  {live !== 'off' && (
+                {features.live && (
+                  <div className="live-toggle">
                     <button
-                      className="live-action-btn"
-                      onClick={() => setLive(live === 'on' ? 'pause' : 'on')}
-                      title={live === 'on' ? 'Pause live stream' : 'Resume live stream'}
+                      className={`live-btn${live === 'on' ? ' active' : live === 'pause' ? ' paused' : ''}`}
+                      onClick={() => setLive(live === 'off' ? 'on' : 'off')}
+                      title={live === 'off' ? 'Start live stream' : 'Stop live stream'}
                     >
-                      {live === 'on' ? (
-                        <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
-                      ) : (
-                        <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21"/></svg>
-                      )}
+                      <span className={`live-dot${live === 'on' ? ' on' : live === 'pause' ? ' paused' : ''}`} />
+                      {live === 'off' ? 'Live' : live === 'on' ? 'Live' : 'Paused'}
                     </button>
-                  )}
-                </div>
+                    {live !== 'off' && (
+                      <button
+                        className="live-action-btn"
+                        onClick={() => setLive(live === 'on' ? 'pause' : 'on')}
+                        title={live === 'on' ? 'Pause live stream' : 'Resume live stream'}
+                      >
+                        {live === 'on' ? (
+                          <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                        ) : (
+                          <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21"/></svg>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
               <div className="logs-controls-right">
-                <span className="span-count">{filtered.length.toLocaleString()} {filtered.length === 1 ? source.noun.one : source.noun.many}</span>
-                <button className="hbtn small" onClick={() => downloadCSV(filtered, source.csvColumns, source.csvPrefix)} title="Download as CSV">
+                <span className="span-count" title={listedOf ? `${filtered.length.toLocaleString()} of them are listed. The graph counts them all.` : undefined}>
+                  {listedOf}{matching.toLocaleString()} {matching === 1 ? source.noun.one : source.noun.many}
+                </span>
+                <button className="hbtn small" onClick={() => downloadCSV(filtered, source)} title="Download as CSV">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                   CSV
                 </button>
-                <button
-                  className="hbtn small"
-                  aria-disabled={exploreDatasource ? undefined : true}
-                  onClick={exploreDatasource ? openAlertEditor : undefined}
-                  title={exploreDatasource ? 'Create an alert rule from this query' : 'Mobile alerts aren\'t available yet'}
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 10a6 6 0 1112 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10 20a2 2 0 004 0"/><line x1="12" y1="2" x2="12" y2="4"/></svg>
-                  Alert
-                </button>
+                {features.alert && (
+                  <button
+                    className="hbtn small"
+                    aria-disabled={exploreDatasource ? undefined : true}
+                    onClick={exploreDatasource ? openAlertEditor : undefined}
+                    title={exploreDatasource ? 'Create an alert rule from this query' : source.alertUnavailable}
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 10a6 6 0 1112 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10 20a2 2 0 004 0"/><line x1="12" y1="2" x2="12" y2="4"/></svg>
+                    Alert
+                  </button>
+                )}
                 {exploreDatasource && (
                   <button className="hbtn small" onClick={openInExplore} title="Chart this query in Explore">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M16 8l-2.4 5.6L8 16l2.4-5.6z"/></svg>
@@ -1342,15 +1537,22 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
               </div>
             )}
 
-            <div className={`logs-results${isRunning ? ' is-stale' : ''}`} aria-busy={isRunning}>
+            <div className={`logs-results${isRunning || refreshing ? ' is-stale' : ''}`} aria-busy={isRunning || refreshing}>
               {showsVolume ? (<>
+                {notice}
                 {graphVisible && drawVolume()}
 
                 <div className="logs-stream-head-scroll" ref={streamScroll.headRef} onWheel={streamScroll.onHeadWheel}>
                   <div className="logs-stream-head span-head">
                     <div className="log-fixed-cols">
                       <span className="lh-bar-spacer" />
-                      <span className="lh-time">Time</span>
+                      <span className="lh-time">
+                        <HeadLabel
+                          label="Time"
+                          dir={sortNow ? (sortNow.key === 'time' ? sortNow.dir : null) : 'desc'}
+                          onSort={sortable ? () => setSort(nextSort(sortNow, 'time')) : undefined}
+                        />
+                      </span>
                     </div>
                     {columns.map(c => (
                       <span
@@ -1358,7 +1560,12 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
                         className={`span-cell${c.grow ? ' grow' : ''}${c.align === 'right' ? ' right' : ''}`}
                         style={{ width: c.width }}
                       >
-                        {c.label}
+                        <HeadLabel
+                          label={c.label}
+                          dir={sortNow?.key === c.key ? sortNow.dir : null}
+                          blocked={c.sortBlocked?.(filtered)}
+                          onSort={c.sortBy ? () => setSort(cur => nextSort(cur, c.key)) : undefined}
+                        />
                       </span>
                     ))}
                   </div>
@@ -1366,32 +1573,48 @@ export default function TracesView({ source = TRACES_SOURCE, goHome, timeRange, 
 
                 <div className="logs-stream-wrap">
                   <div className="logs-stream" data-log-content ref={streamScroll.bodyRef} onScroll={streamScroll.onBodyScroll}>
-                    {filtered.length === 0 && (
+                    {filtered.length === 0 && (source.emptyFor ? emptyState() : (
                       <div className="err-empty">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="10"/></svg>
                         <div>{source.emptyText}</div>
                       </div>
-                    )}
-                    {filtered.map(row => (
+                    ))}
+                    {drawnRows.map(row => (
                       <div
                         key={row.id}
-                        className={`log-row span-row${selectedId === row.id ? ' selected' : ''}`}
-                        onClick={() => {
-                          if (window.getSelection()?.isCollapsed !== false) { setSelectedId(row.id); setDrawerRequest(null) }
-                        }}
+                        className={`log-row span-row${linked ? ' is-link' : ''}${selectedId === row.id ? ' selected' : ''}`}
+                        onClick={linked
+                          // The link below covers the row. What still lands here
+                          // is a click on a cell lifted over it for its hover
+                          // text (data-over), and that opens the row as well.
+                          ? (e) => { if (isPlainClick(e) && !e.target.closest('a, button')) onOpenRow?.(row) }
+                          : () => {
+                            if (window.getSelection()?.isCollapsed !== false) { setSelectedId(row.id); setDrawerRequest(null) }
+                          }}
                       >
+                        {linked && (
+                          <a
+                            className="span-row-link"
+                            href={source.rowHref(row)}
+                            aria-label={source.rowLabel?.(row) ?? `${row.service}, ${row.dateStr} ${row.timeStr}`}
+                            onClick={(e) => { if (isPlainClick(e)) { e.preventDefault(); onOpenRow?.(row) } }}
+                          />
+                        )}
                         <div className="log-fixed-cols">
-                          <span className={`log-lvl-bar span-bar-${source.statusForRow(row)}`} />
+                          {source.barColor
+                            ? <span className="log-lvl-bar" style={{ background: source.barColor(row) }} />
+                            : <span className={`log-lvl-bar span-bar-${source.statusForRow(row)}`} />}
                           <span className="log-time">
                             <span className="log-date">{row.dateStr}</span>
                             <span className="log-hhmm">{row.timeStr}</span>
                           </span>
                         </div>
                         {columns.map(c => (
-                          <SpanCell key={c.key} col={c} row={row} source={source} onShowTrace={showTrace} onFilter={filterTo} />
+                          <SpanCell key={c.key} col={c} row={row} source={source} onShowTrace={showTrace} onFilter={filterTo} onOpenPage={onOpenLink} />
                         ))}
                       </div>
                     ))}
+                    {source.reveal && revealed.sentinel}
                   </div>
                 </div>
               </>) : (

@@ -11,7 +11,9 @@ import { templateDisplay } from '@/utils/alerts/template'
 import { muteCovering, nextMute } from '@/utils/alerts/routing'
 import { integrationIcon } from './integrationIcons'
 import { baseQueryOf } from './handoffs'
-import { clockText, managedNote, SLO_EDIT_REASON } from './rulePage'
+import { clockText, managedNote } from './rulePage'
+import { sloHref } from './links'
+import { ManagedNote } from '@/components/alerts/shared'
 
 const OP_WORDS = { '=': 'equals', '!=': 'not equals', '=~': 'in', '!~': 'not in' }
 
@@ -137,7 +139,7 @@ function scheduleState(intervals, nowSec) {
  * windows, every snooze active or scheduled), its tags and annotations, who
  * may edit it, and the way into the editor.
  */
-export default function RuleDefinition({ view, nowSec, muteGroups = [], lookups = {}, onEdit, onUnsnooze, onBlocked }) {
+export default function RuleDefinition({ view, nowSec, muteGroups = [], lookups = {}, onEdit, onUnsnooze, onBlocked, goTo }) {
   const slo = view.managedBy?.kind === 'slo'
   const source = DATASOURCES.find(d => d.id === view.datasource)?.label ?? view.datasource
   const ops = view.kind === 'anomaly' ? ANOMALY_OPERATORS : STATIC_OPERATORS
@@ -170,13 +172,13 @@ export default function RuleDefinition({ view, nowSec, muteGroups = [], lookups 
   return (
     <div className="alr-definition">
       <div className="alr-def-bar">
-        <p className="alr-muted">{note ?? 'This is the rule as saved. The editor changes it.'}</p>
+        <p className="alr-muted">{note ? <ManagedNote note={note} goTo={goTo} /> : 'This is the rule as saved. The editor changes it.'}</p>
         {slo ? (
-          <button type="button" className="hbtn small is-inert" aria-disabled="true" title={SLO_EDIT_REASON} onClick={() => onBlocked?.(SLO_EDIT_REASON)}>
+          <a className="hbtn small" href={sloHref(view.managedBy)} onClick={goTo?.(sloHref(view.managedBy))} title="Its target and receivers, on the SLO page">
             <ExternalLink aria-hidden="true" />Edit in SLO
-          </button>
+          </a>
         ) : view.readonly ? (
-          <button type="button" className="hbtn small is-inert" aria-disabled="true" title="This rule is read-only" onClick={() => onBlocked?.('This rule is read-only')}>
+          <button type="button" className="hbtn small" aria-disabled="true" title="This rule is read-only" onClick={() => onBlocked?.('This rule is read-only')}>
             <Pencil aria-hidden="true" />Edit
           </button>
         ) : (

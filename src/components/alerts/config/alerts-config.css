@@ -91,7 +91,3 @@
 .cfg-type:hover { color: var(--text-primary); border-color: var(--border-strong); }
 .cfg-type svg { width: 14px; height: 14px; flex: none; }
 .cfg-type.is-disabled { opacity: .45; cursor: not-allowed; }
-
-/* A dialog asked from inside a drawer sits beside it in the DOM, and this
-   layer lifts it over the drawer (z-index 599). */
-.cfg-dialog-layer { position: relative; z-index: 700; }

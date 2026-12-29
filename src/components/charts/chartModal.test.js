@@ -37,7 +37,12 @@ test('an earlier window keeps the current one\'s shape, bucket for bucket, for e
       w.buckets.forEach((b, i) => {
         assert.equal(b.i, win.buckets[i].i)
         assert.equal(b.t, win.buckets[i].t - sec)
-        assert.equal(b.durMin, win.buckets[i].durMin)
+        // The bucket holding now counts the minutes that have passed of it, in
+        // whichever of the two windows holds it. Every other is as long in both.
+        const passed = t => (t < win.nowSec && t + win.step > win.nowSec ? (win.nowSec - t) / 60 : null)
+        const holdsNow = passed(b.t) != null || passed(win.buckets[i].t) != null
+        const whole = Math.min(win.step, win.end - win.buckets[i].t) / 60
+        assert.equal(b.durMin, holdsNow ? Math.min(whole, passed(b.t) ?? whole) : win.buckets[i].durMin, `${value} − ${sec}s: bucket ${i}`)
       })
     }
   }

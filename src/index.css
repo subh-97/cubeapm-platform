@@ -522,9 +522,16 @@ a { color: inherit; }
   font-size: 12.5px; font-weight: 500; color: var(--text-secondary);
   border-left: 2px solid transparent;
 }
+/* A source is a button drawn as a row: the full width, its name at the left,
+   and its count in the page's tabular figures, which a button drops. */
+.svc-sidebar button { width: 100%; text-align: left; font-variant-numeric: inherit; }
+.svc-sidebar button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .svc-sidebar-item:hover { background: var(--panel); color: var(--text-primary); }
 .svc-sidebar-item.active { background: var(--brand-muted); color: var(--brand-on-muted); border-left-color: var(--brand); }
 .svc-sidebar-item.disabled { opacity: .45; cursor: default; }
+/* With focus, its icon and name fade instead of the row, so the ring keeps its strength. */
+.svc-sidebar-item.disabled:focus-visible { opacity: 1; }
+.svc-sidebar-item.disabled:focus-visible > * { opacity: .45; }
 .svc-sidebar-item.disabled:hover { background: none; color: var(--text-secondary); }
 .svc-sidebar-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .svc-sidebar-count { font-size: 10px; color: var(--text-muted); background: var(--panel); padding: 1px 6px; border-radius: 99px; flex-shrink: 0; }
@@ -942,8 +949,8 @@ tbody tr:hover { background: var(--panel-2); }
   margin-left: 3px; font-family: var(--font-sans); font-size: max(10px, calc(var(--fit, 1) * 13px));
   font-weight: 400; letter-spacing: normal; color: var(--text-secondary);
 }
-/* All KPI card numerics render in primary text; the border accent (.kpi-card.critical / .warning) and the kpi-chip
- * carry the severity signal instead. The mock data would otherwise paint most cards red. */
+/* All KPI card numerics render in primary text; the kpi-chip carries the
+ * severity signal instead. The mock data would otherwise paint most cards red. */
 
 /* incident banner */
 .incident-banner {
@@ -1014,6 +1021,17 @@ tbody tr:hover { background: var(--panel-2); }
  * while the row's own negative margins keep the hit area the size it was. */
 .drill2-row > .drill2-go-btn { margin-top: 0; }
 .drill2-label { flex: 1; min-width: 0; font-size: 11.5px; color: var(--text-secondary); overflow-wrap: anywhere; }
+/* In a legend that isolates, the name is a button. It is drawn as the text it
+   was: everything a button brings of its own is given back, and only the
+   keyboard's focus ring is added. */
+button.drill2-label {
+  appearance: none; margin: 0; padding: 0; border: 0; background: none;
+  font-weight: inherit; font-variant: inherit; font-feature-settings: inherit;
+  line-height: inherit; letter-spacing: inherit;
+  text-align: left; white-space: normal; cursor: inherit;
+}
+button.drill2-label:not(.mono) { font-family: inherit; }
+button.drill2-label:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 2px; }
 .drill2-val { font-size: 12px; font-weight: 600; color: var(--text-primary); white-space: nowrap; }
 .drill2-unit { font-size: 10px; font-weight: 400; color: var(--text-muted); margin-left: 1px; font-family: inherit; }
 .drill2-total { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border-subtle); margin-top: 2px; cursor: default; }
@@ -1593,6 +1611,9 @@ tbody tr:hover { background: var(--panel-2); }
 /* 'link' variant — own line beneath the meta row, appears only once something is selected. */
 .facet-opt { display: flex; align-items: center; gap: 8px; padding: 4px 12px; cursor: pointer; font-size: 11px; }
 .facet-opt:hover { background: var(--panel-2); }
+/* A breakdown rather than a filter (FacetGroup readOnly): nothing to press. */
+.facet-opt.is-static { cursor: default; }
+.facet-opt.is-static:hover { background: none; }
 .facet-opt input { accent-color: var(--brand); flex-shrink: 0; }
 .facet-opt-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; }
 .facet-opt-count { font-size: 10px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; flex-shrink: 0; }
@@ -2133,6 +2154,12 @@ tbody tr:hover { background: var(--panel-2); }
 }
 .qb-ov-foot kbd + kbd { margin-left: 2px; }
 .hbtn:disabled { opacity: 0.38; cursor: not-allowed; }
+/* Unavailable but still saying why on hover or a press: aria-disabled rather
+   than disabled, which would swallow both. A primary one has a held look of its
+   own where it is used, so a drawer's Save stays readable while something is
+   missing. */
+.hbtn[aria-disabled="true"]:where(:not(.primary)) { opacity: .45; cursor: not-allowed; }
+.hbtn[aria-disabled="true"]:where(:not(.primary)):hover { color: var(--text-secondary); border-color: var(--border-subtle); }
 .hbtn.small { padding: 4px 10px; font-size: 10.5px; }
 
 /* Icon-only buttons in the query bar are square. aspect-ratio derives the
@@ -2436,6 +2463,30 @@ tbody tr:hover { background: var(--panel-2); }
 .span-trace-link[data-link="trace"] { display: inline-flex; align-items: center; gap: 4px; }
 .span-trace-link[data-link="trace"] .span-trace-id { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .span-trace-link[data-link="trace"] svg { flex-shrink: 0; }
+
+/* A row that is a link to its own page. The link is laid over the whole row, so
+   a middle click or "open in new tab" works from any cell, and it lies under
+   the sticky gutter, which has nothing to press and lets clicks through to it.
+   What leads elsewhere, and a cell marked data-over for its hover text, is
+   lifted over the link. The link is the row's first child, so the column after
+   the gutter has to be told again that it draws no rule. */
+.span-row.is-link { position: relative; }
+.span-row.is-link > .span-row-link {
+  position: absolute; inset: 0; z-index: 0; margin: 0; padding: 0; border: 0;
+}
+.span-row-link:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.span-row-link:focus-visible + .log-fixed-cols .log-hhmm { color: var(--brand); }
+.span-row.is-link > .log-fixed-cols { pointer-events: none; }
+.span-row.is-link > .log-fixed-cols + .span-cell { align-self: center; margin: 0; padding: 0; border: 0; }
+.span-row.is-link :is(button, a:not(.span-row-link), [data-over]) { position: relative; z-index: 1; }
+
+/* A header that sorts, in the span table's head: the shared header button with
+   its arrow beside the label. Under .span-head, to stand over that button's own
+   `all: unset`, which a later stylesheet brings. */
+.span-head .span-sort { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; cursor: pointer; }
+.span-head .span-sort:hover { color: var(--text-primary); }
+.span-head .span-sort:hover .sortable-th-arrow { opacity: .9; }
+.span-head .span-sort.is-blocked { cursor: default; color: inherit; }
 
 /* Severity gutter. UNSET is "nothing went wrong", not "healthy service", so it
    sits at the same low weight the info bar has on the log stream rather than
@@ -3768,6 +3819,14 @@ button.pipe-pill-chip-body:hover { color: var(--brand); }
 .infra-back svg { width: 14px; height: 14px; }
 .infra-back:hover { color: var(--text-primary); border-color: var(--border-strong); }
 .infra-back:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+/* A name in a table that opens its page: a link to look at only under the
+   pointer, since the whole row opens it too and a column of blue underlines
+   would outshout the figures beside it. */
+.infra-row-link { color: inherit; text-decoration: none; }
+.infra-row-link:hover { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
+.infra-row-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 2px; }
+/* What sits at the far end of a strip that starts with a picker. */
+.infra-strip-end { margin-left: auto; }
 
 /* Containers table (Pod detail) */
 .k8s-containers-table { background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius-lg); overflow: hidden; margin-bottom: 20px; }
@@ -3839,6 +3898,12 @@ button.pipe-pill-chip-body:hover { color: var(--brand); }
 .rt-scope.is-revealed { transform: translateY(0); transition: transform 240ms ease-out; box-shadow: 0 2px 8px rgba(15,23,42,.06); }
 .rt-scope-what { font-weight: 600; color: var(--text-primary); }
 .rt-scope-host { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; font-weight: 500; color: var(--text-primary); }
+.rt-scope-detail { color: var(--text-muted); }
+/* What goes on from here, then the way back, at the strip's right end. */
+.rt-scope-end { display: inline-flex; align-items: center; gap: 14px; margin-left: auto; white-space: nowrap; }
+.rt-scope-end :is(a, .rt-scope-link) { color: var(--brand); text-decoration: none; }
+.rt-scope-end :is(a, .rt-scope-link):hover { text-decoration: underline; text-underline-offset: 2px; }
+.rt-scope-end :is(a, .rt-scope-link):focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 2px; }
 .rt-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px;
   padding: 9px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--panel);
   font-size: 11.5px; color: var(--text-secondary); }
@@ -3923,6 +3988,10 @@ button.pipe-pill-chip-body:hover { color: var(--brand); }
 .card-menu-item svg { width: 14px; height: 14px; flex-shrink: 0; color: var(--text-muted); }
 .card-menu-item:hover, .card-menu-item.hl { background: var(--panel-2); color: var(--text-primary); }
 .card-menu-item:hover svg, .card-menu-item.hl svg { color: var(--text-secondary); }
+/* Offered, but not here; its title says why. */
+.card-menu-item.disabled { opacity: .5; cursor: not-allowed; }
+.card-menu-item.disabled:hover { background: none; color: var(--text-secondary); }
+.card-menu-item.disabled:hover svg { color: var(--text-muted); }
 .card-menu-sep { height: 1px; margin: 4px 0; background: var(--border-subtle); }
 
 /* ============ filter selects ============ */
@@ -4548,42 +4617,6 @@ button.pipe-pill-chip-body:hover { color: var(--brand); }
 .tw-row-link:hover td { background: var(--panel); }
 .tw-row-link:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 
-/* ---- profiles ----
-   A profile window is tens of seconds wide and the trace is milliseconds
-   inside it, so the header says which window before the table says what was
-   hot in it. Without that line the percentages read as percentages of the
-   request, which they are not. */
-.tw-prof-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 8px 10px; border-bottom: 1px solid var(--border-subtle);
-}
-.tw-prof-narrow {
-  display: flex; align-items: center; gap: 7px; min-width: 0;
-  font-size: 12px; color: var(--text-secondary); cursor: pointer;
-}
-.tw-prof-narrow.is-off { cursor: default; color: var(--text-muted); }
-.tw-prof-narrow input { accent-color: var(--brand); cursor: inherit; }
-.tw-prof-narrow .dim {
-  color: var(--text-muted); min-width: 0;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.tw-prof-count { flex-shrink: 0; font-size: 11.5px; color: var(--text-muted); }
-.tw-prof-sub { padding: 8px 10px 0; font-size: 11px; color: var(--text-muted); }
-.tw-prof-sub .sep { margin: 0 7px; opacity: .5; }
-/* The percentage column doubles as the chart. The track is a fixed width so
-   the bars are comparable down the column — scaled to the cell they would each
-   be measured against a different ruler. */
-.tw-prof-meter { display: flex; align-items: center; justify-content: flex-end; gap: 9px; }
-.tw-prof-track {
-  flex-shrink: 0; width: 64px; height: 6px; border-radius: 3px;
-  background: var(--panel); overflow: hidden;
-}
-.tw-prof-bar {
-  display: block; height: 100%; border-radius: 3px;
-  background: color-mix(in srgb, var(--brand) 62%, transparent);
-}
-.tw-prof-num { min-width: 46px; }
-
 /* ---- stack trace ---- */
 /* The type is a second target inside a row that is already a target, so it
    has to look like one: the icon is what says a click here opens something
@@ -4851,6 +4884,8 @@ button.pipe-pill-chip-body:hover { color: var(--brand); }
    differently depending on which statuses it happened to cover. */
 .health-strip { position: relative; cursor: crosshair; }
 .health-strip.is-focusing { cursor: ew-resize; }
+/* A strip that only shows: nothing to drag, so no crosshair to say there is. */
+.health-strip.is-still { cursor: inherit; }
 .health-focus-band {
   position: absolute; top: -2px; bottom: -2px;
   border: 1px solid rgb(var(--c-brand) / .6);

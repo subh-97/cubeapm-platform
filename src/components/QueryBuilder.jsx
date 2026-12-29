@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect, useRef, useMemo, useCallback } from 'react'
+import { Fragment, useState, useEffect, useImperativeHandle, useRef, useMemo, useCallback } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { logRows } from '@/data/observability'
 import {
@@ -7,7 +7,7 @@ import {
   concatWithAnd,
 } from '@/utils/queryTree'
 import {
-  splitField, resolveOperator, buildChip, isCommittable, interpret, isKnownField,
+  splitField, resolveOperator, buildChip, isCommittable, interpret, isKnownField, isQuoteOpen, unquoted,
   matchConnector, CONNECTORS, deriveFreeText, isComparison, normalizeComparisonValue, comparisonError,
 } from '@/utils/typedQuery'
 import { keyOf, matchSaved } from '@/utils/savedQueries'
@@ -146,6 +146,10 @@ const COLON_CONTAINS_OPERATORS = Object.fromEntries(Object.entries(OPERATORS).ma
   }),
 ]))
 
+// The operators whose value is one plain string, which production's queries write
+// in quotes. A regular expression may well hold quotes of its own.
+const QUOTABLE_OPS = new Set(['word', 'eq', 'neq', 'contains', 'prefix'])
+
 // Every category an operator can carry must be listed: the picker sorts by
 // this order and draws only the categories named here, so an unknown one would
 // sort first and never be drawn.
@@ -156,12 +160,14 @@ const CATEGORY_ORDER = ['Equality', 'Range', 'List', 'Text', 'Pattern', 'Presenc
 // entry at all on some log shapes. Callers inside the component pass the map
 // they resolved from their own dataset, and the operator tables their `:`
 // reading uses; the defaults keep the module-level helpers usable on their own.
-function opSetFor(field, byName = FIELD_BY_NAME, operators = OPERATORS) {
+//
+// An entry can name the only operators to offer (`ops`), where the page could
+// not answer the others quickly. One written by hand is still read.
+// eslint-disable-next-line react-refresh/only-export-components -- exported for the tests
+export function opSetFor(field, byName = FIELD_BY_NAME, operators = OPERATORS) {
   const meta = byName[field]
-  if (!meta) return operators.string
-  if (meta.highCard) return operators.highCard
-  if (meta.type === 'keyword') return operators.keyword
-  return operators.string
+  const set = operators[meta?.highCard ? 'highCard' : meta?.type === 'keyword' ? 'keyword' : 'string']
+  return meta?.ops ? set.filter(o => meta.ops.includes(o.op)) : set
 }
 
 // A comparison chip finds its meta on any field: the field's own set offers
@@ -702,6 +708,11 @@ export function landChips(chips, list, { editingPath = null, insertionPath = nul
  *   `freeTextLead`         the reading a bare term's free-text rows start
  *                          with, and so what Enter commits: 'phrase' unless
  *                          the page says otherwise
+ *   `commitRef`            is given a function for the page's own Run button to
+ *                          call first: it does what Enter does with typed free
+ *                          text, and says whether there was any
+ *   `quotedValues`         quotes round a whole typed value are how it is
+ *                          written, as in production's queries, not part of it
  *   `showValueCounts`      value rows show how often each value occurs
  *   `valueSuggestFields`   the fields whose values the field phase searches
  *                          as you type (the "Matching values" section)
@@ -718,7 +729,7 @@ export default function QueryBuilder({
   fieldCatalog = FIELD_CATALOG, rows = logRows, getValue = getFieldValue,
   placeholder = 'Type a field name (e.g. service, duration_ms) or free text',
   freeTextNoun = 'logs', freeTextMeta = 'Log message',
-  enterCommitsFreeText = false, showValueCounts = false, valueSuggestFields = null,
+  enterCommitsFreeText = false, commitRef, quotedValues = false, showValueCounts = false, valueSuggestFields = null,
   rowWeight = null, colonMatch = 'word', freeTextLead = 'phrase',
 }) {
   const fieldByName = useMemo(() => Object.fromEntries(fieldCatalog.map(f => [f.field, f])), [fieldCatalog])
@@ -900,7 +911,8 @@ export default function QueryBuilder({
         ? valueSource
         : { status: 'loading', items: [], error: null }
       const values = src.items || []
-      const filtered = q ? values.filter(v => v.value.toLowerCase().includes(q)) : values
+      const wanted = quotedValues ? q.replace(/^["']|["']$/g, '') : q
+      const filtered = wanted ? values.filter(v => v.value.toLowerCase().includes(wanted)) : values
 
       if (isMulti) {
         // Offer a "custom value" row when typed text isn't in the list yet.
@@ -952,7 +964,7 @@ export default function QueryBuilder({
       freeTextFirst: fac.length === 0, canGroup: !typed,
       connectors: conns, connectorsFirst: CONNECTORS.includes(typed),
     }
-  }, [text, phase, composing, needsTypedValue, isMulti, recents, savedQueries, exampleQueries, valueIndex, fieldCatalog, fieldByName, operators, chips.length, insertionPath, valueSource, freeTextLead])
+  }, [text, phase, composing, needsTypedValue, isMulti, recents, savedQueries, exampleQueries, valueIndex, fieldCatalog, fieldByName, operators, chips.length, insertionPath, valueSource, freeTextLead, quotedValues])
 
   const flatItems = useMemo(() => {
     if (suggestions.mode === 'fields') {
@@ -1185,7 +1197,11 @@ export default function QueryBuilder({
     if (!composing?.op || !text.trim()) return
     if (refuseComparison()) return
     // `8.8 ms` is stored closed up, `8.8ms`; every other value as trimmed.
-    const value = isComparison(composing.op) ? normalizeComparisonValue(text) : text.trim()
+    // Where quotes are read, `"heap"` is heap, and so is the `heap"` left once
+    // `:"` has become the operator.
+    const spelled = quotedValues ? typedChip(composing.op, text) : null
+    const value = isComparison(composing.op) ? normalizeComparisonValue(text)
+      : spelled?.op === composing.op ? spelled.value : text.trim()
     commitChip({ field: composing.field, op: composing.op, value })
   }
 
@@ -1291,24 +1307,32 @@ export default function QueryBuilder({
     if (!isEditing) advanceFromTyping(raw)
   }
 
+  // The chip an operator and its typed value spell, or null while the value is
+  // unfinished: a page that reads quotes waits for the closing one.
+  const typedChip = useCallback((op, raw) => {
+    const quotable = quotedValues && QUOTABLE_OPS.has(op)
+    const chip = isCommittable(op, raw) && !(quotable && isQuoteOpen(raw)) ? buildChip(op, raw) : null
+    return chip && quotable ? { ...chip, value: unquoted(chip.value) } : chip
+  }, [quotedValues])
+
   // What the buffer will become if committed right now — drives the live hint
   // and tells the space key whether it is a separator or just a character.
   const typedView = useMemo(() => {
     if (composing?.op != null) {
-      const chip = isCommittable(composing.op, text) ? buildChip(composing.op, text) : null
+      const chip = typedChip(composing.op, text)
       return chip
         ? { kind: 'complete', label: 'field filter', field: composing.field, ...chip }
         : { kind: 'partial', label: 'field filter', field: composing.field }
     }
     if (composing) return { kind: 'partial', label: 'field filter', field: composing.field }
     return interpret(text, typeableFields)
-  }, [text, composing, typeableFields])
+  }, [text, composing, typeableFields, typedChip])
 
   // Commits whatever the buffer currently spells out. Returns false when there
   // is nothing complete to commit, so the caller can fall through.
   const commitTyped = () => {
     if (composing?.op != null) {
-      const chip = isCommittable(composing.op, text) ? buildChip(composing.op, text) : null
+      const chip = typedChip(composing.op, text)
       if (!chip) return false
       // Refused is still handled: the space that asked for the commit must not
       // then be typed into the value.
@@ -1331,6 +1355,12 @@ export default function QueryBuilder({
     return true
   }
 
+  useImperativeHandle(commitRef, () => () => {
+    const committed = commitFreeTextOnEnter()
+    if (committed) runAfterCommit.current = true
+    return committed
+  })
+
   // Decides what a space means where the caret is:
   //   'commit'  — the buffer spells a finished filter
   //   'advance' — already applied (the operator moved on)
@@ -1340,6 +1370,7 @@ export default function QueryBuilder({
     // Value slot. Operators that carry spaces (phrase, regex, in-lists) are not
     // committable until they close, so their spaces stay content.
     if (composing?.op != null) {
+      if (quotedValues && QUOTABLE_OPS.has(composing.op) && isQuoteOpen(text)) return 'allow'
       return isCommittable(composing.op, text) ? 'commit' : 'allow'
     }
 
@@ -1351,7 +1382,7 @@ export default function QueryBuilder({
       if (r.status === 'resolved') {
         setComposing({ ...composing, op: r.op })
         setText(r.rest)
-        const chip = isCommittable(r.op, r.rest) ? buildChip(r.op, r.rest) : null
+        const chip = typedChip(r.op, r.rest)
         if (chip) commitChip({ field: composing.field, ...chip })
         return 'advance'
       }

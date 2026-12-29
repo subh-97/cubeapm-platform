@@ -153,6 +153,7 @@ test('an endpoint\'s requests: a duration under an OR narrows nothing, and every
   for (const r of fast) assert.ok(r.durationNs < 100e6, 'a bound on every match does narrow')
   // `duration:>0` admits every request, not none.
   assert.equal(landed(`${EP} AND duration:>0`).length, landed(EP).length)
-  const two = landed(`(service:="payment-service" OR service:="order-service") AND ${EP}`)
+  // Each service answers for the endpoints it has.
+  const two = landed(`(service:="payment-service" OR service:="order-service") AND (${EP} OR span_name:="POST /v1/order")`)
   assert.deepEqual([...new Set(two.map(r => r.tags.service ?? r.service))].sort(), ['order-service', 'payment-service'])
 })

@@ -1,6 +1,10 @@
-import { Server, HardDrive, Route, ScrollText, Bug, Compass } from 'lucide-react'
+import { AppWindow, Bot, Bug, Compass, HardDrive, Route, ScrollText, Server, Target } from 'lucide-react'
 
-const ICONS = { service: Server, host: HardDrive, traces: Route, logs: ScrollText, errors: Bug, explore: Compass }
+// The sidebar's own marks for the pages it names (Browser, SLO, Monitors).
+const ICONS = {
+  monitor: Bot, slo: Target, service: Server, host: HardDrive, browser: AppWindow,
+  traces: Route, logs: ScrollText, errors: Bug, explore: Compass,
+}
 
 /**
  * The firing rule's incident banner (D5): the style guide's "surface an
@@ -23,7 +27,7 @@ export default function RuleBanner({ sentence, severity, handoffs = [], onHandof
           <button
             key={h.id}
             type="button"
-            className={`hbtn small${h.disabled ? ' is-inert' : ''}`}
+            className="hbtn small"
             title={h.title}
             // Unavailable stays visible, with its reason (DESIGN rule 4): a
             // disabled <button> would swallow the hover that shows it.

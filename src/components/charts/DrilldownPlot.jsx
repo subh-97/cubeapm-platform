@@ -3,7 +3,7 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine } 
 import { TimeChart, rowInstant } from '@/components/charts/TimeChart'
 import ChartTooltip from '@/components/charts/ChartTooltip'
 import { shadedIntervals, nowLine } from '@/components/charts/chartOverlays'
-import { GRID_PROPS, NO_ANIM, AREA_PROPS, LIMIT_DASH, valueAxisProps, maxOf } from '@/components/charts/chartDefaults'
+import { GRID_PROPS, NO_ANIM, AREA_PROPS, LIMIT_DASH, loneDot, loneStackDot, valueAxisProps, maxOf } from '@/components/charts/chartDefaults'
 import { withX } from '@/components/charts/timeAxis'
 import { RESOURCE_COLORS } from '@/utils/chartPalette'
 import SearchGlyph from '@/components/shared/SearchGlyph'
@@ -46,12 +46,15 @@ function DrilldownTooltip({ active, payload, nowMs, hoverKey, colors, labels, fo
  * @param {{key:string,label:string,color:string,value:number,mono?:boolean}[]} props.layers
  *        the legend's rows, in order; `value` is the figure the row shows
  * @param {{key:string,series:{t:number,value:number|null}[]}[]} props.layerSeries
+ *        `t` in seconds; nothing is drawn from the window's `nowSec` on
  * @param {{label:string,value:number,series?:{value:number|null}[]}} [props.total]
  *        the dashed line over the stack, and the legend's last row
  * @param {(v:number) => import('react').ReactNode} props.renderValue the legend figure
  * @param {(v:number) => import('react').ReactNode} [props.renderTotal] the Total row's, if not the same
  * @param {(v:number) => string} props.tooltipFormat
  * @param {(v:number) => string} [props.axisFormat]
+ * @param {boolean} [props.allowDecimals] false for a count, whose axis then ticks
+ *        at whole numbers only (true)
  * @param {number} [props.maxValue] the axis top when nothing is isolated
  * @param {{value:number,label:string}} [props.ceiling] a dashed limit (vCPUs)
  * @param {{x1:number,x2:number|null,tone:string}[]} [props.intervals] shaded stretches
@@ -66,7 +69,7 @@ function DrilldownTooltip({ active, payload, nowMs, hoverKey, colors, labels, fo
  *        card's is 200)
  */
 export default function DrilldownPlot({
-  layers, layerSeries, total, renderValue, renderTotal, tooltipFormat, axisFormat, maxValue,
+  layers, layerSeries, total, renderValue, renderTotal, tooltipFormat, axisFormat, allowDecimals = true, maxValue,
   ceiling, intervals, marker, onPick, search, setSearch, selected, setSelected,
   searchNoun = 'layers', onOpenLayer, openLayerTitle, rowExtra, legendHead, height = 260, syncId, win, onFocus,
 }) {
@@ -83,8 +86,11 @@ export default function DrilldownPlot({
     const base = layerSeries[0]?.series ?? total?.series ?? []
     return withX(base.map((pt, i) => {
       const entry = { t: pt.t, label: pt.label, exactTime: pt.exactTime }
+      // A layer with no reading adds nothing to the stack; after now there is
+      // no stack yet, and a zero would draw one that fell.
+      const none = pt.t >= win.nowSec ? null : 0
       layerSeries.forEach((layer) => {
-        entry[layer.key] = layer.series[i]?.value ?? 0
+        entry[layer.key] = layer.series[i]?.value ?? none
       })
       if (total) entry.Total = total.series?.[i]?.value ?? null
       return entry
@@ -102,6 +108,7 @@ export default function DrilldownPlot({
     ...Object.fromEntries(chartLayers.map(l => [l.key, l.color])),
     Total: 'var(--text-primary)',
   }), [chartLayers])
+  const layerDot = useMemo(() => loneStackDot(chartLayers.map(l => l.key)), [chartLayers])
   const labels = useMemo(() => ({
     ...Object.fromEntries(layers.map(l => [l.key, l.label])),
     ...(total ? { Total: total.label } : null),
@@ -117,7 +124,7 @@ export default function DrilldownPlot({
             <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} syncId={syncId} syncMethod="value" {...focus.chartProps}>
               <CartesianGrid {...GRID_PROPS} />
               <XAxis {...axis.props} />
-              <YAxis {...valueAxisProps({ maxValue: top, ...(axisFormat ? { format: axisFormat } : null) })} />
+              <YAxis {...valueAxisProps({ maxValue: top, allowDecimals, ...(axisFormat ? { format: axisFormat } : null) })} />
               <Tooltip content={p => <DrilldownTooltip {...p} nowMs={win.end * 1000} hoverKey={hoverKey} colors={drillColors} labels={labels} format={tooltipFormat} suppressed={!focus.hovered} />} {...NO_ANIM} />
               {shadedIntervals({ intervals: intervals ?? [], keyPrefix: 'drill-shade' })}
               {chartLayers.map(layer => (
@@ -126,7 +133,7 @@ export default function DrilldownPlot({
                   fillOpacity={0.18 * dimOpacityFor(layer.key)}
                   strokeOpacity={dimOpacityFor(layer.key)}
                   strokeWidth={1.5}
-                  dot={false} activeDot={{ r: 3, strokeWidth: 0 }}
+                  dot={layerDot} activeDot={{ r: 3, strokeWidth: 0 }}
                   onMouseEnter={() => setHoverKey(layer.key)}
                   onMouseLeave={() => setHoverKey(null)} />
               ))}
@@ -137,7 +144,7 @@ export default function DrilldownPlot({
               {total && !selected && (
                 <Area {...AREA_PROPS} dataKey="Total" stroke="var(--text-primary)" fill="none"
                   strokeOpacity={dimOpacityFor('Total')}
-                  strokeWidth={2} strokeDasharray="6 4" dot={false} activeDot={{ r: 3.5, strokeWidth: 0 }}
+                  strokeWidth={2} strokeDasharray="6 4" dot={loneDot} activeDot={{ r: 3.5, strokeWidth: 0 }}
                   onMouseEnter={() => setHoverKey('Total')}
                   onMouseLeave={() => setHoverKey(null)} />
               )}
@@ -176,7 +183,18 @@ export default function DrilldownPlot({
             >
               <div className="drill2-row">
                 <span className="drill2-swatch" style={{ background: d.color }} />
-                <span className={`drill2-label${d.mono ? ' mono' : ''}`} title={d.title}>{d.label}</span>
+                {/* The name is the row's button, for the keyboard and a
+                    screen reader; the open button beside it is one of its own,
+                    which is why the row itself cannot be. Its click is the
+                    row's: it bubbles there, the one place the toggle lives. */}
+                <button
+                  type="button"
+                  className={`drill2-label${d.mono ? ' mono' : ''}`}
+                  title={d.title}
+                  aria-pressed={selected === d.key}
+                >
+                  {d.label}
+                </button>
                 <span className="drill2-val">{renderValue(d.value, d)}</span>
                 {rowExtra?.(d.key)}
                 {onOpenLayer && (

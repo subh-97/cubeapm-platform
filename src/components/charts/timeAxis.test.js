@@ -44,8 +44,8 @@ test('ticks land on round instants, not on bucket indices', () => {
     if (interval >= 86400) continue // day ladders are checked separately
     for (const ms of tickInstants(win, interval)) {
       const d = new Date(ms)
-      const midnight = new Date(ms); midnight.setHours(0, 0, 0, 0)
-      const since = (d.getTime() - midnight.getTime()) / 1000
+      // By the clock, not by what has passed: the day the clocks go back has 25 hours.
+      const since = d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()
       assert.equal(since % interval, 0,
         `${v}: tick ${d.toTimeString().slice(0, 8)} is not a multiple of ${interval}s from midnight`)
     }

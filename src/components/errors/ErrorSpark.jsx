@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts'
-import { GRID_PROPS, NO_ANIM, AREA_PROPS, valueAxisProps, maxOf, fmtCompact } from '@/components/charts/chartDefaults'
+import { GRID_PROPS, NO_ANIM, AREA_PROPS, loneDot, valueAxisProps, maxOf, fmtCompact } from '@/components/charts/chartDefaults'
 import { withX } from '@/components/charts/timeAxis'
 import { TimeChart, SvcTooltip } from '@/components/charts/TimeChart'
 
@@ -36,7 +36,7 @@ export default function ErrorSpark({ series, win, onFocus, syncId, height = 132,
               made every other row's spark open a panel too. Same rule as the
               full-size charts: the hovered spark reads, the rest just line up. */}
           <Tooltip content={p => <SvcTooltip {...p} color={color} unit="" formatVal={fmtCompact} nowMs={win.end * 1000} suppressed={!focus.hovered} />} {...NO_ANIM} />
-          <Area {...AREA_PROPS} dataKey="value" stroke={color} strokeWidth={1.4} fill={color} dot={false} activeDot={{ r: 3 }} />
+          <Area {...AREA_PROPS} dataKey="value" stroke={color} strokeWidth={1.4} fill={color} dot={loneDot} activeDot={{ r: 3 }} />
           {focus.overlay}
         </AreaChart>
       )}

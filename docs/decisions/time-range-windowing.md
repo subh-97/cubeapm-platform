@@ -119,8 +119,36 @@ dropped up to fifteen minutes off a selection handed over from another page:
 the Slow Requests heatmap's "View in Traces" then opened Traces on a shorter
 span than the panel had counted (`slow-requests-latency.md`). Its start is
 still floored to the chart step, so the window also carries the range's exact
-bounds as `exactMs`. `resolveRange` itself is unchanged, because it mirrors
+bounds as `exactMs`. `resolveRange` still floors both ends, because it mirrors
 the reference's query alignment.
+
+**The bucket that is still filling was counted as a whole one.** Only Today has
+one, because only Today runs past now: at 00:07 its first half hour had been
+going for seven minutes and was counted as thirty, so every count on every page
+was four times too high, and at midday one half hour in two dozen was. A
+bucket's `durMin` is now the smallest of the step, what is left of the window,
+and what has passed of the bucket, and `w`, `pastMinutes` and every count follow
+from it. A bucket yet to come keeps the length it will have, which is what the
+drag and the axis need. `shiftWindow` measures its buckets again: the same half
+hour yesterday is over, and counts whole. Anything that divides a count by its
+bucket's minutes divides by the minutes it was counted over, so the newest point
+is a small count and not a spike. (Errors and Browser each had a correction of
+their own for this; they read `durMin` now.) A bucket yet to come has no value
+at all, null and never 0: `windowSeries` gives null, and `bandByVersion` and
+`DrilldownPlot` do the same, so a stack stops at now where it used to fall to
+the axis and run along it to midnight. That leaves readings with no neighbour, a
+day's first half hour or a deploy that began in the newest bucket, and a line or
+an area draws nothing for one: the shared charts and the service page's own mark
+it with a dot (`loneDot`, and `loneStackDot` in a stack, `chartDefaults.js`).
+
+**Buckets were lined up on UTC with the zone's sign turned round.** The floor
+took the browser's offset away where it had to add it. In India that is an hour
+out at a two or three hour step, so Last 7 days opened its buckets at 02:00 and
+05:00 instead of midnight and 03:00. `floorLocal` (`utils/timeRange.js`) is the
+one floor now, for `resolveRange` and for the window, and it takes the offset in
+force at the moment itself, so a range read from the other side of a clock change
+starts at its own midnight. A step of an hour or less did not move in any zone a
+whole or half hour from UTC.
 
 **A profile pinned with one aggregate and read with another.** `pinToReference`
 calibrates against whatever aggregate it is handed, so a p90 pinned as a mean
@@ -207,9 +235,17 @@ minutes at an hour: see `slow-requests-latency.md`.
 
 The slow-query list and the per-trace waterfall.
 
-Infrastructure and Trace Detail pass the range through to the picker but do not
-read it; their host and span series are still the fixed hour.
+Trace Detail passes the range through to the picker but does not read it; its
+span series are the trace's own.
 
-The range is not in the URL, so a reload drops back to Last 1 hour. That is the
-same gap `query-builder-phase8.md` records for the query builder, and the two
-should be done together.
+The range is not written to the URL, so a reload drops back to Last 1 hour. That
+is the same gap `query-builder-phase8.md` records for the query builder, and the
+two should be done together. A link's `time` is read, once, on arrival. Errors,
+Browser and Alerts take a preset. Monitors, Profiles, Mobile, Kafka and Nginx
+take a preset or production's `<iso>~<iso>` as an absolute range, through
+`timeIn` and `rangeOfTime` in `utils/urlParams.js`; an end still to come is
+brought back to now, and a value that cannot be read is left out as before. The
+SLO page takes none: it counts whole days, weeks or months.
+
+Buckets of a fixed step cannot follow a clock change inside the range: at twelve
+hours or a day, the ones after it open an hour off midnight. India has none.

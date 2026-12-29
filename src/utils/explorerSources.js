@@ -19,11 +19,16 @@
  *                              window's own (Traces: the Errors page's samples),
  *                              or null for none
  *   mergeExtraRows(rows, extra) only called when there are extra rows, so
- *                              null beside a null extraRowsFor
+ *                              null beside a null extraRowsFor. A row that is
+ *                              both the window's and an extra is the source's
+ *                              to leave out of one of them
  *   volumeForWindow(win)       one entry per `win.buckets`, a count per band
- *   bands [{ key, label, status, opacity, desc? }]
- *                              the histogram's stack, bottom to top; drawn in
- *                              `var(--<status>)`, `desc` titles the legend row
+ *   bands [{ key, label, status | color, opacity, desc? }]
+ *                              the histogram's stack, bottom to top. A band
+ *                              that is a severity names its `status` and is
+ *                              drawn in `var(--<status>)`; one that is a kind
+ *                              names a `color` from the chart palette instead.
+ *                              `desc` titles the legend row
  *   bandOf(row)                the band key a row counts towards
  *   buildFacets(rows), facetFieldsFor(facets)
  *   fieldCatalog, getValue(row, field), allFields, defaultActiveFields,
@@ -48,6 +53,70 @@
  *                              device's id read as a backend one would come
  *                              back as someone else's borrowed trace
  *
+ * A column (`columnsFor`) is { key, label, width, align?, mono?, grow? } and may
+ * say how its cell and header behave. SpanCell asks in this order:
+ *   render(row, source, actions)
+ *                              the cell's content, before anything else is
+ *                              looked at; null draws the blank. `actions` is
+ *                              { onShowTrace(row, id), onFilter(chip),
+ *                              onOpenPage(link) }, for content that leads on
+ *   (duration and status_code) drawn by the source's own readings, above
+ *   link: 'trace' | 'filter' | 'page', linkTitle?, linkFor?(value)
+ *                              the value leads to its trace, narrows the
+ *                              results to itself, or opens another page:
+ *                              `linkFor` gives what App's openLink is handed
+ *   sortBy(row)                makes the header sort by this (and Time's with
+ *                              it); null is a row with nothing to order by,
+ *                              listed last in either direction
+ *   sortBlocked(rows)          why the rows on screen cannot be ordered by it
+ *                              (mixed units), or null; becomes the header's
+ *                              title, and the header does not sort
+ *
+ * Optional. A source that leaves one out is drawn as Traces is:
+ *   exactFor(win, chips, ticks)
+ *                              what a query comes to, for a source that can
+ *                              count it: { rows, total, volume }, some of the
+ *                              matching rows, newest first, how many match in
+ *                              all, and `volumeForWindow`'s shape holding just
+ *                              those. `ticks` is the rail's, { field: Set }.
+ *                              Where it answers, the list, the count and the
+ *                              graph are these; where it gives null, as without
+ *                              it, rows are filtered and `filterVolume`
+ *                              estimates
+ *   features { pipes, live, alert, autoRefresh }
+ *                              the pipe toolbar, Live and Create Alert, all on
+ *                              unless set to false; and the bar's refresh and
+ *                              auto-refresh, off unless set to true
+ *   rowHref(row)               the page a row opens. The row is then a link to
+ *                              it (the page's `onOpenRow(row)` on a plain
+ *                              click), there is no drawer, and its trace id
+ *                              opens the trace page
+ *   rowLabel(row)              that link's name for a screen reader; without
+ *                              it, the row's service and time
+ *   reveal                     draw the rows twenty at a time (useRevealRows),
+ *                              for a source whose window holds thousands
+ *   barColor(row)              the row bar's colour, in place of its severity
+ *   emptyFor({ filtered, total, win })
+ *                              the empty state, in place of emptyText:
+ *                              { title, text?, clear?, range?,
+ *                              link? { label, href } }.
+ *                              `filtered` is whether a query or the rail is
+ *                              narrowing the rows, `total` how many the window
+ *                              holds. One button at most, the first it names:
+ *                              `clear` a Clear filters button, `range` (a time
+ *                              range, as App holds it) one that sets it, `link`
+ *                              a page opened in a new tab
+ *   csvValue(row, key)         a CSV cell, where it is not the row's tag
+ *   alertUnavailable           why Create Alert is disabled here, for a source
+ *                              with no exploreDatasource that keeps the item
+ *   translateQuery(text)       a query pasted into the bar, rewritten in the
+ *                              spellings this page reads, for a source whose
+ *                              production page writes them another way. Asked
+ *                              only of text that looks like a query
+ *   enterCommitsFreeText, freeTextLead, quotedValues
+ *                              how the bar takes what is typed: the QueryBuilder
+ *                              props of the same names, documented there
+ *
  * A `.js` module rather than part of the page so the page file exports only
  * its component (fast refresh), and so the configs can be tested without
  * mounting anything.
@@ -65,6 +134,7 @@ import {
 import {
   mobileRowsForWindow, mobileVolumeForWindow, buildMobileFacets, MOBILE_FACET_FIELDS,
 } from '@/data/mobileTracesExplorer'
+import { mobileExactFor } from '@/data/mobile'
 import {
   MOBILE_FIELD_CATALOG, getMobileFieldValue, MOBILE_ALL_FIELDS, MOBILE_DEFAULT_ACTIVE_FIELDS,
   mobileColumnsFor, statusForMobileRecord, mobileBadgeFor, MOBILE_BANDS, mobileBandOf,
@@ -178,11 +248,12 @@ export const MOBILE_TRACES_SOURCE = {
   emptyText: 'No events match this filter',
 
   rowsForWindow: mobileRowsForWindow,
-  // Nothing links into this page with rows the window lacks — the Errors
-  // page's samples are backend spans, and merging them here would put a server
-  // exception in a phone's stream.
-  extraRowsFor: null,
-  mergeExtraRows: null,
+  // Every query is counted, over the events the Mobile page counts: a link from
+  // there gets the number that was pressed, and the page with no query its own
+  // sampled sessions out of all of them.
+  exactFor: mobileExactFor,
+  extraRowsFor: (win, chips) => mobileExactFor(win, chips)?.extra ?? [],
+  mergeExtraRows: mergeErrorSpans,
 
   // Stacked by severity band rather than prod's raw status code: prod draws
   // ten codes in one grey, and ten codes in severity colours would be four
@@ -224,6 +295,7 @@ export const MOBILE_TRACES_SOURCE = {
 
   alertEmptyLabel: 'All mobile events',
   alertNamePlaceholder: 'e.g. Crashes on Cubedemo Shop 4.2.8',
+  alertUnavailable: 'Mobile alerts aren\'t available yet',
 
   // No published guide for querying this index; a link to the Traces one
   // would teach fields a phone does not report.
@@ -297,4 +369,38 @@ export function filterVolume({ volume, bands, bandOf, win, allRows, filteredRows
     out.total = total
     return out
   })
+}
+
+/* ---- sorting the table ---- */
+
+/**
+ * The next sort when a header is pressed: a column the rows are not ordered by
+ * starts at its largest, then its smallest, then the third press gives it up.
+ * Null is the table's own order, newest first, so Time starts at the other end:
+ * its first press is what makes a difference.
+ */
+export function nextSort(sort, key) {
+  if (key === 'time') return sort?.key === 'time' ? null : sort ? null : { key, dir: 'asc' }
+  if (sort?.key !== key) return { key, dir: 'desc' }
+  return sort.dir === 'desc' ? { key, dir: 'asc' } : null
+}
+
+/**
+ * The rows in a sort's order, or `rows` itself, newest first, when there is
+ * none to apply: nothing picked, a column that is off screen, or one that
+ * says these rows cannot be compared by it. Rows a column has no figure for
+ * come last either way, since a blank is not a small number.
+ */
+export function sortRows(rows, columns, sort) {
+  if (!sort) return rows
+  const sign = sort.dir === 'asc' ? 1 : -1
+  if (sort.key === 'time') return sign < 0 ? rows : [...rows].sort((a, b) => a.time - b.time)
+  const col = columns.find(c => c.key === sort.key)
+  if (!col?.sortBy || col.sortBlocked?.(rows)) return rows
+  const keyed = rows.map(row => ({ row, v: col.sortBy(row) }))
+  keyed.sort((a, b) => {
+    if (a.v == null || b.v == null) return (a.v == null) - (b.v == null)
+    return sign * (typeof a.v === 'string' ? a.v.localeCompare(b.v) : a.v - b.v)
+  })
+  return keyed.map(k => k.row)
 }

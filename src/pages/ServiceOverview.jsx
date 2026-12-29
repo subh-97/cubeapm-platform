@@ -3,17 +3,21 @@ import { AreaChart, Area, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
 import {
   servicesForWindow, seriesForWindow, versionBandsForWindow, latencyDrilldownForWindow,
   latencyDrilldownSeriesForWindow, latencyDrilldownTotalForWindow, redEndpointsForWindow, redEndpointSeriesForWindow,
-  infraCorrelationForWindow, infraSeriesForWindow, INFRA_AVG_OF_P90, slowRequestsForWindow, errorRequestsForWindow,
+  infraCorrelationForWindow, infraSeriesForWindow, INFRA_AVG_OF_P90, slowRequestsForWindow,
   externalEndpointsForWindow, dbEndpointsForWindow, externalEndpointSeriesForWindow, dbEndpointSeriesForWindow, runtimeMetricsForWindow,
   externalEndpointCallers, dbEndpointCallers, slowQueries, tracesList, traceDetail,
   FILTER_OPTS,
 } from '@/data/services'
+import { endpointsOf, endpointFiguresForWindow, isTraceShare, shareTick } from '@/data/endpoints'
+import { endpointDetail } from '@/data/endpointDetail'
 import { runtimeRoster } from '@/data/runtimeHosts'
 import { pgServiceDbCallsForWindow, pgServiceDbSeriesForWindow, pgServiceDbCallers } from '@/data/postgres'
 import RuntimeRail, { RuntimeScope } from '@/components/runtime/RuntimeRail'
 import { resolveWindow } from '@/data/timeWindow'
 import { statusForLatency, statusForErrorRate } from '@/utils/status'
 import { SERVICE_TABS } from '@/utils/route'
+import { isPlainClick } from '@/utils/plainClick'
+import { profilesOfUrl } from '@/utils/profilesUrl'
 import PageBar from '@/components/layout/PageBar'
 import ServicePicker from '@/components/ServicePicker'
 import CardMenu, { CardActionContext } from '@/components/CardMenu'
@@ -32,11 +36,13 @@ import { useRevealRows } from '@/hooks/useRevealRows'
 import { useScrollReveal, revealClass } from '@/hooks/useScrollReveal'
 import RequestTraceSplit, { RequestTraceList } from '@/components/trace/RequestTraceSplit'
 import SlowRequestsPanel from '@/components/trace/SlowRequestsPanel'
+import { fmtLatency } from '@/utils/latencyBuckets'
 import ErrorGroupsPanel from '@/components/errors/ErrorGroupsPanel'
+import SloSection from '@/components/slo/SloSection'
 import BreakAtSlashes from '@/components/browser/BreakAtSlashes'
 import { errorGroupsForWindow, tracesFiltersFor } from '@/data/errors'
 import { Gauge, Crosshair, ChartLine, Globe, Database, TriangleAlert, Cpu, Maximize2 } from 'lucide-react'
-import { GRID_PROPS, NO_ANIM, AREA_PROPS, LINE_PROPS, LIMIT_DASH, valueAxisProps, maxOf, fmtCompact, fmtBytes, fmtCount, fmtPct1, fmtRedMs, fmtRedRpm, fmtRedPct } from '@/components/charts/chartDefaults'
+import { GRID_PROPS, NO_ANIM, AREA_PROPS, LINE_PROPS, LIMIT_DASH, loneDot, loneStackDot, valueAxisProps, maxOf, fmtCompact, fmtBytes, fmtCount, fmtPct1, fmtRedMs, fmtRedRpm, fmtRedPct } from '@/components/charts/chartDefaults'
 import { buildTimeAxis, withX } from '@/components/charts/timeAxis'
 import { useMeasuredWidth } from '@/components/charts/useTimeFocus'
 import ChartTooltip from '@/components/charts/ChartTooltip'
@@ -86,7 +92,7 @@ const SERVICE_VIEWS = SERVICE_TABS.map(id => ({ id, ...VIEW_META[id] }))
 // button in its title, for reading the chart larger (and dragging it) in the
 // chart modal; the modal is the parent's, since this closes as the pointer
 // goes.
-function HoverChartPopover({ anchor, title, series, win, color = '#3B82F6', formatVal = v => Math.round(v), unit = '', onEnter, onLeave, onExpand }) {
+function HoverChartPopover({ anchor, title, series, win, color = '#3B82F6', formatVal = v => Math.round(v), axisFormat = formatVal, unit = '', onEnter, onLeave, onExpand }) {
   // Before the early return, not after it: a hook that runs on only some
   // renders shifts every later hook in this component by one the next time
   // round. The parent only mounts this when a cell is hovered, so `anchor` is
@@ -127,10 +133,10 @@ function HoverChartPopover({ anchor, title, series, win, color = '#3B82F6', form
           <AreaChart data={data} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
             <CartesianGrid {...GRID_PROPS} />
             <XAxis {...axis.props} />
-            <YAxis {...valueAxisProps({ maxValue: maxOf(data, 'value'), format: v => `${formatVal(v)}${unit}` })} />
+            <YAxis {...valueAxisProps({ maxValue: maxOf(data, 'value'), format: v => `${axisFormat(v)}${unit}` })} />
             <Tooltip content={<SvcTooltip color={color} unit={unit} formatVal={formatVal} nowMs={win.end * 1000} />} {...NO_ANIM} />
             <Area {...AREA_PROPS} dataKey="value" stroke={color} fill={color} strokeWidth={1.4}
-              dot={false} activeDot={{ r: 3 }} />
+              dot={loneDot} activeDot={{ r: 3 }} />
           </AreaChart>
         </ResponsiveContainer>
       </div>
@@ -152,44 +158,20 @@ function KpiCards({ svc }) {
   return <KpiCardRow cards={cards} />
 }
 
-// Figures for an endpoint the RED list does not carry. Derived from the name so
-// the same endpoint always reads the same, rather than changing on every render.
-function syntheticEndpoint(name) {
-  let h = 0
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0
-  const n = Math.abs(h)
-  const rpm = 12 + (n % 140)
-  const p90 = 60 + (n % 420)
-  return {
-    endpoint: name,
-    totalReq: `${((rpm * 60) / 1000).toFixed(1)}K`,
-    timeConsumedPct: 1 + (n % 20),
-    rpm,
-    p90,
-    avg: Math.round(p90 * 0.55),
-    errPct: Number(((n % 70) / 10).toFixed(1)),
-  }
-}
-
 // The endpoint view: the same four numbers as the service, narrowed to one
 // route. It exists because a log record knows its endpoint, and sending that
 // link to the service overview would drop the one thing the record told us.
-function EndpointTab({ data, serviceId, endpoint, onOpenUpstream, onOpenTrace, onOpenLink, syncId, win, onFocus }) {
-  // An endpoint arriving from a log record will often not be in the RED list -
-  // that list is what the service page happens to chart, not everything the
-  // service serves. Showing the picker's first row instead would quietly answer
-  // a different question from the one the link asked, so an unknown endpoint is
-  // added to the list and given figures of its own.
-  const eps = useMemo(() => (
-    endpoint && !data.red.some(e => e.endpoint === endpoint)
-      ? [...data.red, syntheticEndpoint(endpoint)]
-      : data.red
-  ), [data.red, endpoint])
-  const ep = eps.find(e => e.endpoint === endpoint) ?? eps[0]
-  // An endpoint the RED table does not list is modelled from the figures shown
-  // for it here, so its Slow Requests chart describes the same endpoint the
-  // cards above do.
-  const fallback = useMemo(() => ({ rpm: ep.rpm, p90: ep.p90 }), [ep.rpm, ep.p90])
+//
+// `ep` is that route's figures over the window, one of the endpoints the
+// picker above offers, and everything under the cards is that endpoint's too
+// (docs/decisions/service-detail-endpoint.md).
+function EndpointTab({ serviceId, ep, onOpenTrace, onOpenLink, setToast, syncId, win, onFocus }) {
+  const detail = endpointDetail(serviceId, ep.endpoint)
+  const panels = useMemo(() => ({
+    drilldown: detail.drilldown(win), bands: detail.bands(win), hits: detail.hits(win),
+    errors: detail.errors(win), hosts: detail.hosts(win),
+  }), [detail, win])
+  const manyHits = panels.hits.length > HITS_BESIDE_CHART
   const latS = statusForLatency(ep.p90)
   const errS = statusForErrorRate(ep.errPct)
 
@@ -197,12 +179,8 @@ function EndpointTab({ data, serviceId, endpoint, onOpenUpstream, onOpenTrace, o
     { lbl: 'Requests / min', val: ep.rpm.toFixed(2), unit: '', status: 'healthy', threshold: `${ep.totalReq} requests in range` },
     { lbl: 'p90 Latency', val: ep.p90, unit: 'ms', status: latS, threshold: 'Threshold 300ms' },
     { lbl: 'Avg Latency', val: ep.avg, unit: 'ms', status: latS, threshold: 'Colored via the p90 threshold' },
-    { lbl: 'Error %', val: ep.errPct, unit: '%', status: errS, threshold: 'Threshold 3%' },
+    { lbl: 'Error %', val: isTraceShare(ep.errPct) ? '<0.01' : ep.errPct, unit: '%', status: errS, threshold: 'Threshold 3%' },
   ]
-
-  // What one request of this endpoint sets off downstream. The playground calls
-  // this "hits per request", and it is the reason to open an endpoint at all.
-  const hits = data.db.slice(0, 3).map(d => ({ name: d.endpoint ?? d.query ?? 'call', count: 1 }))
 
   return (
     <>
@@ -218,50 +196,86 @@ function EndpointTab({ data, serviceId, endpoint, onOpenUpstream, onOpenTrace, o
         ))}
       </div>
 
+      {/* Keyed on the service: a layer can lead to another one's Detail tab,
+          and an expanded copy of this chart must not stay open over it. */}
       <LatencyDrilldown
-        layers={data.drilldown}
-        layerSeries={data.drilldownSeries}
-        callerTotal={data.drilldownTotal}
-        forWindow={endpointDrilldownForWindow}
-        onOpenUpstream={onOpenUpstream}
-        p90Series={data.series.latencyP90}
+        key={serviceId}
+        {...panels.drilldown}
+        forWindow={detail.drilldown}
+        onOpenLink={onOpenLink}
         p90EndpointLabel={ep.endpoint}
         syncId={syncId}
         win={win}
         onFocus={onFocus}
       />
 
-      <TrendCharts bands={data.bands} syncId={syncId} win={win} onFocus={onFocus} aside={(
-        <div className="panel">
+      <TrendCharts bands={panels.bands} bandsForWindow={detail.bands} syncId={syncId} win={win} onFocus={onFocus} aside={(
+        <div className="panel" style={manyHits ? { display: 'flex', flexDirection: 'column' } : undefined}>
           <div className="panel-head">
             <div className="panel-head-left">Hits per request</div>
             <CardMenu kind="list" title="Hits per request" />
           </div>
-          <table className="ep-hits">
-            <tbody>
-              {hits.map(h => (
-                <tr key={h.name}>
-                  <td className="mono">{h.name}</td>
-                  <td className="num">{h.count}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {/* What one request of this endpoint sets off downstream. The
+              playground calls this "hits per request", and it is the reason to
+              open an endpoint at all. */}
+          <div {...(manyHits ? HITS_SCROLL : null)}>
+            <table className="ep-hits">
+              <tbody>
+                {panels.hits.map(h => (
+                  <tr key={h.name}>
+                    <td className="mono">{h.name}</td>
+                    <td className="num">{h.count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )} />
       <SlowRequestsPanel
         serviceId={serviceId}
         endpoint={ep.endpoint}
-        fallback={fallback}
         win={win}
         onOpenTrace={onOpenTrace}
         onOpenLink={onOpenLink}
         setTimeRange={onFocus}
       />
-      <RequestTraceSplit onOpenTrace={onOpenTrace} data={data.errors} title="Requests with Errors" initialSort="none" />
-      <InfraCorrelation hosts={data.infra} win={win} onFocus={onFocus} />
+      <RequestTraceSplit
+        onOpenTrace={onOpenTrace}
+        data={panels.errors}
+        title="Requests with Errors"
+        initialSort="none"
+        emptyList={<div className="srq-empty"><span>No failed requests in {win.isAbsolute ? 'this range' : win.label.replace(/^Last /, 'the last ').toLowerCase()}</span></div>}
+        {...SAMPLE_ROW}
+      />
+      <SloSection
+        serviceId={serviceId}
+        endpoint={ep.endpoint}
+        win={win}
+        syncId={syncId}
+        onFocus={onFocus}
+        onOpenLink={onOpenLink}
+        setToast={setToast}
+      />
+      <InfraCorrelation hosts={panels.hosts} seriesForWindow={detail.hostSeries} win={win} onFocus={onFocus} />
     </>
   )
+}
+
+// Hits per request is a tile beside a chart. payment-service's endpoints make up
+// to nineteen calls, so a list longer than the chart is tall scrolls in the
+// tile's height, by keyboard too, rather than stretching the row.
+const HITS_BESIDE_CHART = 7
+const HITS_SCROLL = {
+  role: 'region', 'aria-label': 'Hits per request', tabIndex: 0,
+  style: { flex: '1 1 246px', minHeight: 0, overflowY: 'auto', outlineOffset: -2 },
+}
+
+// A failed request is listed as Slow Requests above lists one: by its instant
+// and its trace.
+const SAMPLE_ROW = {
+  rowMeta: r => <>{r.timestamp} · trace <span className="mono">{r.traceId.slice(0, 8)}</span></>,
+  durationLabel: r => fmtLatency(r.latencyMs),
 }
 
 // A card's figures over any window, for its Expand and Compare
@@ -288,16 +302,33 @@ const drilldownForWindow = w => ({
   layerSeries: latencyDrilldownSeriesForWindow(w),
   callerTotal: latencyDrilldownTotalForWindow(w),
 })
-// The Detail tab's card has its p90 view too: the page's `data.series.latencyP90`.
-const endpointDrilldownForWindow = w => ({ ...drilldownForWindow(w), p90Series: seriesForWindow(w).latencyP90 })
 
-function LatencyDrilldown({ layers, layerSeries, callerTotal, forWindow, onOpenUpstream, p90Series, p90EndpointLabel, syncId, win, onFocus }) {
+// A layer's button on the Detail tab, beside its figure: to what answers the
+// call, where the app has a page for that (endpointDetail.js, `opens`). A layer
+// that leads nowhere keeps the button's space, so the figures stay in a column.
+function OpenLayer({ opens, onOpenLink }) {
+  if (!opens) return <span className="drill2-go-btn" style={{ visibility: 'hidden' }}><span className="drill2-go" /></span>
+  return (
+    <button type="button" className="drill2-go-btn" title={opens.title} aria-label={opens.title} onClick={e => { e.stopPropagation(); onOpenLink(opens.link) }}>
+      {/* The drilldown's own open glyph (DrilldownPlot). */}
+      <svg className="drill2-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5" />
+      </svg>
+    </button>
+  )
+}
+
+// `onOpenUpstream` is Overview's, where every layer leads to the External tab.
+// With `onOpenLink` a layer leads where it says, or nowhere.
+function LatencyDrilldown({ layers, layerSeries, callerTotal, forWindow, onOpenUpstream, onOpenLink, p90Series, p90EndpointLabel, syncId, win, onFocus }) {
   // The search and the isolated upstream belong to the card rather than to its
   // plot: Expand and Compare draw the plot again in the modal, and open on what
   // the card shows. One state behind every copy, so an upstream isolated in
   // either chart of a Compare is the one drawn in both.
   const [search, setSearch] = useState('')
-  const [selected, setSelected] = useState(null)
+  const [picked, setSelected] = useState(null)
+  // Another endpoint may not make the call that was isolated: then none is.
+  const selected = layers.some(l => l.label === picked) ? picked : null
   // The Detail tab wants the same chart to also render a single p90 line for the
   // open endpoint. The toggle is opt-in via `p90Series`, so Overview's call site
   // keeps the old single-title header unchanged.
@@ -328,6 +359,7 @@ function LatencyDrilldown({ layers, layerSeries, callerTotal, forWindow, onOpenU
         selected={selected}
         setSelected={setSelected}
         onOpenUpstream={onOpenUpstream}
+        onOpenLink={onOpenLink}
         syncId={syncId}
         win={w}
         onFocus={onFocus}
@@ -404,7 +436,7 @@ function LatencyP90Plot({ series, endpointLabel, syncId, win, onFocus }) {
               <XAxis {...axis.props} />
               <YAxis {...valueAxisProps({ format: v => `${Math.round(v)} ms`, maxValue: maxOf(data, 'value') })} />
               <Tooltip content={p => <SvcTooltip {...p} color="#F472B6" unit=" ms" formatVal={v => Math.round(v)} nowMs={win.end * 1000} suppressed={!focus.hovered} />} {...NO_ANIM} />
-              <Line {...LINE_PROPS} dataKey="value" stroke="#F472B6" strokeWidth={1.6} dot={false} activeDot={{ r: 3, strokeWidth: 0 }} />
+              <Line {...LINE_PROPS} dataKey="value" stroke="#F472B6" strokeWidth={1.6} dot={loneDot} activeDot={{ r: 3, strokeWidth: 0 }} />
               {focus.overlay}
             </LineChart>
           )}
@@ -425,7 +457,7 @@ function LatencyP90Plot({ series, endpointLabel, syncId, win, onFocus }) {
 // the card's, and the modal's over any window — keeps its own hover; the search
 // and the isolated upstream are the card's (LatencyDrilldown), so every copy
 // draws the same layers.
-function LatencyDrilldownPlot({ layers, layerSeries, callerTotal, search, setSearch, selected, setSelected, onOpenUpstream, syncId, win, onFocus }) {
+function LatencyDrilldownPlot({ layers, layerSeries, callerTotal, search, setSearch, selected, setSelected, onOpenUpstream, onOpenLink, syncId, win, onFocus }) {
   // Two different totals, on purpose. `consumed` is what the layers add up to —
   // the time spent across every call, which is the top of the stacked chart.
   // `callerTotal` is the latency the caller actually waited, measured on its own:
@@ -449,8 +481,9 @@ function LatencyDrilldownPlot({ layers, layerSeries, callerTotal, search, setSea
       selected={selected}
       setSelected={setSelected}
       searchNoun="upstreams"
-      onOpenLayer={onOpenUpstream ? key => onOpenUpstream(key) : () => {}}
+      onOpenLayer={onOpenLink ? undefined : key => onOpenUpstream?.(key)}
       openLayerTitle={key => `${key} - open the External view`}
+      rowExtra={onOpenLink && (key => <OpenLayer opens={layers.find(l => l.label === key)?.opens} onOpenLink={onOpenLink} />)}
       syncId={syncId}
       win={win}
       onFocus={onFocus}
@@ -514,6 +547,7 @@ function TrendPlot({ members, stack, domain, unit, formatVal, syncId, win, onFoc
   }), win), [members, win])
 
   const keys = useMemo(() => members.map(m => m.label), [members])
+  const stackDot = useMemo(() => loneStackDot(keys), [keys])
   // Only one band carries a value per minute, so the tallest member is also the
   // tallest stack - no need to sum across keys for the axis gutter.
   const peak = useMemo(() => maxOf(data, keys), [data, keys])
@@ -556,7 +590,7 @@ function TrendPlot({ members, stack, domain, unit, formatVal, syncId, win, onFoc
               stroke={VERSION_COLORS[i % VERSION_COLORS.length]}
               fill={VERSION_COLORS[i % VERSION_COLORS.length]}
               fillOpacity={0.3} strokeWidth={1.3}
-              dot={false} activeDot={{ r: 3, strokeWidth: 0 }} />
+              dot={stackDot} activeDot={{ r: 3, strokeWidth: 0 }} />
           ))}
           {focus.overlay}
         </AreaChart>
@@ -569,7 +603,7 @@ function TrendPlot({ members, stack, domain, unit, formatVal, syncId, win, onFoc
           {keys.map((k, i) => (
             <Line key={k} {...LINE_PROPS} dataKey={k} connectNulls={false}
               stroke={VERSION_COLORS[i % VERSION_COLORS.length]}
-              strokeWidth={1.3} dot={false} activeDot={{ r: 3, strokeWidth: 0 }} />
+              strokeWidth={1.3} dot={loneDot} activeDot={{ r: 3, strokeWidth: 0 }} />
           ))}
           {focus.overlay}
         </LineChart>
@@ -578,24 +612,26 @@ function TrendPlot({ members, stack, domain, unit, formatVal, syncId, win, onFoc
   )
 }
 
-// Each card's bands over another window, by the derivation that gave the page
-// its `bands` (versionBandsForWindow). Module functions, so a card's
-// per-window cache lasts as long as its window does.
-const rpmBandsFor = w => versionBandsForWindow(w).rpm
-const errorBandsFor = w => versionBandsForWindow(w).errorRatePct
-const apdexBandsFor = w => versionBandsForWindow(w).apdex
+// An error share to two decimals. One too small for them is still not none.
+const errorPct = v => (isTraceShare(v) ? '<0.01' : v.toFixed(2))
 
 // Three across by default. An `aside` makes it a fourth tile and the row a 2×2
 // grid — the Detail tab puts its Hits per request table there, beside Apdex,
 // rather than on a full-width row of its own above the charts.
-function TrendCharts({ bands, syncId, win, onFocus, aside }) {
+// `bandsForWindow` is the derivation that gave `bands`, for each card's Compare.
+function TrendCharts({ bands, bandsForWindow = versionBandsForWindow, syncId, win, onFocus, aside }) {
+  const by = useMemo(() => ({
+    rpm: w => bandsForWindow(w).rpm,
+    errorRatePct: w => bandsForWindow(w).errorRatePct,
+    apdex: w => bandsForWindow(w).apdex,
+  }), [bandsForWindow])
   return (
     <div className={`charts-row${aside ? ' charts-row-2x2' : ''}`}>
-      <TrendChart title="RPM" members={bands.rpm} forWindow={rpmBandsFor} stack unit=" rpm"
+      <TrendChart title="RPM" members={bands.rpm} forWindow={by.rpm} stack unit=" rpm"
         formatVal={v => (v == null ? '' : Math.round(v))} syncId={syncId} win={win} onFocus={onFocus} />
-      <TrendChart title="Error %" members={bands.errorRatePct} forWindow={errorBandsFor} unit="%"
-        formatVal={v => (v == null ? '' : v.toFixed(2))} syncId={syncId} win={win} onFocus={onFocus} />
-      <TrendChart title="Apdex" members={bands.apdex} forWindow={apdexBandsFor} domain={[0, 1]}
+      <TrendChart title="Error %" members={bands.errorRatePct} forWindow={by.errorRatePct} unit="%"
+        formatVal={v => (v == null ? '' : errorPct(v))} syncId={syncId} win={win} onFocus={onFocus} />
+      <TrendChart title="Apdex" members={bands.apdex} forWindow={by.apdex} domain={[0, 1]}
         formatVal={v => (v == null ? '' : v.toFixed(2))} syncId={syncId} win={win} onFocus={onFocus} />
       {aside}
     </div>
@@ -603,10 +639,12 @@ function TrendCharts({ bands, syncId, win, onFocus, aside }) {
 }
 
 const INFRA_METRICS = {
-  rpm:          { label: 'RPM',           color: '#3B82F6', unit: '',     fmt: v => Math.round(v).toLocaleString() },
+  // An endpoint is a few requests a minute on each of its hosts, so a small
+  // figure keeps a decimal: three hosts of 6 are not the 18.9 in the card.
+  rpm:          { label: 'RPM',           color: '#3B82F6', unit: '',     fmt: v => (v < 100 ? Math.round(v * 10) / 10 : Math.round(v)).toLocaleString() },
   latencyP90:   { label: 'p90 Latency',   color: '#A78BFA', unit: ' ms',  fmt: v => Math.round(v) },
   latencyAvg:   { label: 'Avg Latency',   color: '#A78BFA', unit: ' ms',  fmt: v => Math.round(v) },
-  errorRatePct: { label: 'Error %',       color: '#F472B6', unit: '%',    fmt: v => v.toFixed(2) },
+  errorRatePct: { label: 'Error %',       color: '#F472B6', unit: '%',    fmt: errorPct, tick: shareTick },
   cpuUsedPct:   { label: 'CPU Used %',    color: '#34D399', unit: '%',    fmt: v => v.toFixed(1) },
   memUsedPct:   { label: 'Memory Used %', color: '#34D399', unit: '%',    fmt: v => v.toFixed(1) },
 }
@@ -634,7 +672,8 @@ function InfraCell({ host, metric, value, onEnter, onLeave }) {
   )
 }
 
-function InfraCorrelation({ hosts, win, onFocus }) {
+// `seriesForWindow(win, host, metric)` draws the chart behind a cell.
+function InfraCorrelation({ hosts, seriesForWindow = infraSeriesForWindow, win, onFocus }) {
   const rowsWithAvg = useMemo(
     () => hosts.map(h => ({ ...h, latencyAvg: h.latencyAvg ?? Math.round(h.latencyP90 * INFRA_AVG_OF_P90) })),
     [hosts]
@@ -662,8 +701,8 @@ function InfraCorrelation({ hosts, win, onFocus }) {
   // Sampled here rather than when the cell is entered, so the open chart
   // follows the range if it changes underneath it.
   const hoverSeries = useMemo(
-    () => (hover ? infraSeriesForWindow(win, hover.host, hover.metric) : null),
-    [hover, win]
+    () => (hover ? seriesForWindow(win, hover.host, hover.metric) : null),
+    [hover, win, seriesForWindow]
   )
 
   // The popover's chart, expanded: held here rather than in the popover, which
@@ -687,17 +726,17 @@ function InfraCorrelation({ hosts, win, onFocus }) {
       value: () => (row ? `${m.fmt(row[expanded.metric])}${m.unit}` : null),
       render: () => (
         <MiniChart
-          series={infraSeriesForWindow(win, expanded.host, expanded.metric)}
+          series={seriesForWindow(win, expanded.host, expanded.metric)}
           color={m.color}
           unit={m.unit}
           formatVal={m.fmt}
-          axisFormat={v => `${m.fmt(v)}${m.unit}`}
+          axisFormat={v => `${(m.tick ?? m.fmt)(v)}${m.unit}`}
           win={win}
           onFocus={onFocus}
         />
       ),
     }
-  }, [expanded, sorted, win, onFocus])
+  }, [expanded, sorted, win, onFocus, seriesForWindow])
 
   return (
     <div className="panel">
@@ -741,6 +780,7 @@ function InfraCorrelation({ hosts, win, onFocus }) {
           color={INFRA_METRICS[hover.metric].color}
           unit={INFRA_METRICS[hover.metric].unit}
           formatVal={INFRA_METRICS[hover.metric].fmt}
+          axisFormat={INFRA_METRICS[hover.metric].tick}
           onEnter={cancelClose}
           onLeave={scheduleClose}
           onExpand={expand}
@@ -1440,7 +1480,26 @@ function runtimeHostName(roster, host) {
   return host ? (roster.hosts.find(h => h.id === host)?.name ?? host) : 'All hosts (avg per JVM)'
 }
 
-function RuntimeTab({ syncId, win, onFocus }) {
+// The service whose hosts the rail lists. The rail draws them on every service,
+// an older gap; a link out must not carry one of them to a service it is not of.
+const RAIL_SERVICE = 'payment-service'
+
+// The strip's way on to what the CPU chart cannot say, which code the time went
+// to: the service's profiles, on the host picked here when there is one.
+function ProfilesLink({ service, host, onOpenLink }) {
+  const on = { service, ...(host && service === RAIL_SERVICE ? { host } : null) }
+  return (
+    <a
+      href={profilesOfUrl(on)}
+      title={`Open the profiles of ${service}${on.host ? ` on ${on.host}` : ''}`}
+      onClick={e => { if (isPlainClick(e)) { e.preventDefault(); onOpenLink?.({ view: 'profiles', ...on }) } }}
+    >
+      Profiles of {service}
+    </a>
+  )
+}
+
+function RuntimeTab({ service, onOpenLink, syncId, win, onFocus }) {
   // null is every host, averaged per JVM: the default, and what Clear returns
   // to. It survives range changes — a host that sent nothing in the new range
   // stays selected as a ghost row rather than being dropped silently.
@@ -1479,7 +1538,7 @@ function RuntimeTab({ syncId, win, onFocus }) {
         onClear={() => setHost(null)}
       />
       <div className="runtime-main" onScroll={onChartsScroll}>
-        <RuntimeScope win={win} roster={roster} selectedId={host} onShowAll={() => setHost(null)} reveal={stripReveal} />
+        <RuntimeScope win={win} roster={roster} selectedId={host} onShowAll={() => setHost(null)} reveal={stripReveal} action={<ProfilesLink service={service} host={host} onOpenLink={onOpenLink} />} />
         <div className="runtime-grid">
           {charts.map(c => (
             <CardChart key={c.title} {...c} forWindow={forWindow[c.title]} syncId={syncId} win={win} onFocus={onFocus} />
@@ -1507,7 +1566,6 @@ export default function ServiceOverview({ serviceId, onSelectService, onOpenTrac
     drilldownSeries: latencyDrilldownSeriesForWindow(win),
     drilldownTotal: latencyDrilldownTotalForWindow(win),
     slow: slowRequestsForWindow(win),
-    errors: errorRequestsForWindow(win),
     // Runtime is not here: it is sampled per selected host inside RuntimeTab.
   }), [win])
 
@@ -1525,11 +1583,17 @@ export default function ServiceOverview({ serviceId, onSelectService, onOpenTrac
   const svcMainRef = useRef(null)
   const { reveal: stripReveal, onScroll: onSvcScroll } = useScrollReveal(`${serviceSubTab}:${serviceEndpoint}`)
 
-  const endpoint = serviceEndpoint || data.red[0].endpoint
-  const setEndpoint = setServiceEndpoint
+  // The routes this service answers, with their figures: the Detail tab's picker
+  // and its cards (docs/slo/DESIGN.md D17). The address names the endpoint, and one the
+  // service does not have reads as its first, as the address does (utils/route).
+  const endpoints = useMemo(() => (
+    endpointsOf(svc.id).map(e => endpointFiguresForWindow(svc.id, e.endpoint, win))
+  ), [svc.id, win])
+  const ep = endpoints.find(e => e.endpoint === serviceEndpoint) ?? endpoints[0]
+  const endpoint = ep.endpoint
 
-  // An upstream in the drilldown is a call this service makes, which is what the
-  // External view lists - so a row there is a link into it.
+  // An upstream in Overview's drilldown is a call this service makes, which is
+  // what the External view lists - so a row there is a link into it.
   const openExternal = useCallback(() => setServiceSubTab?.('external'), [setServiceSubTab])
 
   // The card menus offer the actions production offers. A drawn chart's Compare
@@ -1576,7 +1640,7 @@ export default function ServiceOverview({ serviceId, onSelectService, onOpenTrac
   if (serviceSubTab === 'overview') {
     body = <OverviewTab svc={svc} data={data} win={win} syncId={syncId} onFocus={setTimeRange} onOpenTrace={onOpenTrace} onOpenUpstream={openExternal} />
   } else if (serviceSubTab === 'detail') {
-    body = <EndpointTab data={data} serviceId={svc.id} endpoint={endpoint} onOpenUpstream={openExternal} onOpenTrace={onOpenTrace} onOpenLink={onOpenLink} syncId={syncId} win={win} onFocus={setTimeRange} />
+    body = <EndpointTab serviceId={svc.id} ep={ep} onOpenTrace={onOpenTrace} onOpenLink={onOpenLink} setToast={setToast} syncId={syncId} win={win} onFocus={setTimeRange} />
   } else if (serviceSubTab === 'red') {
     body = <RedTab win={win} endpoints={data.red} syncId={syncId} onFocus={setTimeRange} />
   } else if (serviceSubTab === 'external') {
@@ -1587,7 +1651,7 @@ export default function ServiceOverview({ serviceId, onSelectService, onOpenTrac
     body = <ErrorsTab win={win} serviceId={svc.id} onFocus={setTimeRange} syncId={syncId} onOpenLink={onOpenLink} side={errorsSide} onSide={onErrorsSide} />
   } else if (serviceSubTab === 'runtime') {
     // Keyed on the service so switching services drops the host selection.
-    body = <RuntimeTab key={svc.id} syncId={syncId} win={win} onFocus={setTimeRange} />
+    body = <RuntimeTab key={svc.id} service={svc.id} onOpenLink={onOpenLink} syncId={syncId} win={win} onFocus={setTimeRange} />
   } else {
     body = (
       <div className="panel">
@@ -1646,8 +1710,8 @@ export default function ServiceOverview({ serviceId, onSelectService, onOpenTrac
               className="is-endpoint"
               label="Endpoint"
               value={endpoint}
-              options={(data.red.some(e => e.endpoint === endpoint) ? data.red : [...data.red, syntheticEndpoint(endpoint)]).map(e => e.endpoint)}
-              onSelect={setEndpoint}
+              options={endpoints.map(e => e.endpoint)}
+              onSelect={setServiceEndpoint}
             />
           </div>
         )}

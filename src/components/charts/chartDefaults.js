@@ -13,6 +13,8 @@
 // way on every page rather than per chart, and so do the two rules a legend
 // keeps (what its search matches, and how it scrolls a row into view).
 
+import { createElement } from 'react'
+
 export const AXIS_TICK = { fontSize: 10, fill: 'var(--text-muted)' }
 // The grid also paints the plot area's background (--chart-plot-bg, at 64%),
 // and since every chart on the platform draws its grid from here, every plot
@@ -25,6 +27,30 @@ export const NO_ANIM = { isAnimationActive: false }
 // Straight segments, flat fill: spread onto <Area>, and LINE_PROPS onto <Line>.
 export const AREA_PROPS = { type: 'linear', fillOpacity: 0.16, isAnimationActive: false }
 export const LINE_PROPS = { type: 'linear', isAnimationActive: false }
+
+const isDrawn = point => Number.isFinite(point?.y)
+
+/**
+ * The `dot` of a line that can have gaps. A reading with a neighbour is drawn
+ * by the segment between them and gets nothing; one that stands alone, with an
+ * empty bucket on either side, has no segment, and without a dot the chart is
+ * blank under a figure that counts it. A function, for Recharts to call once a
+ * point: it stays the same one between renders, so the line does too.
+ */
+export function loneDot({ key, index, points, cx, cy, stroke, strokeOpacity }) {
+  if (!isDrawn(points[index]) || isDrawn(points[index - 1]) || isDrawn(points[index + 1])) return null
+  return createElement('circle', { key, className: 'chart-lone-dot', cx, cy, r: 2, fill: stroke, fillOpacity: strokeOpacity })
+}
+
+/**
+ * loneDot for the layers of one stack, `keys`. A layer that adds nothing lies
+ * on the one under it, and its dot would cover that one's in its own colour:
+ * it gets none, unless the whole stack stands at zero.
+ */
+export const loneStackDot = keys => props => {
+  const adds = key => props.payload[key] > 0
+  return adds(props.dataKey) || !keys.some(adds) ? loneDot(props) : null
+}
 
 const trim = n => String(+n.toFixed(1))
 
@@ -188,12 +214,17 @@ export function valueAxisProps({ format = fmtCompact, domain, allowDecimals = tr
   // ones Recharts picks; a whole-number axis has none to add.
   const labels = maxValue == null ? [] : [maxValue, ...(allowDecimals ? [maxValue * 0.75, maxValue * 0.5, maxValue * 0.25] : [])]
   const widest = maxValue == null ? 4 : Math.max(1, ...labels.map(v => String(format(v)).length))
+  // With no readings to scale to, a fixed axis runs from 0 to 1 (niceAxis),
+  // where a format that rounds prints the quarters as 0 and 1 again. Those
+  // gridlines go unlabelled.
+  const unscaled = domain?.[0] === 0 && domain[1] === 1
+  const repeats = v => v > 0 && v < 1 && [0, 1].some(end => format(v) === format(end))
   return {
     tick: AXIS_TICK,
     tickLine: false,
     axisLine: false,
     width: Math.min(VALUE_AXIS_MAX_WIDTH, Math.max(26, widest * 7 + 8)),
-    tickFormatter: format,
+    tickFormatter: unscaled ? v => (repeats(v) ? '' : format(v)) : format,
     allowDecimals,
     ...(domain ? { domain } : null),
   }
@@ -240,6 +271,16 @@ export function niceAxis(max, count = 4, { decimals = Infinity } = {}) {
   const ticks = []
   for (let t = 0; t <= top + step / 2; t += step) ticks.push(Number(t.toPrecision(12)))
   return { top, ticks }
+}
+
+/**
+ * niceAxis hung from `ceiling` instead of standing on zero, for a share that
+ * lives near its top: 96% to 100% on an axis from 0 is a filled block, and the
+ * change it was drawn for cannot be seen.
+ */
+export function niceAxisBelow(ceiling, min, count = 4) {
+  const { top: span, ticks } = niceAxis(ceiling - (min ?? ceiling), count)
+  return { bottom: ceiling - span, top: ceiling, ticks: ticks.map(t => Number((ceiling - t).toPrecision(12))).reverse() }
 }
 
 // ---- legends ----

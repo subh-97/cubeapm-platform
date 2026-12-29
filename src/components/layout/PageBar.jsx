@@ -53,6 +53,9 @@ function SvgIcon({ name, className }) {
  * view the range says nothing about — the Alerts page's receiver groups and
  * mute schedules are configuration, not history (docs/alerts/DESIGN.md D16).
  * Every page that does not pass it gets the bar it always had.
+ *
+ * `showRefresh` (default true) does the same for ↻, on a page whose content no
+ * second run would change: a form, or one recorded profile.
  */
 export default function PageBar({
   children,
@@ -67,6 +70,7 @@ export default function PageBar({
   autoRefresh,
   onAutoRefreshChange,
   showTime = true,
+  showRefresh = true,
 }) {
   const [timeOpen, setTimeOpen] = useState(false)
   const timeBtnRef = useRef(null)
@@ -139,7 +143,7 @@ export default function PageBar({
             <SvgIcon name="chevronDown" />
           </label>
         )}
-        <button
+        {showRefresh && <button
           className="hbtn icon"
           title={refreshing ? 'Refreshing…' : 'Refresh now'}
           aria-label="Refresh"
@@ -147,7 +151,7 @@ export default function PageBar({
           onClick={onRefresh}
         >
           <SvgIcon name="refresh" className={refreshing ? 'ex-spin' : undefined} />
-        </button>
+        </button>}
         {showTime && <div style={{ position: 'relative' }} ref={timeBtnRef}>
           <button
             ref={timeTriggerRef}

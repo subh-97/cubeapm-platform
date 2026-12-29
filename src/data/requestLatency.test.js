@@ -5,14 +5,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { resolveWindow, REFERENCE_WINDOW, BASE_TIME } from './timeWindow'
-import { redEndpointsForWindow } from './services'
+import { redEndpointsForWindow, services } from './services'
+import { endpointsOf, endpointFiguresForWindow } from './endpoints'
+import { callsOf, hostOf } from './serviceCalls'
 import { errorSpanRowsForWindow } from './errors'
+import { RUNTIME_HOSTS } from './runtimeHosts'
 import { browserTracesForWindow, BROWSER_APPS } from './browser'
 import { spanRows } from './tracesExplorer'
 import { buildTrace } from './traceDetail'
 import {
   endpointModel, latencyGrid, slowThresholdNs, requestSample, encodeRequestId, decodeRequestId,
-  requestTraceRows, requestSpanRows,
+  requestTraceRows, requestSpanRows, requestHost,
 } from './requestLatency.js'
 import { edgeMs } from '@/utils/latencyBuckets'
 
@@ -155,7 +158,10 @@ test('slow is the window\'s slowest tenth of requests', () => {
     // lists all of it.
     const all = requestSample(model, win, { loNs: thr }, g.total)
     const want = g.total - Math.floor(0.9 * g.total)
-    assert.ok(all.length >= want && all.length <= want + 3, `${v}: ${all.length} slow of ${g.total} (want ${want})`)
+    // A week holds three quarters of a million, several to a microsecond, so what
+    // is over the tenth must be level with the threshold and nothing else.
+    const above = all.filter(r => r.durationNs > thr).length
+    assert.ok(all.length >= want && above < want, `${v}: ${all.length} slow of ${g.total} (want ${want}), ${above} of them above the threshold`)
   }
 })
 
@@ -222,15 +228,143 @@ test('a request\'s trace is that request: its endpoint, its service, exactly as 
   }
 })
 
-test('the page\'s service is the requests\' service, and an endpoint the table does not list still draws', () => {
-  const order = endpointModel('order-service', CAPTURE)
-  const row = requestSample(order, REFERENCE_WINDOW, {}, 1)[0]
-  assert.equal(row.service, 'order-service')
-  assert.equal(requestTraceRows(row.traceId)[0].service, 'order-service')
-  assert.equal(endpointModel('payment-service', 'GET /v1/never-heard-of-it'), null, 'no profile, no figures: nothing to model')
-  const odd = endpointModel(SVC, 'GET /v1/never-heard-of-it', { rpm: 30, p90: 220 })
-  const g = latencyGrid(odd, REFERENCE_WINDOW)
-  assert.ok(Math.abs(g.total - 30 * 60) < 120)
-  const oddRow = requestSample(odd, REFERENCE_WINDOW, {}, 1)[0]
-  assert.equal(decodeRequestId(oddRow.traceId).endpoint, 'GET /v1/never-heard-of-it')
+test('the host a request ran on, asked for alone, is the one its trace carries', () => {
+  const rows = requestSample(endpointModel(SVC, CAPTURE), REFERENCE_WINDOW, {}, 40)
+  for (const row of rows) {
+    const [root] = requestTraceRows(row.traceId)
+    assert.equal(requestHost(row.traceId), root.tags['host.name'], row.traceId)
+  }
+  // Forty rows can all miss a host that was down for part of the hour.
+  const many = requestSample(endpointModel(SVC, CAPTURE), REFERENCE_WINDOW, {}, 1000)
+  assert.deepEqual([...new Set(many.map(r => requestHost(r.traceId)))].sort(), RUNTIME_HOSTS.map(h => h.id).sort(), 'and every host serves some')
+  assert.equal(requestHost('0'.repeat(32)), null, 'not a request, no host')
+})
+
+test('an endpoint is modelled for the service that answers it, and for no other', () => {
+  assert.equal(endpointModel('order-service', CAPTURE), null, 'payment-service\'s endpoint is not one of order-service\'s')
+  assert.equal(endpointModel(SVC, 'POST /v1/order'), null)
+  assert.equal(endpointModel('payment-service', 'GET /v1/never-heard-of-it'), null, 'no profile: nothing to model')
+})
+
+// Every service but payment-service, which the tests above are about.
+const OTHERS = services.map(s => s.id).filter(id => id !== SVC).flatMap(id => endpointsOf(id).map(e => [id, e.endpoint]))
+
+test('every endpoint has a hash of its own, so an id names one', () => {
+  const all = services.flatMap(s => endpointsOf(s.id))
+  for (const e of all) {
+    const row = requestSample(endpointModel(e.service, e.endpoint), REFERENCE_WINDOW, {}, 1)[0]
+    const ref = decodeRequestId(row.traceId)
+    assert.deepEqual([ref.serviceId, ref.endpoint], [e.service, e.endpoint])
+  }
+})
+
+test('the other services\' requests come at their endpoint\'s own rate and p90', () => {
+  for (const [service, endpoint] of OTHERS) {
+    for (const v of ['1h', '24h']) {
+      const win = preset(v)
+      const figures = endpointFiguresForWindow(service, endpoint, win)
+      const model = endpointModel(service, endpoint)
+      const total = latencyGrid(model, win).total
+      // A minute holds a whole number of requests, so an endpoint of a few a
+      // minute rounds.
+      const expected = figures.rpm * win.pastMinutes
+      assert.ok(Math.abs(total - expected) <= Math.max(expected * 0.03, win.pastMinutes * 0.5), `${v} ${service} ${endpoint}: ${total} against ${expected}`)
+      // "Slow" is the slowest tenth of the requests; the card reads the p90 of
+      // the minutes. At an hour the incident parts the two, as it does for
+      // payment-service (docs/decisions/slow-requests-latency.md).
+      const p90 = slowThresholdNs(model, win) / 1e6
+      assert.ok(p90 > figures.p90 * 0.6 && p90 < figures.p90 * 1.12, `${v} ${service} ${endpoint}: ${p90} against ${figures.p90}`)
+    }
+  }
+})
+
+test('a request is a trace of its service, on one of its hosts, of its endpoint\'s own calls, as long as its row', () => {
+  for (const [service, endpoint] of [...OTHERS, ...endpointsOf(SVC).map(e => [SVC, e.endpoint])]) {
+    const calls = callsOf(service, endpoint)
+    const callees = new Set(calls.filter(c => c.callee).map(c => c.callee.service))
+    for (const row of requestSample(endpointModel(service, endpoint), REFERENCE_WINDOW, {}, 12)) {
+      const rows = requestTraceRows(row.traceId)
+      const [root] = rows
+      assert.deepEqual([root.service, root.spanName, root.traceId, root.durationNs], [service, endpoint, row.traceId, row.durationNs])
+      if (hostOf(service)) assert.equal(root.tags['host.name'], hostOf(service))
+      assert.equal(requestHost(row.traceId), root.tags['host.name'])
+      const byId = new Map(rows.map(r => [r.spanId, r]))
+      const names = new Set(calls.map(c => c.name))
+      for (const s of rows.slice(1)) {
+        const parent = byId.get(s.tags.parent_id)
+        assert.ok(parent, `${endpoint}: ${s.spanName} has a parent`)
+        // Starts are whole milliseconds, so a span can seem to end one late.
+        assert.ok(s.time - parent.time >= 0 && (s.time - parent.time) * 1e6 + s.durationNs <= parent.durationNs + 1e6, `${endpoint}: ${s.spanName} ends inside ${parent.spanName}`)
+        assert.ok(s.service === service || callees.has(s.service), `${endpoint}: ${s.service} is a service it calls`)
+        if (s.service === service && s.spanKind === 'client') assert.ok(names.has(s.spanName), `${endpoint}: ${s.spanName} is one of its calls`)
+      }
+      const trace = buildTrace(row.traceId)
+      assert.ok(Math.abs(trace.totalMs - row.durationNs / 1e6) < 1, `${endpoint}: the waterfall is as long as the row`)
+    }
+  }
+})
+
+test('a payment-service request spends the incident waiting for Redis, and none of it before', () => {
+  const now = REFERENCE_WINDOW.nowSec * 1000
+  const redisNs = (row) => {
+    const redis = requestTraceRows(row.traceId).filter(s => s.tags['db.system'] === 'redis')
+    assert.ok(redis.length > 0, row.traceId)
+    return redis.reduce((a, s) => a + s.durationNs, 0)
+  }
+  const redisPart = row => redisNs(row) / row.durationNs
+  for (const endpoint of ['POST /v1/payments', CAPTURE, 'GET /v1/payments/:id']) {
+    const rows = requestSample(endpointModel(SVC, endpoint), REFERENCE_WINDOW, {}, 300)
+    const [during, before] = [rows.filter(r => now - r.timeMs < 10 * 60000), rows.filter(r => now - r.timeMs > 25 * 60000)]
+    assert.ok(during.length > 3 && before.length > 3, endpoint)
+    // A request that sends an SMS waits on Twilio too, so one is held to three
+    // tenths of its time and all of them together to half of theirs.
+    for (const r of during) assert.ok(redisPart(r) > 0.3, `${endpoint} during it: ${redisPart(r)}`)
+    const all = during.reduce((a, r) => a + redisNs(r), 0) / during.reduce((a, r) => a + r.durationNs, 0)
+    assert.ok(all > 0.5, `${endpoint} during it: ${all}`)
+    for (const r of before) assert.ok(redisPart(r) < 0.2, `${endpoint} before it: ${redisPart(r)}`)
+  }
+})
+
+test('a call\'s attributes are that call\'s: real keys, and a statement a database would take', () => {
+  const seen = new Set()
+  for (const { endpoint } of endpointsOf(SVC)) {
+    for (const row of requestSample(endpointModel(SVC, endpoint), REFERENCE_WINDOW, {}, 12)) {
+      for (const s of requestTraceRows(row.traceId).filter(x => x.tags['db.system'])) {
+        const said = s.tags['db.statement'] ?? ''
+        const [verb, target] = s.spanName.split(' ')
+        seen.add(verb)
+        if (s.tags['db.system'] === 'redis') assert.doesNotMatch(said, /\*/, `${s.spanName}: a key, not the pattern`)
+        else {
+          assert.match(said, new RegExp(`^${verb} `), s.spanName)
+          assert.ok(said.includes(target.split('.')[1]), `${s.spanName}: ${said}`)
+          if (verb !== 'SELECT') assert.doesNotMatch(said, /\* FROM/, said)
+        }
+      }
+    }
+  }
+  for (const verb of ['GET', 'SELECT', 'INSERT', 'UPDATE']) assert.ok(seen.has(verb), verb)
+})
+
+test('a request that charged a card at Stripe says Stripe processed it', () => {
+  for (const endpoint of ['POST /v1/payments', CAPTURE]) {
+    let charged = 0
+    for (const row of requestSample(endpointModel(SVC, endpoint), REFERENCE_WINDOW, {}, 40)) {
+      const [root, ...rest] = requestTraceRows(row.traceId)
+      if (!rest.some(s => s.spanName === 'POST api.stripe.com/v1/charges')) continue
+      charged++
+      assert.equal(root.tags['payment.processor'], 'stripe', row.traceId)
+    }
+    assert.ok(charged > 10, `${endpoint}: ${charged} of 40`)
+  }
+})
+
+test('the requests a rare call shows in are the slow ones, and as many as make it', () => {
+  const model = endpointModel('order-service', 'POST /v1/order')
+  const win = preset('5m')
+  const calls = rows => rows.filter(r => requestTraceRows(r.traceId).some(s => s.service === SVC)).length
+  const slow = requestSample(model, win, { loNs: slowThresholdNs(model, win) }, 10)
+  assert.equal(calls(slow), slow.length, 'every one of the slowest tenth waited on payment-service')
+  const quick = requestSample(model, win, { hiNs: slowThresholdNs(model, win) / 3 }, 10)
+  assert.ok(quick.length > 0)
+  assert.equal(calls(quick), 0)
 })

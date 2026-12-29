@@ -11,17 +11,27 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server.browser'
 import { services } from '@/data/services'
 import { useSortedRows } from '@/hooks/useSortedRows'
 import { useScrollReveal, revealClass } from '@/hooks/useScrollReveal'
 import ViewToggle from './ViewToggle.jsx'
-import { SortableTable, SortableTh, CellBar } from './SortableTable.jsx'
+import { SortableTable, SortableTh, SortArrow, CellBar } from './SortableTable.jsx'
+import CellLines from './CellLines.jsx'
 import FilterSelect from './FilterSelect.jsx'
 import ServicePicker from '../ServicePicker.jsx'
 import ViewTabs from './ViewTabs.jsx'
 import FilterChips from './FilterChips.jsx'
 import SearchCount from './SearchCount.jsx'
+import HealthStrip from './HealthStrip.jsx'
+import KpiCardRow from './KpiCardRow.jsx'
+import ScopeBar from './ScopeBar.jsx'
+import { RuntimeScope } from '@/components/runtime/RuntimeRail'
+import { runtimeRoster } from '@/data/runtimeHosts'
+import { resolveWindow } from '@/data/timeWindow'
+import { statusColor } from '@/utils/status'
 import { REVEAL_STEP } from '@/hooks/useRevealRows'
 import { viewTabId, viewTabPanelId } from './viewTabIds.js'
 import { Gauge, Crosshair, ChartLine, Globe, Database, TriangleAlert, Cpu, PanelsTopLeft, ArrowLeftRight, Activity, TextSearch } from 'lucide-react'
@@ -236,6 +246,33 @@ test('a sortable header\'s label is a button the keyboard can press; the cell ke
 })
 
 /* ── ServicePicker ── */
+
+test('SortArrow on its own is the arrow a sortable header draws', () => {
+  const inHeader = sort => html(<table><thead><tr><SortableTh sortKey="k" sort={sort} onToggle={noop}>K</SortableTh></tr></thead></table>).match(/<svg.*?<\/svg>/)[0]
+  assert.equal(html(<SortArrow />), inHeader(null))
+  assert.equal(html(<SortArrow dir="desc" />), inHeader({ key: 'k', dir: 'desc' }))
+  assert.equal(html(<SortArrow dir="asc" />), inHeader({ key: 'k', dir: 'asc' }))
+  assert.deepEqual([null, 'desc', 'asc'].map(dir => html(<SortArrow dir={dir} />).match(/class="([^"]*)"/)[1]),
+    ['sortable-th-arrow', 'sortable-th-arrow active', 'sortable-th-arrow active asc'])
+})
+
+test('CellLines is a figure with a line under it, and one line without', () => {
+  assert.equal(html(<CellLines>99.9%</CellLines>), '<span class="cell-lines"><span class="cell-lines-main">99.9%</span></span>')
+  assert.equal(html(<CellLines note="" title="t">99.9%</CellLines>), '<span class="cell-lines" title="t"><span class="cell-lines-main">99.9%</span></span>')
+  assert.equal(html(<CellLines note="98% before" noteClass="over">99.9%</CellLines>),
+    '<span class="cell-lines"><span class="cell-lines-main">99.9%</span><span class="cell-lines-note over">98% before</span></span>')
+})
+
+// Two stylesheets loaded in either order must not change how a button looks, so
+// the rule for an unavailable one is global in index.css and nowhere else.
+test('an unavailable button looks it on every page, whichever pages were opened before', () => {
+  const css = file => readFileSync(join(process.cwd(), 'src', file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const global = /(?:^|[},])\s*\.hbtn\[aria-disabled="true"\]/
+  assert.match(css('index.css'), /\.hbtn\[aria-disabled="true"\][^{]*\{ opacity: \.45; cursor: not-allowed; \}/)
+  const others = readdirSync(join(process.cwd(), 'src'), { recursive: true }).filter(f => f.endsWith('.css') && f !== 'index.css')
+  assert.ok(others.length > 10)
+  assert.deepEqual(others.filter(f => global.test(css(f))), [])
+})
 
 test('ServicePicker with no list draws the service page picker exactly', () => {
   assert.equal(html(<ServicePicker serviceId={services[0].id} onSelect={noop} />), originalPickerField(services[0]))
@@ -454,4 +491,131 @@ test('a long SortableTable draws twenty rows, a picked one wherever it sorts, an
 test('a table search says how many rows it kept, only while it is searching', () => {
   assert.equal(html(<SearchCount active={false} shown={3} total={64} noun="hosts" />), '')
   assert.equal(html(<SearchCount active shown={3} total={1200} noun="hosts" />), '<div class="search-count" role="status">3 of 1,200 hosts</div>')
+})
+
+/* ── What the new sections add to them ── */
+
+test('FilterChips with no choice of its own keeps one capsule in the Tab order, the first', () => {
+  const options = [{ id: 'a', label: 'All' }, { id: 'b', label: 'Bees' }, { id: 'c', label: 'Cats' }]
+  for (const active of [undefined, null, 'gone']) {
+    const out = html(<FilterChips ariaLabel="Kinds" active={active} onChange={noop} options={options} />)
+    assert.deepEqual([...out.matchAll(/tabindex="(-?\d)"/g)].map(m => m[1]), ['0', '-1', '-1'], String(active))
+    assert.doesNotMatch(out, /aria-checked="true"|is-on/, String(active))
+  }
+})
+
+test('SortableTable tells its page the order a header click leaves it in', () => {
+  const columns = [{ key: 'id', label: 'Host', align: 'left' }, { key: 'cpu', label: 'CPU' }, { key: 'mem', label: 'Memory' }]
+  // The table's own tree, called inside a render so its hooks run, for the
+  // handler each header is given.
+  const press = (props, key) => {
+    let tree
+    const Probe = () => { tree = SortableTable({ columns, rows: [], rowKey: r => r.id, ...props }); return null }
+    html(<Probe />)
+    const find = el => {
+      if (Array.isArray(el)) return el.map(find).find(Boolean)
+      if (!el?.props) return null
+      return el.type === SortableTh && el.props.sortKey === key ? el.props : find(el.props.children)
+    }
+    find(tree).onToggle(key)
+  }
+  const told = []
+  const onSort = s => told.push(s)
+  press({ onSort }, 'cpu')
+  press({ onSort, defaultSort: 'cpu' }, 'cpu')
+  press({ onSort, defaultSort: 'cpu', defaultDir: 'asc' }, 'cpu')
+  press({ onSort, defaultSort: 'cpu', defaultDir: 'asc' }, 'mem')
+  // useSortedRows' cycle: largest first, smallest first, then the rows' own order.
+  assert.deepEqual(told, [{ key: 'cpu', dir: 'desc' }, { key: 'cpu', dir: 'asc' }, null, { key: 'mem', dir: 'desc' }])
+  assert.equal(
+    html(<SortableTable columns={columns} rows={[{ id: 'a', cpu: 1, mem: 2 }]} rowKey={r => r.id} onSort={onSort} />),
+    html(<SortableTable columns={columns} rows={[{ id: 'a', cpu: 1, mem: 2 }]} rowKey={r => r.id} />),
+    'nothing is drawn for it',
+  )
+})
+
+test('KpiCardRow leaves out the ⋮ of the card that says so, and of no other', () => {
+  const cards = [{ lbl: 'Uptime', val: 65, unit: '%', status: 'neutral' }, { lbl: 'Checks', val: 60, unit: '', status: 'neutral' }]
+  const both = html(<KpiCardRow cards={cards} />)
+  assert.equal((both.match(/class="card-menu-btn"/g) ?? []).length, 2)
+  const one = html(<KpiCardRow cards={[{ ...cards[0], menu: false }, cards[1]]} />)
+  assert.match(one, /<div class="kpi-card-head"><span class="lbl">Uptime<\/span><\/div>/)
+  assert.deepEqual([...one.matchAll(/class="card-menu-btn" title="([^"]+) options"/g)].map(m => m[1]), ['Checks'])
+})
+
+// HomePage.jsx's strip, as its Health tab drew it before HealthStrip took it.
+const homeStrip = statuses => (
+  <div className="health-strip">
+    {statuses.map((st, i) => (
+      <div
+        key={i}
+        className="health-block"
+        style={{ background: statusColor(st), opacity: st === 'healthy' ? 0.5 : 1 }}
+        title={`Status: ${st}`}
+      />
+    ))}
+  </div>
+)
+
+test('HealthStrip draws Home\'s strip exactly, whoever holds the drag', () => {
+  const statuses = ['healthy', 'warning', 'critical', 'neutral']
+  const blocks = statuses.map(status => ({ status, title: `Status: ${status}` }))
+  const focus = { sel: null, blockProps: () => null }
+  assert.equal(html(<HealthStrip blocks={blocks} focus={focus} />), html(homeStrip(statuses)))
+  assert.equal(html(<HealthStrip blocks={blocks} spanAt={i => ({ from: i, to: i + 1 })} onPick={noop} />), html(homeStrip(statuses)))
+})
+
+test('HealthStrip: the band covers the blocks the drag does, by the strip\'s own gaps', () => {
+  const blocks = Array.from({ length: 4 }, () => ({ status: 'healthy' }))
+  const out = html(<HealthStrip blocks={blocks} focus={{ sel: { from: 1, to: 2 }, blockProps: () => null }} />)
+  assert.match(out, /^<div class="health-strip is-focusing">/)
+  assert.match(out, /<div class="health-focus-band" style="left:calc\(\(\(100% - 6px\) \/ 4\) \* 1 \+ 2px\);width:calc\(\(\(100% - 6px\) \/ 4\) \* 2 \+ 2px\)"><\/div><\/div>$/)
+})
+
+test('HealthStrip: a block that failed for part of its time is healthy under a cap no shorter than a third', () => {
+  const style = b => html(<HealthStrip blocks={[b]} />).match(/class="health-block" style="([^"]*)"/)[1]
+  const cap = (status, pct) => `background:linear-gradient(to bottom, ${statusColor(status)} ${pct}%, color-mix(in srgb, ${statusColor('healthy')} 50%, transparent) ${pct}%)`
+  assert.equal(style({ status: 'critical', bad: 0.005 }), cap('critical', 33.33))
+  assert.equal(style({ status: 'warning', bad: 0.5 }), cap('warning', 50))
+  // Failed throughout, or healthy throughout: the block Home draws.
+  assert.equal(style({ status: 'critical', bad: 1 }), `background:${statusColor('critical')};opacity:1`)
+  assert.equal(style({ status: 'healthy', bad: 0 }), `background:${statusColor('healthy')};opacity:0.5`)
+  assert.equal(style({ status: 'neutral', bad: 0 }), `background:${statusColor('neutral')};opacity:1`)
+  // Nobody checked: as quiet as a healthy one.
+  assert.equal(style({ status: 'neutral', bad: 0, quiet: true }), `background:${statusColor('neutral')};opacity:0.5`)
+})
+
+test('HealthStrip that only shows has no crosshair, and one image to say what it shows', () => {
+  const out = html(<HealthStrip blocks={[{ status: 'healthy', title: 'up' }]} label="Checkout: 60 of 60 minutes up" height={18} />)
+  assert.match(out, /^<div class="health-strip is-still" role="img" aria-label="Checkout: 60 of 60 minutes up">/)
+  assert.match(out, /style="[^"]*height:18px" title="up"/)
+})
+
+// RuntimeRail.jsx's strip, as it stood before ScopeBar took it.
+const runtimeStrip = (host, reveal) => (
+  <div className={`rt-scope${reveal === 'hidden' ? ' is-hidden' : ''}${reveal === 'revealed' ? ' is-revealed' : ''}`}>
+    <span>
+      Showing runtime results for{' '}
+      {host ? <>host - <span className="rt-scope-host">{host}</span></> : <span className="rt-scope-what">all hosts</span>}
+    </span>
+  </div>
+)
+
+test('the Runtime tab\'s strip, through ScopeBar, is the strip it was', () => {
+  const win = resolveWindow({ kind: 'preset', value: '1h' })
+  const id = 'ip-10-0-142-133'
+  for (const reveal of ['natural', 'hidden', 'revealed']) {
+    for (const host of [null, id]) {
+      const out = html(<RuntimeScope win={win} roster={runtimeRoster(win, host)} selectedId={host} onShowAll={noop} reveal={reveal} />)
+      assert.equal(out, html(runtimeStrip(host, reveal)), `${reveal}, ${host}`)
+    }
+  }
+})
+
+test('ScopeBar: what is picked, what is known of it, then the ways on and the way back', () => {
+  assert.equal(
+    html(<ScopeBar label="Only Pixel 8" detail="412 sessions" action={<a href="/x">Open</a>} onClear={noop} clearLabel="Show all phones" />),
+    '<div class="rt-scope"><span>Only Pixel 8</span><span class="rt-scope-detail">412 sessions</span>'
+    + '<span class="rt-scope-end"><a href="/x">Open</a><button type="button" class="logs-filters-clear">Show all phones</button></span></div>',
+  )
 })

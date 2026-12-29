@@ -25,18 +25,22 @@
 //      that one history, so they cannot disagree with each other.
 //
 // What is ours, not production's, is marked where it is added: `seriesCount` on
-// an evaluated rule (production cannot tell "no data" from "OK"), `firingAt` on
-// an alert, and `event` / `receiver_group_id` on a log row.
+// an evaluated rule (production cannot tell "no data" from "OK"), `firingAt` and
+// `seriesLabels` on an alert, and `event` / `receiver_group_id` on a log row.
 
 import { BASE_TIME, INCIDENT_START_MIN, incidentWeight, incidentWeightOver, sampleAt } from './timeWindow'
 import { services, serviceProfile, redEndpoints } from './services'
 import { hostProfile, HOST_NAMES, redisProfile, logRateProfile } from './observability'
+import { findEndpoint } from './endpoints'
+import { MONITORS, liveMonitors, upSample } from './monitors'
+import { BURNS, burnRate } from './slo'
 import { buildQuickQuery } from '@/utils/explore/builders'
 import { tiersOf, expressionsFor, stateIntervals, mergeTierIntervals, holds, holdsAnomaly, suggestThreshold } from '@/utils/alerts/condition'
 import { renderTemplate } from '@/utils/alerts/template'
 import { effectiveReceivers, sendsResolved, ruleMuteIntervals, ruleSilences, muteStretches } from '@/utils/alerts/routing'
 import { engineBinding } from './alertsEngine'
 import { insightFlags } from '@/utils/alerts/insights'
+import { targetFor } from '@/utils/slo/targets'
 
 const NOW = Math.floor(BASE_TIME.getTime() / 1000)
 /** How far back every rule is evaluated: the widest preset is a week, plus a day. */
@@ -52,7 +56,12 @@ const LOCAL_TZ = (() => {
   }
 })()
 
-/** Bumped whenever the seed changes, so saved edits made against an older seed are dropped. */
+/**
+ * Bumped when a seed changes that saved edits may have been made against, so
+ * those are dropped. Not for the monitors, SLOs and default targets that became
+ * editable later: nothing saved before then can hold an old one, and a bump
+ * would throw away every alert edit a viewer has.
+ */
 export const SEED_VERSION = 'alerts-seed-2'
 
 // ---------------------------------------------------------------------------
@@ -90,15 +99,6 @@ const USERS = [
   { id: 'user-diego', first_name: 'Diego', last_name: 'Marín', email: 'diego.marin@cubedemo.example' },
   { id: 'user-mei', first_name: 'Mei', last_name: 'Chen', email: 'mei.chen@cubedemo.example' },
   { id: 'user-sam', first_name: 'Sam', last_name: 'Okafor', email: 'sam.okafor@cubedemo.example' },
-]
-
-// Production's synthetic monitors (§14.2), the ones its rules watch.
-const MONITORS = [
-  { id: 15, group_name: 'CubeAPM Public', name: 'Docs', method: 'GET', url: 'https://docs.cubeapm.com', headers: {}, success_codes_regex: '200', status: 'ACTIVE' },
-  { id: 14, group_name: 'CubeAPM Public', name: 'Marketing Site', method: 'GET', url: 'https://cubeapm.com', headers: {}, success_codes_regex: '200', status: 'ACTIVE' },
-  { id: 16, group_name: 'CubeAPM Public', name: 'Playground', method: 'GET', url: 'https://playground.cubeapm.com', headers: {}, success_codes_regex: '200', status: 'ACTIVE' },
-  { id: 18, group_name: 'External Deps', name: 'Cloudflare', method: 'GET', url: 'https://www.cloudflare.com', headers: {}, success_codes_regex: '2..', status: 'ACTIVE' },
-  { id: 19, group_name: 'External Deps', name: 'GitHub Status', method: 'GET', url: 'https://www.githubstatus.com', headers: {}, success_codes_regex: '2..', status: 'ACTIVE' },
 ]
 
 // The webhook that does not answer. Infra paging's second receiver posts to it,
@@ -355,23 +355,52 @@ const SEED_RULES = [
   syntheticRule(433, 19, 'PAUSED'),
 ]
 
-// Production's SLO objects (§14.1). The payment endpoint's has its burn-rate
+// Production's SLO objects (§14.1), one per endpoint that has anything of its
+// own, under the endpoint names the rest of the demo uses. `errorEnabled` and
+// `slowEnabled` mean "has its own target"; what it does not have it inherits
+// (utils/slo/targets.js; the forms that write one are targetDrafts.js's). Ours:
+// `…Excluded`, which leaves an objective out where production stores a negative
+// budget, and the receiver groups. The payment endpoint's has its burn-rate
 // alerts on; their rules are generated (sloRules) rather than stored.
+const slo = (id, service, endpoint, own = {}) => ({
+  id, env: 'UNSET', service, endpoint,
+  errorEnabled: false, errorBudget: null, errorExcluded: false,
+  slowEnabled: false, slowBudget: null, slowThreshold: null, slowExcluded: false,
+  alertsEnabled: false, fastBurnReceiver: {}, slowBurnReceiver: {}, fastBurnGroupIds: [], slowBurnGroupIds: [],
+  ...own,
+})
 const SLOS = [
-  {
-    id: 1, env: 'UNSET', service: 'payment-service', endpoint: 'POST /v1/payments',
+  slo(1, 'payment-service', 'POST /v1/payments', {
     errorEnabled: true, errorBudget: 0.1, slowEnabled: true, slowBudget: 5, slowThreshold: 0.5,
     alertsEnabled: true,
     fastBurnReceiver: { slack_configs: [{ channel: 'C04PAYONCALL', send_resolved: true }], email_configs: [], pagerduty_configs: [], googlechat_configs: [], webhook_configs: [] },
     slowBurnReceiver: { email_configs: [{ to: 'payments-team@cubedemo.example', send_resolved: true }], slack_configs: [], pagerduty_configs: [], googlechat_configs: [], webhook_configs: [] },
-  },
-  {
-    id: 2, env: 'UNSET', service: 'order-service', endpoint: 'GET /v1/orders',
-    errorEnabled: true, errorBudget: 0.5, slowEnabled: false, slowBudget: 5, slowThreshold: 0.2,
-    alertsEnabled: false,
+  }),
+  slo(2, 'order-service', 'GET /v1/order', {
+    errorEnabled: true, errorBudget: 0.4,
     fastBurnReceiver: { email_configs: [{ to: 'checkout-team@cubedemo.example', send_resolved: true }] },
     slowBurnReceiver: { email_configs: [{ to: 'checkout-team@cubedemo.example', send_resolved: true }] },
-  },
+  }),
+  // A batch call takes seconds by design, so its latency target has to be its
+  // own: order-service's has none, and misses its default every day.
+  slo(3, 'shipment-service', 'POST /v1/shipment/bulk-sync', { slowEnabled: true, slowBudget: 10, slowThreshold: 8 }),
+  slo(4, 'notify-service', 'POST /v1/notify/bulk-sync', { errorEnabled: true, errorBudget: 1, slowExcluded: true }),
+]
+
+// What an endpoint without a target of its own is held to: its service's, and
+// where that is null, everyone's. Production's own figures, percentages and
+// seconds. `downtimeBudget` is CubeAPM's own and only the first row's is read.
+const defaults = (id, errorBudget, slowThreshold, slowBudget, downtimeBudget = null) => ({
+  id, errorBudget, slowThreshold, slowBudget, downtimeBudget, errorExcluded: false, slowExcluded: false,
+})
+const SLO_TARGETS = [
+  defaults('global', 0.5, 0.25, 5, 0.1),
+  defaults('payment-service', 1, 0.3, 5),
+  defaults('order-service', 0.5, 0.25, 5),
+  defaults('search-service', 0.1, 0.25, 5),
+  defaults('shipment-service', 2, 0.5, 10),
+  defaults('notify-service', 0.5, 0.25, 5),
+  defaults('analytics-service', 0.2, 0.1, 1),
 ]
 
 const SEED = Object.freeze({
@@ -380,6 +409,7 @@ const SEED = Object.freeze({
   muteGroups: MUTE_GROUPS,
   silences: SILENCES,
   slos: SLOS,
+  sloTargets: SLO_TARGETS,
   monitors: MONITORS,
   teams: TEAMS,
   users: USERS,
@@ -391,8 +421,9 @@ const SEED = Object.freeze({
 /**
  * Everything the Alerts module starts from, in production's shapes and with no
  * evaluated state: { rules, receiverGroups, muteGroups, silences, slos,
- * monitors, teams, users, jiraProjects, slackChannels, opsgenieTeams }. A fresh
- * copy each call, so a store can hold it without anyone else's edits leaking in.
+ * sloTargets, monitors, teams, users, jiraProjects, slackChannels,
+ * opsgenieTeams }. A fresh copy each call, so a store can hold it without
+ * anyone else's edits leaking in.
  */
 export const alertsSeed = () => structuredClone(SEED)
 
@@ -400,14 +431,19 @@ export const alertsSeed = () => structuredClone(SEED)
 // Rules SLOs generate
 // ---------------------------------------------------------------------------
 
-// The multi-window, multi-burn-rate pair production's SLO drawer configures
-// (it links the SRE workbook): page fast, ticket slow. The short window is
-// what confirms a burn, so the slow rule needs no wait of its own — with one,
-// its five-minute evaluation grid decided whether it had fired yet by where
-// the minute hand happened to be.
-const BURNS = [
-  { speed: 'fast', long: 3600, short: 300, factor: 14.4, interval: 60, duration: 120, critical: true, receiver: 'fastBurnReceiver' },
-  { speed: 'slow', long: 21600, short: 1800, factor: 6, interval: 300, duration: 0, critical: false, receiver: 'slowBurnReceiver' },
+// How each of the two burn-rate pairs (slo.js BURNS) is made into a rule: page
+// fast, ticket slow. The short window is what confirms a burn, so the slow rule
+// needs no wait of its own — with one, its five-minute evaluation grid decided
+// whether it had fired yet by where the minute hand happened to be.
+const BURN_RULES = {
+  fast: { word: 'fast', interval: 60, duration: 120, tier: 'critical', receiver: 'fastBurnReceiver', groups: 'fastBurnGroupIds' },
+  slow: { word: 'slowly', interval: 300, duration: 0, tier: 'warning', receiver: 'slowBurnReceiver', groups: 'slowBurnGroupIds' },
+}
+// Each objective's metric, and where its pair of ids starts: 9011 and 9012 were
+// the errors' before latency had rules, and links to them are out there.
+const BURN_OBJECTIVES = [
+  { objective: 'error', metric: 'slo_error_budget_burn_rate', firstId: 1, budget: t => `${t.budget}% error budget` },
+  { objective: 'latency', metric: 'slo_latency_budget_burn_rate', firstId: 3, budget: t => `${t.budget}% latency budget (over ${t.thresholdMs} ms)` },
 ]
 const windowWord = sec => (sec % 3600 === 0 ? `${sec / 3600}h` : `${sec / 60}m`)
 
@@ -418,37 +454,42 @@ const SERVICE_GROUP = {
 }
 
 /**
- * The burn-rate rules SLOs with alerts on generate: one fast and one slow per
- * error objective. Read-only here (DESIGN.md D18): they belong to their SLO,
- * and production does not list them at all.
+ * The burn-rate rules SLOs with alerts on generate: one fast and one slow for
+ * each objective that is counted, judged by the target the endpoint is held to,
+ * its own or inherited. Read-only here (DESIGN.md D18): they belong to their
+ * SLO, and production does not list them at all.
  */
-export function sloRules(slos = []) {
+export function sloRules(slos = [], sloTargets = []) {
   const out = []
-  for (const slo of slos) {
-    if (!slo.alertsEnabled || !slo.errorEnabled) continue
-    for (const b of BURNS) {
-      const name = `${slo.service} ${slo.endpoint} error budget burning ${b.speed === 'fast' ? 'fast' : 'slowly'}`
-      const tier = { op: '>', threshold: b.factor }
-      const r = rule({
-        id: 9000 + slo.id * 10 + (b.speed === 'fast' ? 1 : 2),
-        name,
-        group: SERVICE_GROUP[slo.service] ?? 'Default Group',
-        query: `min(slo_error_budget_burn_rate{slo_id="${slo.id}", window=~"${windowWord(b.long)}|${windowWord(b.short)}"})`,
-        ...(b.critical ? { critical: tier } : { warning: tier }),
-        interval: b.interval, duration: b.duration,
-        receiver: slo[b.receiver] ?? {},
-        tags: { slo_id: String(slo.id), objective: 'error', speed: b.speed },
-        readonly: true,
-        annotations: { summary: `${slo.service} ${slo.endpoint} is spending its ${slo.errorBudget}% error budget ${b.factor}× too fast` },
+  for (const s of slos) {
+    if (!s.alertsEnabled) continue
+    const targets = targetFor(s.service, s.endpoint, { slos, sloTargets })
+    for (const { objective, metric, firstId, budget } of BURN_OBJECTIVES) {
+      const target = targets[objective]
+      if (!target.counted) continue
+      BURNS.forEach((b, i) => {
+        const r = BURN_RULES[b.speed]
+        out.push(rule({
+          id: 9000 + s.id * 10 + firstId + i,
+          name: `${s.service} ${s.endpoint} ${objective} budget burning ${r.word}`,
+          group: SERVICE_GROUP[s.service] ?? 'Default Group',
+          query: `min(${metric}{slo_id="${s.id}", window=~"${windowWord(b.long)}|${windowWord(b.short)}"})`,
+          [r.tier]: { op: '>', threshold: b.factor },
+          interval: r.interval, duration: r.duration,
+          contactPoints: [...(s[r.groups] ?? [])],
+          receiver: s[r.receiver] ?? {},
+          tags: { slo_id: String(s.id), objective, speed: b.speed },
+          readonly: true,
+          annotations: { summary: `${s.service} ${s.endpoint} is spending its ${budget(target)} ${b.factor}× too fast` },
+        }))
       })
-      out.push(r)
     }
   }
   return out
 }
 
 /** Every rule the module shows: the stored ones, then the ones SLOs generate. */
-export const ruleDefsFor = state => [...(state?.rules ?? []), ...sloRules(state?.slos ?? [])]
+export const ruleDefsFor = state => [...(state?.rules ?? []), ...sloRules(state?.slos ?? [], state?.sloTargets ?? [])]
 
 // ---------------------------------------------------------------------------
 // What a rule measures
@@ -521,37 +562,18 @@ function quickBinding(model) {
   }
 }
 
-// An SLO's burn rate, as production's multi-window rule reads it: the error
-// rate over the long window and over the short one, each against the budget,
-// and the lower of the two — both must be over the factor to fire. Means come
-// from a prefix sum over minutes, so a six-hour window costs two lookups.
-const burnCache = new Map()
-function burnSeries(slo, longSec, shortSec) {
-  const p = serviceProfile(slo.service)?.err
-  if (!p) return null
-  const share = endpointShare(slo.service, slo.endpoint, 'err')
-  const key = `${slo.id}`
-  if (!burnCache.has(key)) {
-    const start = NOW - HORIZON_SEC - 6 * 3600 - 60
-    const n = Math.ceil((NOW - start) / 60) + 1
-    const prefix = new Float64Array(n + 1)
-    for (let i = 0; i < n; i++) prefix[i + 1] = prefix[i] + sampleAt(p, instant(start + i * 60)) * share
-    burnCache.set(key, { start, n, prefix })
-  }
-  const { start, n, prefix } = burnCache.get(key)
-  const idx = t => Math.max(0, Math.min(n, Math.floor((t - start) / 60)))
-  const mean = (a, b) => {
-    const i = idx(a)
-    const j = idx(b)
-    return j > i ? (prefix[j] - prefix[i]) / (j - i) : null
-  }
-  const budget = slo.errorBudget > 0 ? slo.errorBudget : null
-  const valueAt = t => {
-    const l = mean(t - longSec, t)
-    const s = mean(t - shortSec, t)
-    return budget && l != null && s != null ? Math.min(l, s) / budget : null
-  }
-  return { key: '', labels: { slo_id: String(slo.id) }, valueAt }
+// An SLO rule's burn rate: the figure /slo and the Detail tab print
+// (slo.js burnRate), read a minute on. A tick at 13:30 has the whole of the
+// 13:30 minute in it there, as the newest bucket of a chart does, so a rule
+// evaluated now and the page beside it say the same number. No labels: the
+// query is a min() over both windows, which keeps none.
+function burnSeries({ slo_id, objective = 'error', speed }, ctx) {
+  const s = (ctx.slos ?? []).find(x => String(x.id) === String(slo_id))
+  const b = BURNS.find(x => x.speed === speed)
+  const entry = s && findEndpoint(s.service, s.endpoint)
+  const target = entry && targetFor(s.service, s.endpoint, ctx)[objective]
+  if (!b || !target?.counted) return null
+  return { key: '', labels: {}, valueAt: t => burnRate(entry, objective, target, t + 60, b.long, b.short) }
 }
 
 /**
@@ -568,24 +590,27 @@ export function bindingFor(rule, ctx = SEED, span = { from: NOW - HORIZON_SEC, t
   const seedId = SEED_BINDINGS[rule?.id] && tiersOf(SEED_BY_ID.get(rule.id)).query === query ? rule.id : SEED_ID_BY_QUERY.get(query)
   if (seedId != null) return SEED_BINDINGS[seedId](ctx)
   if (rule?.labels?.slo_id) {
-    const slo = (ctx.slos ?? []).find(s => String(s.id) === String(rule.labels.slo_id))
-    const b = slo && BURNS.find(x => x.speed === rule.labels.speed)
-    const s = b && burnSeries(slo, b.long, b.short)
+    const s = burnSeries(rule.labels, ctx)
     return { series: s ? [s] : [] }
   }
   const model = rule?.config?.model
   if (rule?.datasource === 'prometheus' && model?.type === 'quick') return quickBinding(model)
-  const monitor = /cube_synthetic_monitor\{id="(\d+)"\}/.exec(rule?.query ?? '')
+  const monitor = ONE_MONITOR.exec(query)
   if (monitor) return monitorBinding(Number(monitor[1]), ctx)
   // Anything else is read the way production reads it: the query, run by the
   // engine (alertsEngine.js).
   return engineBinding({ datasource: rule?.datasource ?? 'prometheus', query, interval: rule?.interval }, span)
 }
 
-const UP = { baseline: 1, peak: 1, noise: 0, seed: 1 }
+// The one query a monitor's own rule stores, production's and ours alike, read
+// straight off the monitor. The same metric asked any other way (by group, by
+// pattern, without the max, or the error metric) is the engine's, which has
+// both metrics for every monitor (metricsStore.js).
+const ONE_MONITOR = /^max\(\s*cube_synthetic_monitor\{\s*id\s*=\s*"(\d+)"\s*\}\s*\)\s*by\s*\(\s*id\s*,\s*group\s*,\s*name\s*\)$/
 function monitorBinding(id, ctx) {
-  const m = (ctx.monitors ?? MONITORS).find(x => x.id === id)
-  return { series: m ? [profileSeries(`id=${id}`, { id: String(id), group: m.group_name, name: m.name }, UP)] : [] }
+  const m = (ctx.monitors ?? liveMonitors()).find(x => x.id === id)
+  if (!m) return { series: [] }
+  return { series: [{ key: `id=${id}`, labels: { id: String(id), group: m.group_name, name: m.name }, valueAt: t => upSample(m, t) }] }
 }
 
 const SEED_BY_ID = new Map(SEED_RULES.map(r => [r.id, r]))
@@ -675,10 +700,25 @@ function seriesHistory(rule, s, tiers, grid) {
 }
 
 const histories = new Map()
+
+// What a rule reads that is not in the rule. An SLO's rule reads the target its
+// endpoint is held to, which a changed default moves as surely as an edit to
+// the SLO. A rule on the monitors' metrics reads whatever monitors there are:
+// one by group or by pattern gains and loses series as they come and go, so it
+// depends on the whole list, not only on the one a query might name.
+function readsFrom(rule, ctx) {
+  const { slo_id, objective = 'error' } = rule.labels ?? {}
+  if (slo_id) {
+    const s = (ctx.slos ?? []).find(x => String(x.id) === String(slo_id))
+    return s ? [objective, s.service, s.endpoint, targetFor(s.service, s.endpoint, ctx)[objective] ?? null] : null
+  }
+  return /\bcube_synthetic_monitor/.test(`${rule.query ?? ''} ${rule.query2 ?? ''}`) ? ctx.monitors ?? liveMonitors() : null
+}
+
 const historyKey = (rule, ctx) => JSON.stringify([
   rule.id, rule.datasource, rule.kind, rule.query, rule.query2, rule.interval, rule.duration, rule.status,
   rule.labels?.severity ?? null, rule.labels?.slo_id ?? null, rule.labels?.speed ?? null, rule.config?.model ?? null,
-  rule.labels?.slo_id ? (ctx.slos ?? []).find(s => String(s.id) === String(rule.labels.slo_id)) ?? null : null,
+  readsFrom(rule, ctx),
 ])
 
 /**
@@ -728,8 +768,10 @@ function alertId(...parts) {
  * The rules as production's API returns them now: each with its `state`
  * (inactive / pending / firing), `health`, `lastEvaluation`, `lastError` and
  * `alerts[]` — one alert per series per tier that is pending or firing, the
- * critical tier's carrying severity=critical. Ours: `seriesCount` on the rule,
- * `firingAt` and `openStart` on an alert.
+ * critical tier's carrying severity=critical. Ours: `seriesCount` on the rule;
+ * on an alert `firingAt`, `openStart`, and `seriesLabels`, the labels the query
+ * gave it: `labels` mixes them with the rule's own, and a monitor's `group` and
+ * the rule's `group` then look alike.
  */
 export function evaluateRules(defs = [], ctx = SEED) {
   return defs.map(rule => {
@@ -759,6 +801,7 @@ export function evaluateRules(defs = [], ctx = SEED) {
           name: renderTemplate(rule.name, { labels: s.labels, value: s.value }),
           value: now == null ? '' : String(now),
           labels,
+          seriesLabels: s.labels,
           annotations: { ...rule.annotations, value: renderTemplate(rule.annotations?.value ?? '', { value: s.value }), cube_alert_event_time: String(h.to) },
           activeAt: iso(activation.start),
           id,

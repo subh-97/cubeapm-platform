@@ -97,6 +97,13 @@ export function tierShort(view, tier) {
 }
 
 /**
+ * When a tier fires, after its severity: "critical when equal to 0". What a
+ * reading is held to where it has no multiple of its threshold to show: nothing
+ * is a multiple of 0, which is what a monitor's rule waits for.
+ */
+export const tierWhen = (view, severity, tier) => `${severity} when ${WORDS[tier.op] ?? tier.op} ${formatThreshold(view, tier.threshold)}`
+
+/**
  * The condition as the list shows it: "Error % > 3% critical, > 1% warning,
  * for 5m", or for an anomaly rule "RPM outside expected by 2σ, 3σ critical,
  * for 10m". A lone warning tier names no severity — the chip beside it does —

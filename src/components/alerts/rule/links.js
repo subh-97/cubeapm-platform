@@ -3,7 +3,7 @@
 // every link here is the one App parses back (production's paths and keys,
 // docs/alerts/DESIGN.md D14).
 
-import { alertRuleUrl, alertEditorUrl, routeUrl } from '@/utils/route'
+import { alertRuleUrl, alertEditorUrl, monitorUrl, routeUrl } from '@/utils/route'
 import { alertsSearch } from '@/utils/alertsUrl'
 import { sloUrl } from '@/utils/slo/sloUrl'
 
@@ -11,6 +11,9 @@ export const ALERTS_PATH = routeUrl({ view: 'alerts' })
 
 /** The Alerts hub, on its Rules tab. */
 export const alertsHref = () => ALERTS_PATH
+
+/** Whether an address inside the app is the Alerts hub's, on any of its tabs. */
+export const isAlertsHub = address => String(address ?? '').split('?')[0] === ALERTS_PATH
 
 /** One rule's page. */
 export const ruleHref = id => alertRuleUrl(id)
@@ -36,6 +39,25 @@ export const ruleNotificationsHref = id => `${ALERTS_PATH}${alertsSearch({ tab: 
  * among its neighbours rather than on an empty page. Takes `view.managedBy`.
  */
 export const sloHref = ({ objective, service, endpoint }) => sloUrl({ tab: objective, service, endpoint })
+
+/**
+ * Who else owns a rule (D18), as words around one link: `{ lead, name, href }`,
+ * read "From monitor Docs", `name` the part that opens the owner. Both are null
+ * when there is nobody to name: a monitor deleted since, or a query over
+ * several. Null for a rule only its author manages.
+ */
+export function managedSource(managedBy) {
+  if (managedBy?.kind === 'slo') {
+    const name = [managedBy.service, managedBy.endpoint].filter(Boolean).join(' ')
+    return name ? { lead: 'From the SLO for ', name, href: sloHref(managedBy) } : { lead: 'From an SLO', name: null, href: null }
+  }
+  if (managedBy?.kind === 'synthetic') {
+    const { monitorId, monitorName } = managedBy
+    if (monitorName) return { lead: 'From monitor ', name: monitorName, href: monitorUrl(monitorId) }
+    return { lead: monitorId == null ? 'From a synthetic monitor' : 'From a monitor that was deleted', name: null, href: null }
+  }
+  return null
+}
 
 /** The rule id in a `/alerts/<id>` path, for a page reached before App passes one. */
 export function ruleIdFromPath(pathname) {

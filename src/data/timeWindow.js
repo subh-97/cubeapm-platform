@@ -36,7 +36,7 @@
 // streams already use, so a window's charts and its rows agree about when the
 // incident was.
 
-import { resolveRange, rangeLabel, formatLocal } from '@/utils/timeRange'
+import { floorLocal, resolveRange, rangeLabel, formatLocal } from '@/utils/timeRange'
 
 /**
  * The demo's "now". Every row, every series and every window in the mock layer
@@ -123,6 +123,17 @@ function dailyWave(ms) {
 }
 
 /**
+ * How many minutes of a bucket count: a whole step, except the window's last
+ * bucket, which is whatever is left, and the one holding now, which is what has
+ * passed of it. "Today" runs to midnight, so its current bucket is half an hour
+ * long however little of it is gone, and counted whole it held minutes of an
+ * outage nobody had been through yet. One still to come keeps its length:
+ * nothing is counted in it.
+ */
+const minutesOf = (t, step, end, nowSec) =>
+  Math.min(step, end - t, t < nowSec ? nowSec - t : Infinity) / MIN
+
+/**
  * A window: the bounds a query ran over, and the buckets a chart draws.
  *
  * Resolved against BASE_TIME rather than the wall clock, because every row and
@@ -156,11 +167,9 @@ export function resolveWindow(range, nowMs = BASE_TIME.getTime()) {
   // later of the two leaves Today's end, which is still to come, where it was.
   // An absolute range ends where it was told to — its raw end, not `r.end`,
   // which the query step would pull back by up to fifteen minutes.
-  const off = -new Date(nowMs).getTimezoneOffset()
-  const floorTo = t => t - ((((t - off * MIN) % step) + step) % step)
-  const begin = floorTo(r.start)
+  const begin = floorLocal(r.start, step)
   const nowSec = Math.floor(nowMs / 1000)
-  const nowMin = nowSec - ((((nowSec - off * MIN) % MIN) + MIN) % MIN)
+  const nowMin = nowSec - (nowSec % MIN)
   const end = Math.max(begin + 1, range?.kind === 'absolute' ? r.rawEnd : Math.max(r.end, nowMin))
   const spanSec = end - begin
   const stepMin = step / MIN
@@ -169,8 +178,11 @@ export function resolveWindow(range, nowMs = BASE_TIME.getTime()) {
   // anything: on a window that ended last Tuesday, every relative label is a
   // lie about how long ago it was.
   const trailing = nowSec - end < step
-  const crossesDay = new Date(begin * 1000).toDateString()
-    !== new Date(Math.max(begin, end - step) * 1000).toDateString()
+  // Whether the first bucket and the last open on different days. The last is
+  // where it opens, not a step before the end: a day opened just after midnight
+  // ends in a short bucket that is alone on its date, under yesterday's 00:00.
+  const lastOpens = begin + Math.floor((spanSec - 1) / step) * step
+  const crossesDay = new Date(begin * 1000).toDateString() !== new Date(lastOpens * 1000).toDateString()
   const withDate = !trailing || crossesDay
   // Relative labels only where they are also unique: rounded to the minute,
   // they collide the moment a bucket is shorter than one.
@@ -185,8 +197,7 @@ export function resolveWindow(range, nowMs = BASE_TIME.getTime()) {
     // many minutes further back, or every past window would report the outage
     // as happening during it.
     const minutesAgo = (nowSec - t) / MIN
-    // Every bucket is a whole step except the last, which is whatever is left.
-    const durMin = Math.min(step, end - t) / MIN
+    const durMin = minutesOf(t, step, end, nowSec)
     const clock = formatLocal(ms, clockFmt)
     // A clock label names when the bucket OPENED, which is the convention every
     // time-series axis uses. A relative one names when it CLOSED, because the
@@ -223,7 +234,8 @@ export function resolveWindow(range, nowMs = BASE_TIME.getTime()) {
     // Buckets that have actually happened — what every aggregate divides by.
     pastBuckets,
     // Minutes of the window that have actually happened. Not
-    // `pastBuckets.length * stepMin`: the last bucket is usually short.
+    // `pastBuckets.length * stepMin`: the last bucket is usually short, and so
+    // is the one holding now.
     pastMinutes: pastBuckets.reduce((a, b) => a + b.durMin, 0),
     nowSec,
     label: rangeLabel(range),
@@ -243,10 +255,14 @@ export function resolveWindow(range, nowMs = BASE_TIME.getTime()) {
  * would draw there — same instant, same incident share — so a series sampled
  * minute by minute agrees with Last 1 hour's chart wherever the two overlap,
  * whatever window the minute is later read from.
+ *
+ * The minute that starts this very second has no part behind it to average,
+ * and is as bad as the moment is. Read as nothing, one load in sixty had an
+ * outage pause for its newest minute.
  */
 export function minuteInstant(tSec, nowMs = BASE_TIME.getTime()) {
   const m = (Math.floor(nowMs / 1000) - tSec) / MIN
-  return { t: tSec, ms: tSec * 1000, m, durMin: 1, w: incidentWeightOver(m, 1) }
+  return { t: tSec, ms: tSec * 1000, m, durMin: 1, w: m > 0 ? incidentWeightOver(m, 1) : incidentWeight(m) }
 }
 
 /** The reference window every published figure was measured over. */
@@ -265,12 +281,13 @@ const shiftCache = new WeakMap()
  * window's shape: a 2-hour window shifted and resolved again picks a coarser
  * step (25 buckets where the current one has 61), and the earlier copy of a
  * trailing window gains a bucket. Bucket for bucket, the two windows have the
- * same count, step and lengths, so their charts line up point for point and a
- * crosshair synced by index lands on the same minute of each.
+ * same count and step, so their charts line up point for point and a crosshair
+ * synced by index lands on the same minute of each.
  *
  * Each bucket is re-measured at its new distance from now: its incident share
  * (the hour a day ago never saw the pool fail), whether it is still to come
- * (yesterday's evening has happened, today's has not), and its label. `nowSec`
+ * (yesterday's evening has happened, today's has not) and with it how much of
+ * it has passed, and its label. `nowSec`
  * stays the data's now. It is the method of rulePage's `shiftedWindow`, made
  * whole for a chart: pastBuckets, pastMinutes, crossesDay, the window's own
  * label and exactMs are rebuilt too, where that one keeps the current
@@ -295,13 +312,15 @@ export function shiftWindow(win, bySec) {
   const buckets = win.buckets.map(b => {
     const t = b.t - by
     const m = (nowSec - t) / MIN
+    const durMin = minutesOf(t, step, end, nowSec)
     const clock = formatLocal(t * 1000, clockFmt)
     return {
       ...b,
       t,
       ms: t * 1000,
       m,
-      w: incidentWeightOver(m, b.durMin),
+      durMin,
+      w: incidentWeightOver(m, durMin),
       future: t >= nowSec,
       label: clock,
       exactTime: clock,

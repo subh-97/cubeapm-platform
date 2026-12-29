@@ -247,6 +247,20 @@ export function isCommittable(op, valueText) {
   return v.trim().length > 0
 }
 
+// A value written whole in quotes, `"heap"` or `'heap'`, without them, for a page
+// that reads quotes the way production's query language does. One pair, and only
+// round the whole value; anything else is trimmed and left alone.
+export function unquoted(valueText) {
+  const t = String(valueText ?? '').trim()
+  return t.length > 2 && /^["']/.test(t) && t.endsWith(t[0]) ? t.slice(1, -1) : t
+}
+
+// True while such a value is still being written, so a space in it is content.
+export function isQuoteOpen(valueText) {
+  const t = String(valueText ?? '').trimStart()
+  return /^["']/.test(t) && !t.slice(1).includes(t[0])
+}
+
 // Turns a finished buffer into a chip. Returns null when it is not a complete
 // field term — the caller then treats the text as free text instead.
 export function buildChip(op, valueText) {

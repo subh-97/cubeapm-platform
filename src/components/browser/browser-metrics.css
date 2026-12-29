@@ -30,6 +30,13 @@
    centred on it, since the chip is a pill rather than text. */
 .brw-sum-figure { display: flex; align-items: baseline; gap: 8px; min-width: 0; margin-bottom: 6px; }
 .brw-sum-figure .kpi-chip { margin-left: auto; align-self: center; }
+/* A name that is a link keeps the card's quiet head: it looks like one under
+   the pointer, and to the keyboard. */
+.brw-sum-title.is-link { color: inherit; text-decoration: none; }
+.brw-sum-title.is-link:hover { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
+.brw-sum-title.is-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; border-radius: 2px; }
+/* What qualifies the figure, on a line of its own under it. */
+.brw-sum-note { margin: -2px 0 6px; font-size: 11px; color: var(--text-muted); }
 
 /* Shorter than the service page's trend cards (241px): these carry a headline
    above the chart, and the panel of full-size charts sits right under them.

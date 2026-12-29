@@ -2,14 +2,16 @@ import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Check, Copy, Pencil, Plus, Trash2, X } from 'lucide-react'
 import UndoMessage from '@/components/alerts/shared/UndoMessage'
+import { undoNote } from '@/components/alerts/shared/undoNote'
 import AlertDialog from '@/components/alerts/shared/AlertDialog'
 import { useFocusHandoff } from '@/components/alerts/shared/useFocusHandoff'
 import { integrationIcon } from '@/components/alerts/rule/integrationIcons'
+import { sloHref } from '@/components/alerts/rule/links'
 import { ALERTS_NOW } from '@/data/alerts'
 import { statusForDelivery } from '@/utils/status'
 import { formatElapsed } from '@/utils/alerts/describe'
 import { effectiveReceivers, receiverSummary } from '@/utils/alerts/routing'
-import { usageByContactPoint, deliveryHealth, sortContactPoints } from '@/utils/alerts/configViews'
+import { usageByContactPoint, usersText, deleteBlocked, deliveryHealth, sortContactPoints } from '@/utils/alerts/configViews'
 import { alertsSearch } from '@/utils/alertsUrl'
 import { alertRuleUrl, routeUrl } from '@/utils/route'
 import { formatLocal } from '@/utils/timeRange'
@@ -43,7 +45,7 @@ export default function ContactPointsTab({ alerts, setToast }) {
   const [confirming, setConfirming] = useState(null)
   const cancelRef = useRef(null)
   const groups = alerts.receiverGroups
-  const usage = useMemo(() => usageByContactPoint(alerts.rules), [alerts.rules])
+  const usage = useMemo(() => usageByContactPoint(alerts.rules, alerts.slos), [alerts.rules, alerts.slos])
   const deliveries = useMemo(() => alerts.deliveries?.() ?? new Map(), [alerts])
   const health = useMemo(() => new Map(groups.map(g => [g.id, deliveryHealth(deliveries.get(g.id))])), [groups, deliveries])
   const sorted = useMemo(() => sortContactPoints(groups, usage, health), [groups, usage, health])
@@ -58,16 +60,16 @@ export default function ContactPointsTab({ alerts, setToast }) {
   const save = (group) => {
     const { group: saved, undo } = alerts.actions.saveReceiverGroup(group)
     setDrawer(null)
-    setToast?.(<UndoMessage text={`Saved ${saved.name}.`} onUndo={() => { undo(); setToast?.(null) }} />)
+    setToast?.(<UndoMessage text={`Saved ${saved.name}.`} onUndo={() => setToast?.(undoNote(undo()))} />)
   }
   const remove = (group) => {
     const undo = alerts.actions.removeReceiverGroup(group.id)
     setDrawer(null)
     if (typeof undo !== 'function') {
-      setToast?.(`${group.name} is still used by a rule; nothing was deleted.`)
+      setToast?.(`${group.name} is still used by a rule or an SLO; nothing was deleted.`)
       return
     }
-    setToast?.(<UndoMessage text={`Deleted ${group.name}.`} onUndo={() => { undo(); setToast?.(null) }} />)
+    setToast?.(<UndoMessage text={`Deleted ${group.name}.`} onUndo={() => setToast?.(undoNote(undo()))} />)
   }
 
   return (
@@ -114,7 +116,7 @@ export default function ContactPointsTab({ alerts, setToast }) {
                 <div className="cfg-item-head">
                   <button type="button" className="cfg-item-name" onClick={() => setDrawer({ mode: 'edit', group: g })}>{g.name}</button>
                   <UsedBy users={users} empty="Not used by any rule" go={go}
-                    filtered={users.length ? `${ALERTS_PATH}${alertsSearch({ facets: { notifies: [g.name] } })}` : null} />
+                    filtered={users.some(u => !u.slo) ? `${ALERTS_PATH}${alertsSearch({ facets: { notifies: [g.name] } })}` : null} />
                   <div className="cfg-item-actions">
                     <button type="button" className="hbtn" onClick={() => setDrawer({ mode: 'edit', group: g })}><Pencil aria-hidden="true" />Edit</button>
                     <button type="button" className="hbtn" onClick={() => setDrawer({ mode: 'clone', group: g })}><Copy aria-hidden="true" />Clone</button>
@@ -122,7 +124,7 @@ export default function ContactPointsTab({ alerts, setToast }) {
                       type="button"
                       className="hbtn"
                       aria-disabled={users.length > 0 || undefined}
-                      title={users.length ? `Used by ${users.length} rule${users.length === 1 ? '' : 's'}: move them to another receiver group first.` : `Delete ${g.name}`}
+                      title={deleteBlocked(users) ?? `Delete ${g.name}`}
                       onClick={users.length ? undefined : () => setConfirming(g)}
                     >
                       <Trash2 aria-hidden="true" />Delete
@@ -199,16 +201,18 @@ function Delivery({ last }) {
   )
 }
 
-// "Used by 3 rules": the rules, as links, and the Rules tab filtered to them.
+// "Used by 3 rules and 1 SLO": each as a link, and the Rules tab filtered to the
+// rules. The SLOs are not listed there.
 export function UsedBy({ users, empty, go, filtered }) {
   if (!users.length) return <span className="cfg-usedby muted">{empty}</span>
   return (
     <details className="cfg-usedby">
-      <summary>Used by {users.length} rule{users.length === 1 ? '' : 's'}</summary>
+      <summary>Used by {usersText(users)}</summary>
       <ul>
-        {users.map(r => (
-          <li key={r.id}><a href={alertRuleUrl(r.id)} onClick={go(alertRuleUrl(r.id))}>{r.name}</a></li>
-        ))}
+        {users.map((u) => {
+          const href = u.slo ? sloHref(u.slo) : alertRuleUrl(u.id)
+          return <li key={href}>{u.slo && 'SLO for '}<a href={href} onClick={go(href)}>{u.name}</a></li>
+        })}
       </ul>
       {filtered && <a className="ae-link" href={filtered} onClick={go(filtered)}>Show them in Rules</a>}
     </details>

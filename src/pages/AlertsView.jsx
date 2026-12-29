@@ -124,7 +124,7 @@ export default function AlertsView({ goHome, timeRange, setTimeRange, setToast, 
         ) : url.tab === 'mute-groups' ? (
           <MuteSchedulesTab alerts={alerts} setToast={setToast} />
         ) : url.tab === 'alert-stats' ? (
-          <InsightsTab alerts={alerts} win={win} setTimeRange={setTimeRange} />
+          <InsightsTab alerts={alerts} win={win} />
         ) : (
           <NotificationsTab alerts={alerts} url={url} onUrlChange={onUrlChange} />
         )}

@@ -3,7 +3,8 @@
 // split from the main bundle — about 240 kB that nothing else needs — so the
 // first visit waits a moment for them. The wait is drawn in the shape of the
 // page coming, in the platform's quiet bones (no spinner), and kept here,
-// outside the split code, so it needs nothing that is still loading.
+// outside the split code, so it needs nothing that is still loading. Monitors
+// and SLO wait the same way, for pages in the same frame.
 
 const bone = (style, key) => <span key={key} className="ovsk-bone" style={style} />
 
@@ -34,12 +35,13 @@ function Rows({ count }) {
 
 /**
  * `kind` is the page on its way: 'list' (the tabs), 'rule' (a rule's page),
- * 'editor', or 'templates' (the catalogue: a category rail beside a toolbar
- * and a grid of cards).
+ * 'editor', 'templates' (the catalogue: a category rail beside a toolbar and a
+ * grid of cards), or 'rows' (one list under its search, no tabs over it).
+ * `label` says whose page is loading.
  */
-export default function AlertsPageSkeleton({ kind = 'list' }) {
+export default function AlertsPageSkeleton({ kind = 'list', label = 'Loading Alerts' }) {
   return (
-    <div className="skeleton-shell" aria-busy="true" aria-label="Loading Alerts">
+    <div className="skeleton-shell" aria-busy="true" aria-label={label}>
       {kind === 'list' && (
         <>
           <Tabs />
@@ -51,6 +53,12 @@ export default function AlertsPageSkeleton({ kind = 'list' }) {
             <Rows count={6} />
           </div>
         </>
+      )}
+      {kind === 'rows' && (
+        <div style={card}>
+          <div style={{ padding: '12px 16px' }}>{bone({ width: '42%', height: 28 })}</div>
+          <Rows count={8} />
+        </div>
       )}
       {kind === 'rule' && (
         <>

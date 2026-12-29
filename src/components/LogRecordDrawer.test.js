@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server.browser'
 import { createElement } from 'react'
 import { LogRecordDrawer } from '@/components/LogRecordDrawer'
 import { logRows } from '@/data/observability'
+import { spanRows } from '@/data/tracesExplorer'
 import { recordType } from '@/utils/logFields'
 
 const noop = () => {}
@@ -105,6 +106,30 @@ test('a page\'s tab sits after JSON, draws its own body, and is absent where not
 test('a page can size its drawer with a class beside log-detail; without one it is log-detail alone', () => {
   assert.match(render(logRows[0], { className: 'trace-drawer' }), /<aside class="log-detail trace-drawer">/)
   assert.match(render(logRows[0]), /<aside class="log-detail">/)
+})
+
+// The heading reads as the list does. The JSON is for a machine, so it is UTC
+// as its Z says, and one instant with the CSV of the same row.
+test('the time under the title is the reader\'s, and _time in the JSON is UTC', () => {
+  const zone = process.env.TZ
+  const heading = html => /<div class="log-detail-sub mono">([^<]*)</.exec(html)[1]
+  const jsonTime = html => /_time[^]*?&quot;(\d{4}-[^&]*)&quot;/.exec(html)[1]
+  try {
+    process.env.TZ = 'Asia/Kolkata'
+    // A log line, whose Date holds other milliseconds than the list shows, and
+    // a session of PostgreSQL's drawer, whose own strings are in UTC.
+    for (const own of [{ dateStr: '2026-12-29', timeStr: '02:15:12.777' }, { dateStr: '2026-12-28', timeStr: '20:45:12.777' }]) {
+      const record = { ...logRows[0], ...own, time: new Date('2026-12-28T20:45:12.300Z') }
+      assert.equal(heading(render(record)), '2026-12-29 02:15:12.777')
+      assert.equal(jsonTime(render(record, { initialView: 'json' })), '2026-12-28T20:45:12.777Z')
+    }
+  } finally {
+    if (zone == null) delete process.env.TZ
+    else process.env.TZ = zone
+  }
+  for (const record of [logRows[0], logRows.at(-1), spanRows[0]]) assert.equal(heading(render(record)), `${record.dateStr} ${record.timeStr}`)
+  // The Traces CSV writes the span's own Date.
+  assert.equal(jsonTime(render(spanRows[0], { initialView: 'json' })), spanRows[0].time.toISOString())
 })
 
 // A page can ask for a tab as it opens the drawer: Traces opens a row's

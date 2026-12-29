@@ -1,4 +1,4 @@
-import { useSortedRows } from '@/hooks/useSortedRows'
+import { sortAfter, sortedBy, useSortedRows } from '@/hooks/useSortedRows'
 import { useRevealRows } from '@/hooks/useRevealRows'
 import './sortable-table.css'
 
@@ -9,9 +9,21 @@ import './sortable-table.css'
 // itself is a plain <table>; its look (header type, right-aligned figures, row
 // lines and column rules) comes from the global th/td rules in index.css.
 
-// A header cell that participates in column sorting. The arrow follows the
-// active direction, and inactive columns show a faint arrow so the control is
-// discoverable before the first click.
+// The arrow in a sortable header: it follows the active direction ('desc' or
+// 'asc'), and is faint with none, so the control is discoverable before the
+// first click. On its own for a list whose headers are not <th> (Traces').
+export function SortArrow({ dir = null }) {
+  return (
+    <svg className={`sortable-th-arrow${dir ? ' active' : ''}${dir === 'asc' ? ' asc' : ''}`}
+      viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 8v8M9 13l3 3 3-3" />
+    </svg>
+  )
+}
+
+// A header cell that participates in column sorting.
 //
 // The whole cell sorts on a click, as it always has. The label is also a real
 // <button>, drawn as the label it was (sortable-table.css), so the sort is a
@@ -31,12 +43,7 @@ export function SortableTh({ sortKey, sort, onToggle, children, align = 'right',
     >
       <span className={`sortable-th-inner${align === 'left' ? ' align-left' : ''}`}>
         <span><button type="button" className="sortable-th-btn">{children}</button>{info}</span>
-        <svg className={`sortable-th-arrow${active ? ' active' : ''}${dir === 'asc' ? ' asc' : ''}`}
-          viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor"
-          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 8v8M9 13l3 3 3-3" />
-        </svg>
+        <SortArrow dir={dir} />
       </span>
     </th>
   )
@@ -105,24 +112,31 @@ function thStyle(c) {
 // is the rowKey of a row the page has picked (a pod's container), drawn as
 // picked; left out, no row is. A long table draws twenty rows, then twenty
 // more as its end scrolls near (useRevealRows); a picked row is drawn wherever
-// it sorts.
+// it sorts. `onSort` is told the order a header click leaves the table in,
+// { key, dir } or null once a third click gives it up, so a page's Download CSV
+// can hand over the rows as they stand on screen; the table still owns the sort.
 //
 // `tree` turns the table into a tree of rows, opened and closed in place:
-//   { childrenOf: row => row[] | undefined, expanded: Set<rowKey>, onToggle: key => void }
+//   { childrenOf: row => row[] | undefined, expanded: Set<rowKey>, onToggle: key => void, sortChildren? }
 // `rows` are then the roots. A header click orders the roots alone; a row's
 // children keep the order childrenOf gives and always sit under it, at any
-// depth. Which rows are open is the page's (`expanded`, changed through
-// `onToggle`), so it can open one from elsewhere or keep it across a reload.
-// The first column draws a guide per level (the trace waterfall's), then a
-// chevron for a row with children or a blank its width for one without, then
-// its content. The table is a treegrid: each row says its level, and a row
-// with children whether it is open. Without `tree` nothing here changes: the
-// same table, row for row and attribute for attribute.
-export function SortableTable({ columns, rows, rowKey, defaultSort = null, defaultDir = 'desc', onRowClick, empty, sortable = true, className, selectedKey, tree }) {
+// depth. `sortChildren` has the click order every row's children as well, for
+// a tree whose roots only group the rows the columns are about; a root with
+// nothing in the column clicked then sorts last, in the order it was given.
+// Which rows are open is the page's (`expanded`, changed through `onToggle`),
+// so it can open one from elsewhere or keep it across a reload. The first
+// column draws a guide per level (the trace waterfall's), then a chevron for a
+// row with children or a blank its width for one without, then its content.
+// The table is a treegrid: each row says its level, and a row with children
+// whether it is open. Without `tree` nothing here changes: the same table, row
+// for row and attribute for attribute.
+export function SortableTable({ columns, rows, rowKey, defaultSort = null, defaultDir = 'desc', onRowClick, empty, sortable = true, className, selectedKey, tree, onSort }) {
   const { rows: sorted, sort, toggle } = useSortedRows(rows, defaultSort, defaultDir)
+  const press = onSort ? key => { toggle(key); onSort(sortAfter(sort, key)) } : toggle
   // What is on screen, in order: the sorted rows, or in a tree the roots each
   // followed by whatever of theirs is open.
-  const visible = tree ? flattenTree(sorted, tree.childrenOf, tree.expanded, rowKey) : sorted
+  const childrenOf = tree?.sortChildren && sort ? r => sortedBy(tree.childrenOf(r) ?? [], sort) : tree?.childrenOf
+  const visible = tree ? flattenTree(sorted, childrenOf, tree.expanded, rowKey) : sorted
   const rowOf = tree ? n => n.row : r => r
   // A new list starts again at twenty when the roots change (a search); a
   // row opened or closed keeps what is drawn, so opening one far down does
@@ -179,7 +193,7 @@ export function SortableTable({ columns, rows, rowKey, defaultSort = null, defau
         <thead>
           <tr>
             {columns.map(c => (sortable && c.sortable !== false
-              ? <SortableTh key={c.key} sortKey={c.sortKey ?? c.key} sort={sort} onToggle={toggle} align={c.align ?? 'right'} style={c.width != null ? { width: c.width } : undefined} info={infoOf(c)}>{c.label}</SortableTh>
+              ? <SortableTh key={c.key} sortKey={c.sortKey ?? c.key} sort={sort} onToggle={press} align={c.align ?? 'right'} style={c.width != null ? { width: c.width } : undefined} info={infoOf(c)}>{c.label}</SortableTh>
               : <th key={c.key} style={thStyle(c)}>{c.label}{infoOf(c)}</th>
             ))}
           </tr>
