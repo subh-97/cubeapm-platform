@@ -386,6 +386,12 @@ incident still leads everything unpinned.
 
 ## D4. The alert timeline, which replaces "Recent Alerts"
 
+**Revised 2026-12-28 (the user's call): the timeline is dropped from the UI.** It stood above the
+Rules list, moved under Insights' figures on 2026-12-17, and came off the page on 2026-12-28 when
+Insights became one searchable table (D11 revised). `AlertTimeline` and `useOpenRule` remain in the
+tree, rendered by nothing, should a lane view be wanted again. The firing intervals it read still
+feed the Insights table and the notification log (D15).
+
 Production stacks the count of firing alerts per rule into an area chart, with a searchable legend.
 It answers "how many" but not "which, when, and together with what". Its y-axis is a count
 labelled 0.2, 0.4…
@@ -1471,8 +1477,8 @@ Every cell links to the rule.
 
 **Here:**
 
-- **The range's Recent Timeline** stands under the figures and over the table (since 2026-12-17,
-  the user's call; D4 revised), open on arrival.
+- **The range's Recent Timeline** stood under the figures and over the table (from 2026-12-17,
+  the user's call; D4 revised) *until it was dropped on 2026-12-28 (see "Revised" below).*
 - **Columns.** The same, plus:
   - median incident duration;
   - notifications sent;
@@ -1498,6 +1504,37 @@ the data module and the tests share.
 - **Order and comparison.** Rows lead with the flagged, then sort by incidents. Changes are shown
   as neutral arrows, never a status hue. Over a week there is no comparison: the previous week is
   past the evaluated history.
+
+**Revised 2026-12-28 (the user's call): Insights is one searchable table, framed like the services
+table.** The All/Flagged toggle and the Recent Timeline (D4) both come off. In their place: the
+shared query field (`TableQuerySearch` over one `rule` column, as Home and Infra have it), with
+`SearchCount` under it. Each flag is a tag chip on the rule (`svc-tag`, as the services table draws
+them), so a noise label is also a filter — free text, or `rule.flag:flapping`, `rule.group:Platform`,
+`rule.id:508`. Tune becomes a boxed icon at the row's end (a wrench, as the Errors table's row
+actions are; an SLO rule's is the external-link to its SLO). Download CSV moves to the panel head's
+right and still exports every rule. The summary strip becomes the service page's scorecard row
+(`KpiCardRow`), dropping its "↑N vs the previous period" lines (the one place the tab parts from
+rule 6; the table's per-rule deltas stay). Failed notifications carries a `critical` status as the
+service cards carry theirs — neutral on screen, those cards having dropped the severity border on
+2026-12-02. The columns, the flag rules and the Tune behaviour above are otherwise unchanged. (The
+strip's cards were pared to bare label + figure on 2026-12-29: the "N always firing" note under
+Flagged rules came off too, the user's call, leaving the breakdown to the table's flag chips.)
+
+**Revised 2026-12-29 (the user's call): two ranked bar lists between the strip and the table.**
+*Most incidents* — the five rules with the most incidents, each linked, largest first (a rule that
+never fired is left out). *By group* — the five groups whose alerts spent the most time firing,
+their alerts and incidents rolled up (so a group's total can run past the range, since it sums
+across the group); `byGroup`'s `n` caps the list, the roll-up itself stays whole. Both are `RankBars` (a name, an optional muted count, a value, over
+a magnitude bar) in the shared `.two-col` grid, so they stack on a narrow window. The bar is the
+brand blue the table's `CellBar` uses — a length, not a severity: the mock's amber/purple/red would
+have read as status, so they are dropped (rule 2). `topIncidents` and `byGroup`
+(`utils/alerts/insights.js`) are the roll-ups; the firing total reads in `formatElapsed`, the tab's
+own unit, not the mock's flat hours.
+
+The same day, the **Notifications** column was pared back (the user's call): its "vs previous" delta
+came off — principle 6 only ever promised that delta on incidents and firing time — and any failed
+sends dropped to their own line under the count (`N failed`, still the one severity hue) rather than
+trailing it inline.
 
 ## D12. Notifications (production's Notification History)
 
