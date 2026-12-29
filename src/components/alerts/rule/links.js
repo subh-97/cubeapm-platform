@@ -5,6 +5,7 @@
 
 import { alertRuleUrl, alertEditorUrl, routeUrl } from '@/utils/route'
 import { alertsSearch } from '@/utils/alertsUrl'
+import { sloUrl } from '@/utils/slo/sloUrl'
 
 export const ALERTS_PATH = routeUrl({ view: 'alerts' })
 
@@ -28,6 +29,13 @@ export const contactPointsHref = () => `${ALERTS_PATH}${alertsSearch({ tab: 'rec
 
 /** The hub's Notifications tab filtered to one rule: production's own history link. */
 export const ruleNotificationsHref = id => `${ALERTS_PATH}${alertsSearch({ tab: 'alert-logs', ruleId: id })}`
+
+/**
+ * Where the SLO behind a burn-rate rule is edited: its objective's table on the
+ * SLO page, that endpoint's drawer open over it, so Cancel leaves the reader
+ * among its neighbours rather than on an empty page. Takes `view.managedBy`.
+ */
+export const sloHref = ({ objective, service, endpoint }) => sloUrl({ tab: objective, service, endpoint })
 
 /** The rule id in a `/alerts/<id>` path, for a page reached before App passes one. */
 export function ruleIdFromPath(pathname) {

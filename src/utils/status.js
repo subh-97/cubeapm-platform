@@ -71,6 +71,14 @@ export const statusForDbLoad = loadPerVcpu => atLeast(loadPerVcpu, PG_THRESHOLDS
 export const statusForBlocked = peakBlocked => atLeast(peakBlocked, PG_THRESHOLDS.blockedSessions)
 export const statusForIdleTxn = seconds => atLeast(seconds, PG_THRESHOLDS.idleTxnSec)
 
+// How much of an SLO's error budget is spent, in percent. Three quarters gone
+// is the last point there is still something to do about it; at 100 the target
+// is missed, whatever is left of the period.
+export const SLO_THRESHOLDS = Object.freeze({
+  budgetSpentPct: Object.freeze({ warn: 75, critical: 100 }),
+})
+export const statusForBudgetSpent = pct => atLeast(pct, SLO_THRESHOLDS.budgetSpentPct)
+
 /**
  * Google's Core Web Vitals bands, in the units the Browser page reads them in:
  * LCP and INP in milliseconds, CLS unitless. At or under `good` is good, over
