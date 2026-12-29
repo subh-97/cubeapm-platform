@@ -13,6 +13,7 @@ import assert from 'node:assert/strict'
 import React, { cloneElement, isValidElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server.browser'
 import { Router } from 'react-router-dom'
+import { MONITORS_NOW, scriptRuns } from '@/data/monitors'
 import { alertsStore } from '@/utils/alerts/store'
 import MonitorsView from './MonitorsView.jsx'
 import MonitorView from './MonitorView.jsx'
@@ -57,7 +58,7 @@ function tab(...addresses) {
   }
   globalThis.window = {
     history,
-    location: { get pathname() { return entries[at].href.split('?')[0] } },
+    location: { origin: 'https://apm.test', get pathname() { return entries[at].href.split('?')[0] } },
     addEventListener: (type, fn) => { if (type === 'popstate') heard.push(fn) },
     removeEventListener: noop,
   }
@@ -85,6 +86,7 @@ const PRESSES = {
   cloneRow: id => p => p.onOpen && p.groups && (p.onAction('clone', p.groups.flatMap(g => g.kids).find(r => r.id === id)), true),
   edit: () => p => p.onAction && p.row && (p.onAction('edit'), true),
   clone: () => p => p.onAction && p.row && (p.onAction('clone'), true),
+  copyLink: () => p => p.onAction && p.row && (p.onAction('copyLink'), true),
   save: () => p => p.onSubmit && (p.onSubmit({ preventDefault: noop }), true),
   // The form is still up, and hears the second, until the history has moved.
   saveTwice: () => p => p.onSubmit && (p.onSubmit({ preventDefault: noop }), p.onSubmit({ preventDefault: noop }), true),
@@ -161,6 +163,21 @@ test('deleting from the page goes back to the list it was opened from, and never
   alertsStore().actions.reset()
 })
 
+// It left them out, so the run being shown to somebody opened as the latest.
+test('Copy link on a script\'s page takes the run and the step on screen with it', () => {
+  const copied = []
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: (link) => { copied.push(link); return Promise.resolve() } } } })
+  alertsStore().actions.reset()
+  // Of a site nobody can draw: a picture is measured, and nothing is laid out here.
+  const flow = alertsStore().getState().monitors.find(m => m.id === 10)
+  const steps = [{ id: 1, action: 'open', target: 'https://docs.cubeapm.com' }, { id: 2, action: 'expectText', target: 'Docs' }]
+  const { monitor: { id } } = alertsStore().actions.saveMonitor({ ...flow, id: null, url: steps[0].target, steps })
+  const [{ atSec }] = scriptRuns(alertsStore().getState().monitors.find(m => m.id === id), { from: MONITORS_NOW, to: MONITORS_NOW + 60 })
+  for (const search of [`?run=${atSec}&step=1`, '?step=2', '?run=1&step=2', '']) press(tab(`/synthetic/${id}${search}`), 'copyLink')
+  assert.deepEqual(copied, [`?run=${atSec}&step=1`, '?step=2', '', ''].map(search => `https://apm.test/synthetic/${id}${search}`))
+  alertsStore().actions.reset()
+})
+
 test('one press too many of Save makes one monitor, and one rule', () => {
   const count = key => alertsStore().getState()[key].length
   alertsStore().actions.reset()
@@ -218,9 +235,10 @@ test('a header orders the monitors inside their groups, and one a group is blank
   const sorted = (key, dir) => names(press(tab('/synthetic'), 'sort', key, dir))
   const shop = ['Order API health', 'Search API health', 'Storefront']
   assert.deepEqual(sorted('uptimePct', 'desc'),
-    ['# CubeAPM Public', '# External Deps', 'GitHub Status', 'Cloudflare', '# Cubedemo Shop', ...shop, 'Payment API health', 'Admin console'],
+    ['# CubeAPM Public', '# External Deps', 'GitHub Status', 'Cloudflare', '# Cubedemo Shop', 'Login flow', ...shop, 'Checkout flow', 'Payment API health', 'Admin console'],
     'highest first, one with no uptime last')
-  assert.deepEqual(sorted('lastCheck', 'asc'),
+  // When a script last ran depends on the minute, so only the addresses are held to it.
+  assert.deepEqual(sorted('lastCheck', 'asc').filter(name => !name.endsWith(' flow')),
     ['# Cubedemo Shop', 'Admin console', 'Payment API health', ...shop, '# External Deps', 'Cloudflare', 'GitHub Status', '# CubeAPM Public'],
     'the paused one was checked longest ago')
 })

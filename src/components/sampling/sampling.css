@@ -1,0 +1,93 @@
+/* Smart sampling (docs/decisions/smart-sampling.md). Tokens only; a reason's
+   colour comes with it (samplingText.js), and the one status hue is the class
+   status.js gives an HTTP code. */
+
+/* On the root and not the page: the expanded chart's tooltip is drawn outside it. */
+:root { --smp-dropped: color-mix(in srgb, var(--text-muted) 34%, var(--panel)); }
+
+/* While a refresh runs, as Browser's tabs do. */
+.smp-page.is-stale > * { opacity: .55; pointer-events: none; }
+
+.smp-intro { display: flex; align-items: center; gap: 12px 24px; margin-bottom: 14px; }
+.smp-intro p { flex: 1; margin: 0; max-width: 96ch; font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); text-wrap: pretty; }
+/* The Service select on the card, as SLO's toolbar draws it. */
+.smp-intro .filter-select {
+  flex: none; width: 230px; height: 30px; margin-left: auto; background: none; border: 1px solid var(--border-panel); justify-content: flex-start; gap: 8px;
+}
+.smp-intro .filter-select:hover, .smp-intro .filter-select.dd-open { border-color: var(--border-strong); }
+.smp-intro .filter-label { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); }
+.smp-intro .filter-label::after { content: ':'; }
+.smp-intro .filter-value { justify-content: space-between; }
+.smp-intro .filter-value > span { font-size: 11.5px; color: var(--text-primary); }
+.smp-page .kpi-grid { margin-bottom: 14px; }
+
+/* ── The two panels ───────────────────────────────────────────────────── */
+.smp-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+.smp-pair > .panel { margin-bottom: 0; min-width: 0; }
+.smp-pair .panel-head { min-height: 44px; padding-top: 0; padding-bottom: 0; box-sizing: border-box; }
+@media (max-width: 1099px) { .smp-pair { grid-template-columns: minmax(0, 1fr); } }
+
+/* The chart takes what the strip and the legend leave of the taller panel. */
+.smp-kept { display: flex; flex-direction: column; }
+.smp-strip { display: flex; flex-direction: column; gap: 7px; padding: 2px 16px 14px; }
+.smp-strip-figs { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.smp-strip-figs b { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.smp-bar { display: flex; height: 6px; overflow: hidden; border-radius: 3px; background: var(--smp-dropped); }
+.smp-bar > span { flex: none; }
+.smp-strip .smp-bar { height: 14px; border-radius: 2px 4px 4px 2px; }
+.smp-plot { flex: 1; min-height: 190px; padding: 0 12px 0 8px; box-sizing: border-box; }
+.smp-legend { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; padding: 8px 16px 14px; list-style: none; font-size: 12px; color: var(--text-secondary); }
+.smp-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.smp-legend b { font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.smp-swatch { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+
+.smp-list { margin: 0; padding: 0; list-style: none; }
+.smp-list li + li { border-top: 1px solid var(--border-subtle); }
+.smp-row { display: grid; grid-template-columns: 48px 62px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 5px 16px; color: inherit; text-decoration: none; }
+a.smp-row:hover { background: var(--panel-2); }
+a.smp-row:hover .smp-request .mono { color: var(--brand); }
+a.smp-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.smp-time { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.smp-chip { justify-self: start; padding: 2px 7px; border: 1px solid var(--border-panel); border-radius: 4px; font-size: 11px; font-weight: 500; line-height: 1.35; color: var(--text-muted); }
+.smp-chip.is-kept { border-color: transparent; background: var(--brand-muted); font-weight: 600; color: var(--brand-on-muted); }
+.smp-what { display: flex; flex-direction: column; gap: 1px; min-width: 0; line-height: 1.4; }
+.smp-request { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 12px; color: var(--text-primary); }
+.smp-request .mono { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.smp-service { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--text-muted); }
+.smp-why { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; color: var(--text-secondary); }
+.smp-why b { flex: none; font-weight: 600; color: var(--text-primary); }
+.smp-why-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.smp-outcome { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-size: 12px; line-height: 1.4; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.smp-status { font-size: 11px; color: var(--text-muted); }
+.smp-status.critical { font-weight: 600; color: var(--critical-fg); }
+.smp-status.warning { font-weight: 600; color: var(--warning-fg); }
+.smp-none { margin: 0; padding: 40px 16px; text-align: center; font-size: 12.5px; color: var(--text-muted); }
+
+/* ── By endpoint ──────────────────────────────────────────────────────── */
+.smp-endpoints .hint { min-width: 0; }
+.smp-table tbody tr { cursor: default; }
+@media (max-width: 1300px) { .smp-table :is(th, td) { padding-left: 12px; padding-right: 12px; } }
+.smp-link { color: var(--text-primary); text-decoration: none; }
+.smp-link:hover { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
+.smp-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 2px; }
+.smp-share { display: inline-flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.smp-share > span:last-child { min-width: 42px; }
+.smp-share .smp-bar { width: 76px; }
+.smp-quiet { color: var(--text-muted); }
+
+/* ── The settings drawer ──────────────────────────────────────────────── */
+.settings-drawer.cfg-drawer.smp-drawer { width: 480px; }
+.smp-switch { align-self: flex-start; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.smp-key { align-self: flex-start; padding: 2px 6px; border-radius: 4px; background: var(--panel); font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); }
+.smp-drawer .smp-errors { padding-top: 14px; border-top: 1px solid var(--border-subtle); }
+.smp-errors:disabled { opacity: .5; }
+.smp-errors-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.smp-estimate { padding-top: 14px; border-top: 1px solid var(--border-subtle); }
+.smp-estimate-title { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.smp-estimate table { width: 100%; border-collapse: collapse; }
+.smp-estimate :is(th, td) { padding: 6px 0 6px 16px; border: 0; background: none; text-align: right; font-size: 12.5px; font-weight: 400; letter-spacing: normal; text-transform: none; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.smp-estimate :is(th, td):first-child { padding-left: 0; text-align: left; }
+.smp-estimate thead th { font-size: 11.5px; color: var(--text-muted); }
+.smp-estimate tbody tr { cursor: default; background: none; }
+.smp-estimate tbody :is(th, td) { border-top: 1px solid var(--border-head); color: var(--text-primary); }
+.smp-estimate .smp-then { font-weight: 600; }

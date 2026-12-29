@@ -1,0 +1,37 @@
+/* The player's Privacy tab (PrivacyTab.jsx). It fills the player's side column,
+ * 384px at most, and is read top to bottom: where the recording is, what was
+ * hidden, and the way to change either. */
+
+.rpv { display: flex; flex-direction: column; gap: 16px; padding: 14px 16px; }
+.rpv-section { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+/* Where the recording is kept is the answer most people open this tab for. */
+.rpv-section.is-storage { padding: 12px 14px 13px; border-radius: var(--radius-md); background: var(--panel); }
+
+.rpv-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.rpv-title svg { flex: none; width: 15px; height: 15px; color: var(--brand); }
+.rpv-count { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--text-secondary); }
+.rpv-text { margin: 0; font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
+
+.rpv-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 14px; margin: 0; font-size: 12px; line-height: 1.5; }
+.rpv-facts dt { color: var(--text-secondary); }
+.rpv-facts dd { margin: 0; min-width: 0; color: var(--text-primary); }
+.rpv-facts strong { font-weight: 600; }
+/* The bucket on a line of its own, whole. */
+.rpv-facts .is-wide { grid-column: 1 / -1; }
+.rpv-facts dd.is-wide { margin-top: -6px; }
+.rpv-path { font-size: 12px; overflow-wrap: anywhere; }
+
+.rpv-group { display: flex; flex-direction: column; gap: 4px; }
+.rpv-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 12.5px; font-weight: 500; color: var(--text-primary); }
+.rpv-group-note { font-size: 11.5px; font-weight: 400; color: var(--text-secondary); }
+.rpv-list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); overflow: hidden; }
+.rpv-list li + li { border-top: 1px solid var(--border-subtle); }
+.rpv-item { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 4px 10px; border: 0; background: none;
+  font: inherit; font-size: 12px; text-align: left; color: var(--text-primary); cursor: pointer; }
+.rpv-item:hover { background: var(--overlay-hover); }
+.rpv-item:focus-visible { outline-offset: -2px; }
+.rpv-item-label { flex: none; }
+.rpv-item-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--text-muted); }
+.rpv-item-at { flex: none; font-size: 11px; color: var(--brand); }
+
+.rpv-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }

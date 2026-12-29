@@ -21,7 +21,7 @@ const COLUMNS = [
   {
     key: 'duration', label: 'Duration', sortKey: 'minutes',
     render: i => (
-      <CellLines note={i.inRange < i.minutes && `${formatElapsed(i.inRange * 60)} of it in this range`}>
+      <CellLines note={i.runs ? `${i.runs} failed run${i.runs === 1 ? '' : 's'}` : i.inRange < i.minutes && `${formatElapsed(i.inRange * 60)} of it in this range`}>
         {formatElapsed((i.end ?? NOW_SEC) - i.start)}
       </CellLines>
     ),
@@ -42,7 +42,7 @@ export default function MonitorIncidents({ row, timeRange }) {
         <div className="mon-head-words">
           <span id="mon-incidents-title">Incidents</span>
           <InfoTip label="What counts as an incident">
-            An incident is an unbroken run of failed checks, whether the address did not answer or answered with the wrong status code. A run with both is shown as Down.
+            An incident is an unbroken run of failed checks, whether the address did not answer, answered with the wrong status code, or a step of the script failed. One that did not answer for any of it is shown as Down.
           </InfoTip>
           <span className="hint">{rangeLabel(timeRange)}</span>
         </div>

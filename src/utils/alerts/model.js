@@ -4,7 +4,7 @@
 // say the same thing.
 //
 // `ruleView(rule, ctx)` reads an EVALUATED rule (data/alerts.js evaluateRules:
-// state, health, alerts[], seriesCount) and a context:
+// state, health, alerts[], seriesCount, readings) and a context:
 //
 //   ctx = { receiverGroups, muteGroups, silences, monitors, slos,
 //           slackChannels, opsgenieTeams, history, nowSec }
@@ -192,9 +192,28 @@ const secOf = isoText => {
 // A rule's alerts, one per series, each at its worst tier: firing critical over
 // firing warning over pending. Production lists one alert per series per tier.
 const instanceRank = i => (i.state === 'firing' ? (i.severity === 'critical' ? 0 : 1) : 2)
+
+/**
+ * Two readings in the order a rule's condition counts worst: the lowest first
+ * under "below", the nearest first under "equal to", the furthest first under
+ * "not equal to", and the highest first otherwise. No reading goes last. For a
+ * list of `{ value }`.
+ */
+export function worstReadingFirst(tiers) {
+  const { op, threshold: t } = tiers?.warning ?? tiers?.critical ?? {}
+  const badness = ({ value: v }) => {
+    if (v == null || !Number.isFinite(v)) return -Infinity
+    if (op === '<' || op === '<=') return -v
+    if (op === '==') return -Math.abs(v - t)
+    if (op === '!=') return Math.abs(v - t)
+    return v
+  }
+  return (a, b) => badness(b) - badness(a) || 0
+}
+
 const earliest = (a, b) => (a == null ? b ?? null : b == null ? a : Math.min(a, b))
 
-function instancesOf(rule) {
+function instancesOf(rule, tiers) {
   const bySeries = new Map()
   for (const a of rule?.alerts ?? []) {
     const labels = seriesLabelsOf(a)
@@ -224,7 +243,8 @@ function instancesOf(rule) {
     if (!prev || instanceRank(inst) < instanceRank(prev)) bySeries.set(key, prev ? { ...inst, ...merged } : inst)
     else Object.assign(prev, merged)
   }
-  return [...bySeries.values()].sort((a, b) => instanceRank(a) - instanceRank(b) || (b.value ?? -Infinity) - (a.value ?? -Infinity))
+  const worst = worstReadingFirst(tiers)
+  return [...bySeries.values()].sort((a, b) => instanceRank(a) - instanceRank(b) || worst(a, b))
 }
 
 // How far a reading is past the tier it crossed: 14.2% against 3% is 4.7×; a
@@ -267,7 +287,7 @@ function sinceOf(state, history) {
 export function ruleView(rule, ctx = {}) {
   const nowSec = ctx.nowSec ?? Math.floor(Date.now() / 1000)
   const tiers = tiersOf(rule)
-  const instances = instancesOf(rule)
+  const instances = instancesOf(rule, tiers)
   const firing = instances.filter(i => i.state === 'firing')
 
   let state
@@ -308,6 +328,9 @@ export function ruleView(rule, ctx = {}) {
     sendResolved: sendsResolved(r),
   }))
   const primary = instances[0] ?? null
+  // What each series reads now, worst first. With no alert open the rule still
+  // reads something: the worst of these.
+  const readings = [...(rule.readings ?? [])].sort(worstReadingFirst(tiers))
   const crossed = primary?.severity === 'critical' ? tiers.critical : tiers.warning ?? tiers.critical
   const { since, open } = sinceOf(state, ctx.history)
 
@@ -356,7 +379,8 @@ export function ruleView(rule, ctx = {}) {
       runbook_url: rule.annotations?.runbook_url ?? null,
     },
     instances,
-    value: primary?.value ?? null,
+    readings,
+    value: primary ? primary.value : readings[0]?.value ?? null,
     thresholdMultiple: primary ? multipleOf(primary.value, crossed, rule.kind) : null,
     since,
     sinceOpen: open,

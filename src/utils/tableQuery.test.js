@@ -7,6 +7,7 @@ import {
   parsePodQuery, matchesPod, highlightsFor, segmentQuery, placeholderFor,
   tagHighlightsFor, tagTerms,
   POD_FIELDS, POD_NODE_FIELDS, SERVICE_FIELDS, KAFKA_FIELDS, NGINX_FIELDS,
+  QUEUE_CLUSTER_FIELDS, QUEUE_BROKER_FIELDS, QUEUE_SYSTEM_FIELDS,
 } from './tableQuery.js'
 
 const pod = (name, namespace) => ({ name, namespace })
@@ -164,6 +165,65 @@ test('the same language works over a third field', () => {
   assert.deepEqual(q('142-133'), ['redis-0'])          // free text reaches node too
 })
 
+test('a message queue\'s table is searched by what its first columns are called', () => {
+  const rows = [
+    { system: 'Kafka', source: 'kafka', name: 'my-kafka-cluster' },
+    { system: 'RabbitMQ', source: 'rabbit', name: 'rabbitmq-prod' },
+    { system: 'Amazon MQ', source: 'aws-amazonmq', name: 'notifications-mq' },
+    { system: 'Amazon MSK', source: 'aws-msk', name: 'events-msk' },
+  ]
+  const q = (text, fields = QUEUE_SYSTEM_FIELDS) => {
+    const r = parsePodQuery(text, fields)
+    assert.equal(r.ok, true, r.error)
+    return rows.filter(x => matchesPod(r.node, x, fields)).map(x => x.name)
+  }
+  assert.deepEqual(q('system:amazon'), ['notifications-mq', 'events-msk'])
+  assert.deepEqual(q('kafka'), ['my-kafka-cluster'])
+  assert.deepEqual(q('system:amazon AND name:msk'), ['events-msk'])
+  // Its name has a space in it, and the source list beside the table spells it
+  // without one, under AWS.
+  for (const text of ['system:"Amazon MQ"', '"amazon mq"', 'system:AmazonMQ', 'amazonmq', 'system:("Amazon MQ" OR nothing)']) {
+    assert.deepEqual(q(text), ['notifications-mq'], text)
+  }
+  assert.deepEqual(q('system:aws'), ['notifications-mq', 'events-msk'])
+  assert.deepEqual(q('name:amazonmq'), [], 'the other name is the system\'s, not the cluster\'s')
+  // One system's own table has one name to go by, called what its column is.
+  assert.deepEqual(q('cluster:rabbit', QUEUE_CLUSTER_FIELDS), ['rabbitmq-prod'])
+  assert.deepEqual(q('broker:notif', QUEUE_BROKER_FIELDS), ['notifications-mq'])
+  assert.equal(parsePodQuery('cluster:x', QUEUE_BROKER_FIELDS).ok, false)
+})
+
+test('quotes hold a value together, whatever is in it, and are no part of it', () => {
+  const fields = [{ name: 'name', key: 'name' }, { name: 'note', key: 'note' }]
+  const rows = [
+    { name: 'a', note: 'read and write' },
+    { name: 'b', note: 'write (slow): and read' },
+    { name: 'c', note: '5" disk' },
+  ]
+  const q = text => {
+    const r = parsePodQuery(text, fields)
+    assert.equal(r.ok, true, r.error)
+    return rows.filter(x => matchesPod(r.node, x, fields)).map(x => x.name)
+  }
+  assert.deepEqual(q('note:"read and write"'), ['a'])
+  assert.deepEqual(q('"write (slow): and"'), ['b'], 'an operator, a bracket or a colon inside them is text')
+  assert.deepEqual(q('note:"and write" OR name:c'), ['a', 'c'])
+  assert.deepEqual(q('note:5"'), ['c'], 'a quote inside a word is a character of it')
+  assert.deepEqual(highlightsFor(parsePodQuery('"and write"', fields).node, fields), { name: ['and write'], note: ['and write'] })
+
+  // On its way to being a value, so the rows go on answering what came before.
+  for (const [text, words, span] of [['note:"read and', /Unclosed quote/, [5, 14]], ['note:"', /Unclosed quote/, [5, 6]], ['note:""', /Nothing between the quotes/, [5, 7]]]) {
+    const r = parsePodQuery(text, fields)
+    assert.deepEqual([r.ok, r.incomplete, r.span], [false, true, span], text)
+    assert.match(r.error, words)
+  }
+  // Drawn as it is typed, and as text: an AND in quotes is not the operator.
+  for (const text of ['note:"a AND b" OR c', '"a AND', 'note:"']) {
+    assert.equal(segmentQuery(text, fields).map(x => x.text).join(''), text)
+  }
+  assert.deepEqual(segmentQuery('note:"a AND b" OR c', fields).map(x => x.type), ['field', 'plain', 'op', 'plain'])
+})
+
 test('a field outside the set is unknown, and the message lists the set', () => {
   assert.match(parsePodQuery('node:x').error, /Unknown field "node"\. Search pod or namespace\./)
   assert.equal(parsePodQuery('node:x', POD_NODE_FIELDS).ok, true)
@@ -238,7 +298,7 @@ test('the form the placeholder advertises actually parses', () => {
   // A placeholder is a promise, and this one is generated — so the promise is
   // kept by pulling the worked example back out of it and running it, rather
   // than by copying the text here where it could drift.
-  for (const fields of [POD_FIELDS, POD_NODE_FIELDS, SERVICE_FIELDS]) {
+  for (const fields of [POD_FIELDS, POD_NODE_FIELDS, SERVICE_FIELDS, QUEUE_CLUSTER_FIELDS, QUEUE_BROKER_FIELDS, QUEUE_SYSTEM_FIELDS]) {
     const example = placeholderFor(fields).match(/eg\. (.+) \)$/)[1]
     const parsed = parsePodQuery(example, fields)
     assert.equal(parsed.ok, true, `"${example}" should parse: ${parsed.error}`)

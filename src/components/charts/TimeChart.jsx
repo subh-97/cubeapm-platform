@@ -62,7 +62,8 @@ export function SvcTooltip({ active, payload, color, unit, formatVal, nowMs, sup
  *
  * The chart arrives as a function of `(axis, focus)` rather than as a child
  * element because both of those are only knowable here — the ladder needs the
- * measured width, and the drag needs the window.
+ * measured width, and the drag needs the window. `kind` is buildTimeAxis's:
+ * 'category' for a chart of bars, whose rows then carry their bucket's `label`.
  *
  * One frame per chart, mounted and unmounted with it. A frame shared between
  * two charts that swap places (the service page's drilldown stack and p90
@@ -76,15 +77,15 @@ export function SvcTooltip({ active, payload, color, unit, formatVal, nowMs, sup
  * drawn in the modal leaves the page's charts behind the overlay alone without
  * having been told where it is.
  */
-export function TimeChart({ win, onFocus, onPick, height, className, onWidth, children }) {
+export function TimeChart({ win, onFocus, onPick, height, className, onWidth, kind = 'time', children }) {
   const frame = useContext(ChartFrameContext)
   const [wrapRef, width] = useMeasuredWidth()
   // A series budget sizes its cap from the plot it draws into, and only the
   // frame has measured that. Charts that share one budget all report the same
   // width, so the owner settles on one value.
   useEffect(() => { if (width > 0) onWidth?.(width) }, [width, onWidth])
-  const axis = useMemo(() => buildTimeAxis(win, { width }), [win, width])
-  const focus = useTimeFocus(win, { onFocus, onPick, brush: frame?.brush !== false })
+  const axis = useMemo(() => buildTimeAxis(win, { width, kind }), [win, width, kind])
+  const focus = useTimeFocus(win, { onFocus, onPick, kind, brush: frame?.brush !== false })
   const framed = frame
     ? { ...focus, chartProps: { ...focus.chartProps, syncId: frame.syncId, syncMethod: frame.syncMethod } }
     : focus

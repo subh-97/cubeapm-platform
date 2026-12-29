@@ -5,13 +5,16 @@ import { UndoMessage, undoNote } from '@/components/alerts/shared'
 import { useLastKnown } from '@/components/alerts/shared/useLastKnown'
 import { focusFirstIssue } from '@/components/alerts/config/focusIssue'
 import AppLink from '@/components/shared/AppLink'
+import { radioGroupKeyDown } from '@/components/alerts/shared/alertShared'
 import HeaderFields from '@/components/monitors/HeaderFields'
+import LocationFields from '@/components/monitors/LocationFields'
 import MonitorNotFound from '@/components/monitors/MonitorNotFound'
+import ScriptFields from '@/components/monitors/ScriptFields'
 import { useAfterPress } from '@/components/monitors/useAfterPress'
 import { useMonitorsAddress } from '@/components/monitors/useMonitorsAddress'
 import { useAlerts } from '@/hooks/useAlerts'
 import { useLeaveGuard } from '@/hooks/useLeaveGuard'
-import { CHECK_SEC } from '@/data/monitors'
+import { CHECK_SEC, sameDefinition } from '@/data/monitors'
 import {
   acceptsText, blankDraft, draftFromMonitor, isDirty, monitorFromDraft, validateMonitor,
 } from '@/utils/monitors/form'
@@ -22,6 +25,7 @@ import '@/components/alerts/rule/alert-rule.css'
 import '@/components/monitors/monitors.css'
 
 const NAME_ID = 'mon-name'
+const KINDS = [['address', 'One address'], ['script', 'A browser script']]
 
 /**
  * The form that makes, copies or edits a monitor (docs/monitors/DESIGN.md 3.3).
@@ -87,9 +91,12 @@ function MonitorForm({ goHome, setToast, source, clone, monitors, actions }) {
   const leftField = field => afterPress(() => setLeft(s => new Set(s).add(field)))
   const leaving = (field, value) => () => { if (String(value).trim()) leftField(field) }
   const problems = useMemo(() => {
-    const spoken = field => tried || left.has(field.startsWith('header-') ? `row-${draft.headers[Number(field.slice(7))]?.id}` : field)
+    const spoken = (field) => {
+      const [, list, at] = /^(header|step)-(\d+)$/.exec(field) ?? []
+      return tried || left.has(list ? `row-${list === 'step' ? draft.steps[at]?.key : draft.headers[at]?.id}` : field)
+    }
     return Object.fromEntries(issues.filter(p => spoken(p.field)).map(p => [p.field, p.message]))
-  }, [issues, tried, left, draft.headers])
+  }, [issues, tried, left, draft.headers, draft.steps])
 
   // ---- leaving ----
 
@@ -120,7 +127,7 @@ function MonitorForm({ goHome, setToast, source, clone, monitors, actions }) {
     const { monitor, undo } = done
     if (!before) setToast?.(`Created ${monitor.name}.`)
     else {
-      const judged = before.url !== monitor.url || before.success_codes_regex !== monitor.success_codes_regex
+      const judged = !sameDefinition(before, monitor)
       setToast?.(
         <UndoMessage
           text={`Saved ${monitor.name}.${judged ? ' Checks from now on use the new settings.' : ''}`}
@@ -150,6 +157,7 @@ function MonitorForm({ goHome, setToast, source, clone, monitors, actions }) {
 
   const title = !source ? 'New monitor' : `${clone ? 'Clone' : 'Edit'} ${source.name}`
   const accepts = acceptsText(draft.codes)
+  const script = draft.kind === 'script'
   const field = (name, extra) => ({
     'aria-invalid': problems[name] ? true : undefined,
     'aria-describedby': [extra, problems[name] && `mon-${name}-problem`].filter(Boolean).join(' ') || undefined,
@@ -174,7 +182,11 @@ function MonitorForm({ goHome, setToast, source, clone, monitors, actions }) {
       <div className="svc-main">
         <div className="alr-head mon-form-head">
           <h1 className="alr-head-name" title={title}>{title}</h1>
-          <p className="alr-head-sentence">The address is requested with GET every {CHECK_SEC} seconds and judged on its status code.</p>
+          <p className="alr-head-sentence">
+            {script
+              ? 'A real browser goes through the steps as a customer does, and the monitor is up while all of them pass.'
+              : `The address is requested with GET every ${CHECK_SEC} seconds and judged on its status code.`}
+          </p>
         </div>
         <form className="panel mon-form" onSubmit={save} noValidate>
           <div className="mon-form-fields">
@@ -208,48 +220,75 @@ function MonitorForm({ goHome, setToast, source, clone, monitors, actions }) {
               <datalist id="mon-groups">{groups.map(g => <option key={g} value={g} />)}</datalist>
               <p className="ae-hint" id="mon-group-hint">Monitors in one group are listed together. Pick a group or type a new name.</p>
             </div>
-            <div className="ae-field" id="ae-field-url">
-              <label className="ae-label" htmlFor="mon-url">Address</label>
-              <input
-                id="mon-url"
-                className={`ae-input wide mono${problems.url ? ' invalid' : ''}`}
-                type="url"
-                value={draft.url}
-                placeholder="https://shop.example.com/health"
-                autoComplete="off"
-                spellCheck={false}
-                onChange={e => set({ url: e.target.value })}
-                onBlur={leaving('url', draft.url)}
-                {...field('url')}
-              />
-              {problem('url')}
+            <div className="ae-field">
+              <span className="ae-label" id="mon-kind-label">What to check</span>
+              <div className="seg-toggle mon-seg" role="radiogroup" aria-labelledby="mon-kind-label" onKeyDown={radioGroupKeyDown}>
+                {KINDS.map(([kind, label]) => (
+                  <button
+                    key={kind} type="button" role="radio" aria-checked={draft.kind === kind} tabIndex={draft.kind === kind ? 0 : -1}
+                    className={`seg${draft.kind === kind ? ' active' : ''}`} onClick={() => set({ kind })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
-            <HeaderFields
-              rows={draft.headers}
-              problems={problems}
-              onChange={patchHeader}
-              onAdd={addHeader}
-              onRemove={removeHeader}
-              onLeave={id => leftField(`row-${id}`)}
-            />
-            <div className="ae-field" id="ae-field-codes">
-              <label className="ae-label" htmlFor="mon-codes">Success codes</label>
-              <input
-                id="mon-codes"
-                className={`ae-input mono${problems.codes ? ' invalid' : ''}`}
-                value={draft.codes}
-                autoComplete="off"
-                spellCheck={false}
-                onChange={e => set({ codes: e.target.value })}
-                onBlur={leaving('codes', draft.codes)}
-                {...field('codes', 'mon-codes-hint mon-codes-accepts')}
+            {script ? (
+              <ScriptFields
+                steps={draft.steps}
+                every={draft.every}
+                problems={problems}
+                onChange={steps => set({ steps })}
+                onEvery={every => set({ every })}
+                onLeave={key => leftField(`row-${key}`)}
               />
-              <p className="ae-hint" id="mon-codes-hint">
-                A regular expression for the whole status code, such as <code>2..</code> or <code>200|201</code>.
-              </p>
-              {problem('codes')}
-              {accepts && <p className="ae-hint mon-accepts" id="mon-codes-accepts">{accepts}</p>}
-            </div>
+            ) : (
+              <>
+                <div className="ae-field" id="ae-field-url">
+                  <label className="ae-label" htmlFor="mon-url">Address</label>
+                  <input
+                    id="mon-url"
+                    className={`ae-input wide mono${problems.url ? ' invalid' : ''}`}
+                    type="url"
+                    value={draft.url}
+                    placeholder="https://shop.example.com/health"
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={e => set({ url: e.target.value })}
+                    onBlur={leaving('url', draft.url)}
+                    {...field('url')}
+                  />
+                  {problem('url')}
+                </div>
+                <HeaderFields
+                  rows={draft.headers}
+                  problems={problems}
+                  onChange={patchHeader}
+                  onAdd={addHeader}
+                  onRemove={removeHeader}
+                  onLeave={id => leftField(`row-${id}`)}
+                />
+                <div className="ae-field" id="ae-field-codes">
+                  <label className="ae-label" htmlFor="mon-codes">Success codes</label>
+                  <input
+                    id="mon-codes"
+                    className={`ae-input mono${problems.codes ? ' invalid' : ''}`}
+                    value={draft.codes}
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={e => set({ codes: e.target.value })}
+                    onBlur={leaving('codes', draft.codes)}
+                    {...field('codes', 'mon-codes-hint mon-codes-accepts')}
+                  />
+                  <p className="ae-hint" id="mon-codes-hint">
+                    A regular expression for the whole status code, such as <code>2..</code> or <code>200|201</code>.
+                  </p>
+                  {problem('codes')}
+                  {accepts && <p className="ae-hint mon-accepts" id="mon-codes-accepts">{accepts}</p>}
+                </div>
+              </>
+            )}
+            <LocationFields chosen={draft.locations} script={script} problem={problems.locations} onChange={(locations) => { set({ locations }); leftField('locations') }} />
           </div>
           <div className="mon-form-foot">
             <button type="button" className="hbtn" onClick={cancel}>Cancel</button>

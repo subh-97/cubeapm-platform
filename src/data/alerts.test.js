@@ -17,7 +17,7 @@ import {
 } from './alerts'
 import { engineCacheSize, clearEngineCache, NEEDS_CLOSING_PIPE } from './alertsEngine'
 import { tiersOf } from '@/utils/alerts/condition'
-import { MONITORS, MONITORS_NOW, monitorRuns, pausedMonitor, revisedMonitor, setLiveMonitors } from './monitors'
+import { MONITORS, isScript, MONITORS_NOW, monitorRuns, pausedMonitor, revisedMonitor, setLiveMonitors } from './monitors'
 import { BURNS, burnRate } from './slo'
 import { findEndpoint } from './endpoints'
 import { targetFor } from '@/utils/slo/targets'
@@ -360,10 +360,13 @@ test('a monitor\'s rule says what the monitor says, however its query names it, 
     return evaluateRules([byMonitor, byGroup, noAnswer], ctx).map(r => [worst(r), r.seriesCount])
   }
   const twenty = MONITORS.find(m => m.id === 20)
-  const but = m => MONITORS.flatMap(x => (x.id !== 20 ? [x] : m ? [m] : []))
+  // The addresses alone: a script that pays fails on its own while payments do,
+  // and this is about what becomes of the group when one address changes.
+  const addresses = MONITORS.filter(m => !isScript(m))
+  const but = m => addresses.flatMap(x => (x.id !== 20 ? [x] : m ? [m] : []))
   try {
     // Nine fixed monitors and one that is paused: the shop's group is five, four checked.
-    const [one, group, answers] = read(MONITORS)
+    const [one, group, answers] = read(addresses)
     assert.deepEqual([one, answers], [['critical', 1], ['ok', 1]], 'it answers, with a code it does not accept')
     assert.equal(group[0], 'critical')
     const fired = ruleHistory(byMonitor, { ...state, monitors: MONITORS }).intervals.at(-1)

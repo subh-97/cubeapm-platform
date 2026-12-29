@@ -86,6 +86,8 @@ const ACTIVE_ITEM = {
   home: 'home', service: 'services',
   logs: 'logs', infra: 'infra', traces: 'traces', trace: 'traces',
   mtraces: 'mtraces', mtrace: 'mtraces',
+  // Which traces are kept is Traces' business.
+  sampling: 'traces',
   errors: 'errors', explore: 'explore', browser: 'rum',
   // A rule's page, the rule editor and the template catalogue belong to Alerts.
   alerts: 'alerts', alertRule: 'alerts', alertEditor: 'alerts', alertTemplates: 'alerts',

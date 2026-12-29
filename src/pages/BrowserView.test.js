@@ -6,8 +6,9 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import React, { isValidElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server.browser'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Router } from 'react-router-dom'
 import { BROWSER_APPS, BROWSER_SOURCE_MAP_SEED } from '@/data/browser'
 import { BASE_TIME } from '@/data/timeWindow'
 import { rumExploreQuery } from '@/data/explore/eventsStore'
@@ -41,6 +42,31 @@ function page(search) {
   } finally {
     Object.assign(console, { warn, error })
   }
+}
+
+// What the open tab does through `onPlace`, as the steps the history is given:
+// [how, search, the entry's state]. Its body loads apart, so it is reached in what
+// the page draws and not by drawing it.
+function placed(search, state, ...args) {
+  const steps = []
+  const step = how => (to, usr) => steps.push([how, to.search, usr ?? null])
+  const bodyIn = node => (Array.isArray(node)
+    ? node.map(bodyIn).find(Boolean)
+    : isValidElement(node) ? (node.props.onPlace ? node.props : bodyIn(node.props.children)) : null)
+  function Pressed() {
+    bodyIn(BrowserView({ timeRange: { kind: 'preset', value: '1h' }, setTimeRange: noop })).onPlace(...args)
+    return null
+  }
+  // The router goes nowhere before its layout effect has run.
+  const { useLayoutEffect } = React
+  React.useLayoutEffect = (effect) => { effect() }
+  try {
+    const location = { pathname: '/browser', search, hash: '', key: 'a', state }
+    renderToStaticMarkup(<Router location={location} navigator={{ createHref: String, go: noop, push: step('push'), replace: step('replace') }}><Pressed /></Router>)
+  } finally {
+    React.useLayoutEffect = useLayoutEffect
+  }
+  return steps
 }
 
 const tabsOf = out => (out.match(/<button[^>]*role="tab"[^>]*>/g) ?? [])
@@ -118,4 +144,29 @@ test('a card menu\'s Explore item lands on events for an app that has them, and 
   } finally {
     setSimulatedLatency(prev)
   }
+})
+
+test('Session Replay\'s address, session and all, opens on its tab with no other tab\'s filters over it', () => {
+  for (const q of ['', '&session=8f2c1a90be44d713&at=72', '&replay=journey&step=checkout']) {
+    const out = page(`?service=cubedemo-web&tab=session-replay${q}`)
+    const open = tabsOf(out).find(t => attr(t, 'aria-selected') === 'true')
+    assert.equal(attr(open, 'id'), 'brw-tab-session-replay', q)
+    assert.match(out, />Session Replay</)
+    assert.doesNotMatch(out, /class="subtab-filters"|endpoint-strip/, q)
+  }
+})
+
+test('a list of sessions is told which one it was left for, by Back and by the way back', () => {
+  const list = '?service=cubedemo-web&tab=session-replay&filter=errors'
+  // Opened: the list's own entry keeps it, and the session is the next one.
+  assert.deepEqual(placed(list, { kept: 1 }, { session: 'a1' }), [
+    ['replace', list, { kept: 1, brwWatched: 'a1' }],
+    ['push', list.replace('&filter', '&session=a1&filter'), null],
+  ])
+  const session = `${list.replace('&filter', '&session=a1&at=9&filter')}`
+  assert.deepEqual(placed(session, null, { session: '' }), [['push', list, { brwWatched: 'a1' }]])
+  // From one session to the next leaves no list.
+  assert.deepEqual(placed(session, null, { session: 'b2' }), [['push', list.replace('&filter', '&session=b2&filter'), null]])
+  // Refined, it is another list.
+  assert.deepEqual(placed(list, { brwWatched: 'a1' }, { sort: 'length', dir: 'asc' }, { replace: true }), [['replace', `${list}&sort=length&dir=asc`, null]])
 })

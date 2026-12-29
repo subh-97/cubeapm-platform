@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import PageBar from '@/components/layout/PageBar'
 import KpiCardRow from '@/components/shared/KpiCardRow'
@@ -10,17 +10,19 @@ import MonitorChecks from '@/components/monitors/MonitorChecks'
 import MonitorDetails from '@/components/monitors/MonitorDetails'
 import MonitorHead from '@/components/monitors/MonitorHead'
 import MonitorIncidents from '@/components/monitors/MonitorIncidents'
+import MonitorLocations from '@/components/monitors/MonitorLocations'
 import MonitorNotFound from '@/components/monitors/MonitorNotFound'
+import ScriptPanels from '@/components/monitors/ScriptPanels'
 import { useMonitorActions } from '@/components/monitors/useMonitorActions'
 import { useMonitorsAddress } from '@/components/monitors/useMonitorsAddress'
 import { useMonitors } from '@/hooks/useMonitors'
-import { CHECK_SEC } from '@/data/monitors'
+import { isScript, scriptRunAt } from '@/data/monitors'
 import {
-  NOW_SEC, bannerSentence, fixedFigures, formatUptime, heldText, monitorHandoffs, stampText, totalsText, whenText,
+  NOW_SEC, bannerSentence, everyWords, fixedFigures, formatUptime, heldText, monitorHandoffs, stampText, totalsText, whenText,
 } from '@/utils/monitors/model'
 import { formatElapsed } from '@/utils/alerts/describe'
 import { copyText } from '@/utils/clipboard'
-import { isMonitorsList } from '@/utils/monitorsUrl'
+import { isMonitorsList, monitorSearch, parseMonitorSearch } from '@/utils/monitorsUrl'
 import { MONITORS_URL, monitorUrl } from '@/utils/route'
 import { statusForMonitor } from '@/utils/status'
 import '@/components/alerts/list/alerts-list.css'
@@ -34,28 +36,36 @@ import './alerts-view.css'
  * behaved over the range. The frame is an alert rule's page: the same head,
  * banner and detail list.
  *
- * A check records pass or fail and nothing else, so the page never says why one
- * failed; it says what answers at the address and hands over to what that
- * recorded.
+ * An address check records whether it passed and how long it took, not why it
+ * failed, so the page says from where it fails, what answers at the address,
+ * and hands over to what that recorded. A script's page shows the run itself:
+ * the step it stopped at and what the browser had on it.
  */
 export default function MonitorView({ monitorId, goHome, timeRange, setTimeRange, setToast, onOpenLink }) {
   const navigate = useNavigate()
-  const { state: arrival } = useLocation()
+  const { state: arrival, search } = useLocation()
   const path = monitorUrl(monitorId)
-  useMonitorsAddress({ path, setTimeRange })
   const { byId, actions, refresh, updatedAt, stale } = useMonitors(timeRange)
   // The monitor as it was when it was deleted here, drawn until Back has landed.
   const [gone, setGone] = useState(null)
   const row = byId(monitorId) ?? gone
+  const script = isScript(row)
+  // The run and step of a script's address, while there is such a run.
+  const canonical = useMemo(() => {
+    if (!script) return ''
+    const asked = parseMonitorSearch(search)
+    return asked.run && !scriptRunAt(row.monitor, Number(asked.run)) ? '' : monitorSearch(asked)
+  }, [script, row, search])
+  useMonitorsAddress({ path, canonical, setTimeRange })
   const act = useMonitorActions({ actions, setToast, from: path })
   const [autoRefresh, setAutoRefresh] = useState(0)
   const [deleting, setDeleting] = useState(false)
 
   const onAction = useCallback((id) => {
     if (id === 'delete') setDeleting(true)
-    else if (id === 'copyLink') copyText(window.location.origin + path).then(ok => setToast?.(ok ? 'Link copied.' : 'Couldn\'t copy the link.'))
+    else if (id === 'copyLink') copyText(window.location.origin + path + canonical).then(ok => setToast?.(ok ? 'Link copied.' : 'Couldn\'t copy the link.'))
     else act[id](row)
-  }, [act, row, path, setToast])
+  }, [act, row, path, canonical, setToast])
 
   const follow = useCallback((h) => {
     const { link, range } = h.follow()
@@ -114,6 +124,9 @@ export default function MonitorView({ monitorId, goHome, timeRange, setTimeRange
           onHandoff={follow}
         />
         <KpiCardRow cards={cardsOf(row)} />
+        {script
+          ? <ScriptPanels key={row.id} row={row} timeRange={timeRange} />
+          : <MonitorLocations row={row} timeRange={timeRange} setTimeRange={setTimeRange} />}
         <MonitorChecks row={row} timeRange={timeRange} setTimeRange={setTimeRange} />
         <div className="mon-columns">
           <MonitorIncidents row={row} timeRange={timeRange} />
@@ -137,7 +150,7 @@ function cardsOf(row) {
     },
     {
       lbl: 'Last check', val: row.lastCheck == null ? 'Never' : `${formatElapsed(NOW_SEC - row.lastCheck)} ago`, status: 'neutral', menu: false,
-      change: paused ? `Paused since ${whenText(row.since)}` : `Checked every ${CHECK_SEC}s`,
+      change: paused ? `Paused since ${whenText(row.since)}` : everyWords(row),
       title: row.lastCheck == null ? undefined : `Last checked ${stampText(row.lastCheck)}`,
     },
     uptimeCard(row, 'Last 24 hours', 1, 'the 24 hours before'),

@@ -31,6 +31,9 @@ const monoLogo = (src) => {
 
 const ICONS = {
   aws: logo(awsLogo),
+  // The two AWS services named outside their group, on the Queues page.
+  'aws-amazonmq': logo(awsLogo),
+  'aws-msk': logo(awsLogo),
   gcp: logo(gcpLogo),
   k8s: logo(kubernetesLogo),
   host: (size) => (
@@ -54,6 +57,17 @@ const ICONS = {
   mysql: logo(mysqlLogo),
   nginx: logo(nginxLogo),
   postgres: logo(postgresqlLogo),
+  // No vendor's, so no mark: messages standing in line, drawn as Kafka's is in
+  // the row's own colour.
+  queues: (size) => (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 5h18" />
+      <path d="M3 19h18" />
+      <path d="M7 9.5v5" />
+      <path d="M12 9.5v5" />
+      <path d="M17 9.5v5" />
+    </svg>
+  ),
   rabbit: logo(rabbitmqLogo),
   redis: logo(redisLogo),
   sqlsvr: logo(sqlServerLogo),

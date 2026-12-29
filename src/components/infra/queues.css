@@ -1,0 +1,22 @@
+/* Infrastructure's message systems (QueuesView, QueueSystemView): what their
+   Summary adds to a fleet's. */
+
+/* A system by its mark and its name. */
+.queue-system { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; }
+
+/* A cluster's colour on the cards above, which have no legend of their own. */
+.queue-line { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 2px; vertical-align: 1px; }
+
+/* Seven headers do not fit a column this narrow at a table's usual inset. Set
+   closer they do, down to a window about 1170px wide. */
+@container infra (max-width: 960px) {
+  .queue-table :is(th, td) { padding-left: 8px; padding-right: 8px; }
+  .queue-table :is(th, td):first-child { padding-left: 16px; }
+  /* Narrower than that the table scrolls, and on Queues the lag it is sorted by
+     stays while the columns before it pass under it, as a name does on SLO. */
+  .queue-table.is-lag-pinned :is(th, td):last-child {
+    position: sticky; right: 0; z-index: 1; background: var(--card);
+    border-left: 0; box-shadow: inset 1px 0 var(--border-subtle);
+  }
+  .queue-table.is-lag-pinned tbody tr:hover td:last-child { background: var(--panel-2); }
+}

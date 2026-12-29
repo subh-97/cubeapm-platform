@@ -53,6 +53,8 @@ const VIEW_PATHS = {
   profileDiff: '/profiles/diff',
   mobile: '/mobile',
   slo: '/slo',
+  // Ours: production samples traces and has no page that shows it.
+  sampling: '/traces/sampling',
 }
 const VIEW_FOR_PATH = new Map(Object.entries(VIEW_PATHS).map(([view, path]) => [path, view]))
 
@@ -163,6 +165,9 @@ export function parseRoute(pathname, search = '') {
   // /mobile-traces is another page.
   if (pathname.startsWith('/mobile/')) return { view: 'mobile' }
   if (pathname.startsWith('/slo/')) return { view: 'slo' }
+  // Traces itself has nothing else under its path, so /traces/<anything else>
+  // is no page, as it always was.
+  if (pathname.startsWith(`${VIEW_PATHS.sampling}/`)) return { view: 'sampling' }
   if (pathname.startsWith('/service/')) {
     const id = segmentAfter(pathname, '/service/')
     const params = new URLSearchParams(search)
@@ -207,6 +212,9 @@ export const dashboardEditUrl = id => `${dashboardUrl(id)}/edit`
 export const DASHBOARD_NEW_URL = '/dashboards/new'
 export const DASHBOARDS_URL = '/dashboards'
 
+/** Smart sampling. Its query string (service, drawer) is the page's own. */
+export const SAMPLING_URL = VIEW_PATHS.sampling
+
 /** The monitors, one of them, and the form that makes or edits one. */
 export const MONITORS_URL = '/synthetic'
 export const MONITOR_NEW_URL = '/synthetic/new'
@@ -221,39 +229,59 @@ export const monitorEditUrl = id => `${monitorUrl(id)}/edit`
  */
 export const profileUrl = id => `/profiles/${encodeURIComponent(id).replace(/%3A/gi, ':')}`
 
-/* ============ Infrastructure: Kafka and Nginx ============ */
+/* ============ Infrastructure: Kafka, Nginx and the message queues ============ */
 
 const INFRA_BASE = '/infrastructure'
 
-// The two sources whose place is in the query string, under production's own
-// keys (docs/infra/DESIGN-kafka-nginx.md 4): `section` is the cluster or the
-// host, `section2` a topic. The rest keep their state in App.
-const INFRA_PLACES = new Set(['kafka', 'nginx'])
+// The sources whose place is in the query string, under production's own keys
+// (docs/infra/DESIGN-kafka-nginx.md 4): `section` is the cluster, the broker or
+// the host, `section2` a topic or a queue. The rest keep their state in App.
+//
+// `tab` is production's word for the source in an address, `source` this app's
+// id for it (INFRA_SOURCES), and `levels` how far a place goes into it. The two
+// names meet here and nowhere else. Queues, one page over every message system,
+// is ours, and has nothing inside it: a row leads to its own system's page.
+const INFRA_PLACES = [
+  { tab: 'kafka', source: 'kafka', levels: 2 },
+  { tab: 'nginx', source: 'nginx', levels: 1 },
+  { tab: 'queues', source: 'queues', levels: 0 },
+  { tab: 'rabbitmq', source: 'rabbit', levels: 2 },
+  { tab: 'aws-amq', source: 'aws-amazonmq', levels: 2 },
+  { tab: 'aws-msk', source: 'aws-msk', levels: 2 },
+]
+// Maps, not objects: `tab=constructor` must not find anything.
+const PLACE_FOR_TAB = new Map(INFRA_PLACES.map(p => [p.tab, p]))
+const PLACE_FOR_SOURCE = new Map(INFRA_PLACES.map(p => [p.source, p]))
 
-// Null unless the URL names one of the two. A topic only means something
-// inside its cluster, and Nginx has nothing below a host. `time` is there only
-// when the link carries a range, as a trace's datasource is there only on a
-// mobile one: App applies it once and the corrected address drops it.
+/** Whether a source has an address of its own here, for infraUrl to print. */
+export const hasInfraPlace = source => PLACE_FOR_SOURCE.has(source)
+
+// Null unless the URL names one of them. A topic only means something inside
+// its cluster, and Nginx has nothing below a host. `time` is there only when
+// the link carries a range, as a trace's datasource is there only on a mobile
+// one: App applies it once and the corrected address drops it.
 function parseInfraPlace(search) {
   const params = new URLSearchParams(search)
-  const source = params.get('tab')
-  if (!INFRA_PLACES.has(source)) return null
-  const section = params.get('section') || null
+  const known = PLACE_FOR_TAB.get(params.get('tab'))
+  if (!known) return null
+  const { source, levels } = known
+  const section = levels > 0 ? params.get('section') || null : null
   const time = timeIn(params)
   return {
     source,
     section,
-    section2: source === 'kafka' && section ? params.get('section2') || null : null,
+    section2: levels > 1 && section ? params.get('section2') || null : null,
     ...(time ? { time } : null),
   }
 }
 
-/** The one URL a Kafka or Nginx place is spelled as. Never the time range. */
+/** The one URL such a place is spelled as. Never the time range. */
 export function infraUrl({ source, section = null, section2 = null }) {
-  const url = `${INFRA_BASE}?tab=${source}`
-  if (!section) return url
+  const { tab, levels } = PLACE_FOR_SOURCE.get(source)
+  const url = `${INFRA_BASE}?tab=${tab}`
+  if (!section || levels < 1) return url
   const inside = `${url}&section=${queryValue(section)}`
-  return source === 'kafka' && section2 ? `${inside}&section2=${queryValue(section2)}` : inside
+  return section2 && levels > 1 ? `${inside}&section2=${queryValue(section2)}` : inside
 }
 
 /* ============ PostgreSQL Query Insights ============ */
@@ -319,10 +347,11 @@ export function routeUrl(route) {
   return VIEW_PATHS[route.view] ?? VIEW_PATHS.home
 }
 
-// What App corrects the address to. On a service, a trace, or a Kafka or Nginx
-// place it owns the whole URL — the path and the keys that routeUrl prints;
-// appending the search on top would spell the datasource twice, and the second
-// copy would be read back as part of the first. A trace URL with no id hands
+// What App corrects the address to. On a service, a trace, or an Infrastructure
+// source with a place in the query string it owns the whole URL — the path and
+// the keys that routeUrl prints; appending the search on top would spell the
+// datasource twice, and the second copy would be read back as part of the
+// first. A trace URL with no id hands
 // over to a list, and the ?datasource= that picked which list was the trace
 // view's, so it is not carried onto the list either; nor is what followed
 // production's /infra, whose other tabs this app opens from its own list.

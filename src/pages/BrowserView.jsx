@@ -1,9 +1,9 @@
-import { useState, useMemo, useRef, useCallback, useEffect, useLayoutEffect } from 'react'
+import { useState, useMemo, useRef, useCallback, useEffect, useLayoutEffect, lazy, Suspense } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { PanelsTopLeft, ArrowLeftRight, Activity, TriangleAlert, TextSearch } from 'lucide-react'
+import { PanelsTopLeft, ArrowLeftRight, Activity, TriangleAlert, CirclePlay, TextSearch } from 'lucide-react'
 import { resolveWindow } from '@/data/timeWindow'
 import { browserAppsForWindow, browserEndpointOptions, browserErrorOptions } from '@/data/browser'
-import { BROWSER_PATH, BROWSER_TABS, BROWSER_KINDS, parseBrowserSearch, browserSearch } from '@/utils/browserUrl'
+import { BROWSER_PATH, BROWSER_TABS, BROWSER_KINDS, REPLAY_TAB, parseBrowserSearch, browserSearch } from '@/utils/browserUrl'
 import { sameSearch } from '@/utils/searchParams'
 import { rumExploreQuery } from '@/data/explore/eventsStore'
 import PageBar from '@/components/layout/PageBar'
@@ -20,15 +20,22 @@ import BrowserErrorsTab from '@/components/browser/BrowserErrorsTab'
 import BrowserTracesTab from '@/components/browser/BrowserTracesTab'
 import '@/components/browser/browser.css'
 
+// The recordings, their player and the shop it draws are a page's worth of code
+// that no other tab needs, so they load when the tab is first opened. The bar
+// and the strip stand while they come.
+const SessionReplay = lazy(() => import('@/components/browser/replay/SessionReplay'))
+
 // Which tabs there are, and their order, is BROWSER_TABS in utils/browserUrl -
 // the list a ?tab= is checked against - so the strip cannot offer a tab the URL
-// cannot name. The labels are production's; Errors keeps the icon it has on the
-// service page, and Traces the sidebar's Traces glyph.
+// cannot name. The labels and Session Replay's icon are production's; Errors
+// keeps the icon it has on the service page, and Traces the sidebar's Traces
+// glyph.
 const TAB_META = {
   pageviews: { label: 'Page Views', Icon: PanelsTopLeft },
   'ajax-calls': { label: 'Ajax Calls', Icon: ArrowLeftRight },
   'web-vitals': { label: 'Web Vitals', Icon: Activity },
   errors: { label: 'Errors', Icon: TriangleAlert },
+  [REPLAY_TAB]: { label: 'Session Replay', Icon: CirclePlay },
   traces: { label: 'Traces', Icon: TextSearch },
 }
 const TAB_STRIP = BROWSER_TABS.map(id => ({ id, ...TAB_META[id] }))
@@ -57,7 +64,8 @@ const withValue = (options, value) => (value && !options.includes(value) ? [...o
 /**
  * Browser (RUM): what real users' browsers saw of the storefront and the back
  * office - page loads, the Ajax calls the pages made, Core Web Vitals, the
- * script and Ajax errors, and the traces behind them.
+ * script and Ajax errors, their sessions played back, and the traces behind
+ * them.
  *
  * The frame is the service page's, piece for piece: the same bar, the same
  * picker over a tab strip, the same scroller with the same sticky strip on the
@@ -74,7 +82,7 @@ const withValue = (options, value) => (value && !options.includes(value) ? [...o
  */
 export default function BrowserView({
   goHome, timeRange, setTimeRange, settingsOpen, setSettingsOpen, setToast,
-  onOpenLink, onOpenTrace, sourceMaps, onOpenSettingsTab,
+  onOpenLink, onOpenTrace, sourceMaps, agentConfig, onOpenSettingsTab,
 }) {
   const location = useLocation()
   const navigate = useNavigate()
@@ -120,20 +128,21 @@ export default function BrowserView({
     navigate(BROWSER_PATH + canonical, { replace: true })
   }, [canonical, location.pathname, location.search, navigate])
 
-  const update = useCallback((patch, { replace = false } = {}) => {
+  const update = useCallback((patch, { replace = false, entry } = {}) => {
     const next = browserSearch({ ...state, ...patch })
     // Pushing the screen you are already on would give Back a step that
     // changes nothing.
     if (sameSearch(next, location.search)) return
-    navigate(BROWSER_PATH + next, { replace })
+    navigate(BROWSER_PATH + next, { replace, state: entry })
   }, [state, location.search, navigate])
 
   // ---- moving around: push ----
 
   const selectTab = useCallback(id => update({ tab: id }), [update])
   // The Traces filters name one app's routes and calls, so they do not carry
-  // over to another app; Graph|Table and Script|Ajax do.
-  const selectApp = useCallback(id => update({ service: id, endpoint: '', error: '' }), [update])
+  // over to another app; Graph|Table and Script|Ajax do. An open session is that
+  // app's too.
+  const selectApp = useCallback(id => update({ service: id, endpoint: '', error: '', session: '' }), [update])
   // The Errors tab's row: production's ↗, the Traces tab filtered to that
   // row's errors - a new screen, so Back returns to the list it came from.
   // The row's kind is the parsed one the tab was handed, so it goes on as it
@@ -200,6 +209,43 @@ export default function BrowserView({
   // Where the Traces tab was left, when this entry was left for a trace.
   const tracesPlace = location.state?.brwTraces ?? null
 
+  // ---- Session Replay ----
+
+  // What the tab is showing is in the address with the rest: `state` holds its
+  // keys while it is open (utils/browserUrl). A place is changed by a patch over
+  // the one on screen, and `placeHref` prints the address the same patch leads
+  // to, so a link's href and its click cannot part. A moment, and the trace open
+  // beside it, belong to their session: another session opens without them unless
+  // the patch names one.
+  const onReplay = tab === REPLAY_TAB
+  const placePatch = useCallback(patch => (
+    patch.session != null && patch.session !== state.session ? { at: null, trace: false, ...patch } : patch
+  ), [state.session])
+  const placeHref = useCallback(
+    patch => BROWSER_PATH + browserSearch({ ...state, ...placePatch(patch) }),
+    [state, placePatch],
+  )
+  // A session takes the list's place, so the list keeps which one it was left for
+  // in its own history entry, as the Traces tab does, and Back finds that row. A
+  // list returned to by the page's own link is a new entry, told the session just
+  // watched.
+  const watched = state.session
+  const setPlace = useCallback((patch, opts) => {
+    const next = placePatch(patch)
+    if (!watched && next.session) {
+      navigate(location.pathname + location.search, { replace: true, state: { ...(location.state ?? {}), brwWatched: next.session } })
+    }
+    update(next, watched && next.session === '' ? { ...opts, entry: { brwWatched: watched } } : opts)
+  }, [update, placePatch, watched, navigate, location.pathname, location.search, location.state])
+  // A recorded call's trace, whose trail leads back to the moment the player was
+  // at. The address holds the moment only once the player has stopped, so the
+  // player may hand it over (`{ at }`) as it leaves.
+  const openReplayTrace = useCallback((id, patch) => {
+    const url = patch ? placeHref(patch) : location.pathname + location.search
+    if (patch) navigate(url, { replace: true, state: location.state })
+    onOpenTrace?.(id, { view: 'browser', label: 'Browser', url })
+  }, [placeHref, onOpenTrace, navigate, location.pathname, location.search, location.state])
+
   const openSourceMaps = useCallback(() => onOpenSettingsTab?.('Source Maps'), [onOpenSettingsTab])
 
   const goHomeLink = (e) => {
@@ -254,25 +300,33 @@ export default function BrowserView({
   // or app is new content under it, so the scroller starts again from the top
   // and the strip from its place.
   const bodyKey = `${app.id}:${tab}`
-  const { reveal, onScroll } = useScrollReveal(bodyKey)
+  // On Session Replay a session is a screen of its own over the list, on the
+  // same tab, so it too starts from the top.
+  const screenKey = onReplay ? `${bodyKey}:${state.session || state.replay}` : bodyKey
+  const { reveal, onScroll } = useScrollReveal(screenKey)
   const mainRef = useRef(null)
   useLayoutEffect(() => {
     if (mainRef.current) mainRef.current.scrollTop = 0
-  }, [bodyKey])
+  }, [screenKey])
 
   // A new tab body replaces the old one, and with it whatever control had
   // focus — an Errors row's button that handed off to Traces, say. Focus that
   // falls to the document is put on the tab now showing, so a keyboard reader
-  // goes on from the strip rather than from the top of the page. Not on the
-  // first render: the page opening is not a move to put focus anywhere.
+  // goes on from the strip rather than from the top of the page. A body with a
+  // better place for it marks that (data-takes-focus): a session's player, whose
+  // keys the tab would answer itself, and the row a session was opened from. Not
+  // on the first render: the page opening is not a move to put focus anywhere.
   const tabRefs = useRef({})
-  const shownBody = useRef(bodyKey)
+  const shownBody = useRef(screenKey)
   useEffect(() => {
-    if (shownBody.current === bodyKey) return
-    shownBody.current = bodyKey
+    if (shownBody.current === screenKey) return
+    shownBody.current = screenKey
     const at = document.activeElement
-    if (!at || at === document.body) tabRefs.current[tab]?.focus()
-  }, [bodyKey, tab])
+    if (at && at !== document.body) return
+    const place = mainRef.current?.querySelector('[data-takes-focus]')
+    if (place) place.focus({ preventScroll: true })
+    else tabRefs.current[tab]?.focus()
+  }, [screenKey, tab])
 
   // One syncId per tab: hovering any chart lines up the cursor on the others.
   const syncId = `rum-${tab}`
@@ -295,6 +349,18 @@ export default function BrowserView({
         kind={kind} onKind={setKind} onOpenTraces={openTraces}
         sourceMaps={sourceMaps} onOpenSourceMaps={openSourceMaps}
       />
+    )
+  } else if (onReplay) {
+    body = (
+      <Suspense fallback={<div aria-busy="true" />}>
+        <SessionReplay
+          key={bodyKey}
+          appId={app.id} win={win} timeRange={timeRange}
+          place={state} onPlace={setPlace} placeHref={placeHref} watched={location.state?.brwWatched ?? null}
+          agentConfig={agentConfig?.[app.id] ?? null}
+          onOpenTrace={openReplayTrace} onOpenSettingsTab={onOpenSettingsTab} setToast={setToast}
+        />
+      </Suspense>
     )
   } else {
     body = (

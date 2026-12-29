@@ -871,6 +871,7 @@ integration in the phase shown.
 | Snooze author and reason | D10's Reason note; who snoozed | Silences take `createdBy` and `comment`; the UI sends empty strings | P5 |
 | Series count per rule | D1's **No data**: a rule whose query returns no series is not OK | The rules API answers `inactive` for both; the mock adds `seriesCount` | P2 |
 | An alert's own series labels, apart from the rule's | One row per series: a monitor's `group` and the rule's `group` are written to the same alert | One `labels` map; the mock adds `seriesLabels` (2026-12-28) | P2 |
+| Each series' current reading, with or without an open alert | The rule page's Now card and Instances values on a quiet rule | The rules API gives a `value` only on an open alert; the mock adds `readings` (2026-12-29). An instant query of the rule's own expression, without its condition, would do | P3 |
 
 ## Risks
 

@@ -115,6 +115,38 @@ test('one instance per series, at its worst tier, against the threshold it cross
   assert.equal(v.get(510).thresholdMultiple, null, 'an anomaly threshold is not in the reading\'s unit')
 })
 
+test('a rule reads something whether or not it is in alert', () => {
+  for (const r of evaluated) {
+    const view = v.get(r.id)
+    if (view.state === 'nodata' || view.state === 'error') assert.equal(view.value, null, `${r.name} has nothing to read`)
+    else assert.ok(Number.isFinite(view.value), `${r.name}, ${view.state}, reads ${view.value}`)
+  }
+  // In alert it is still the alert's own value.
+  for (const id of [501, 515]) assert.equal(v.get(id).value, v.get(id).instances[0].value)
+  assert.deepEqual([426, 427, 428].map(id => v.get(id).value), [1, 1, 1], 'monitors that are up, one rule running and two paused')
+})
+
+test('of several readings the worst is the one the rule\'s condition counts worst', () => {
+  const quiet = (query, readings) => ruleView({
+    id: 1, name: 'x', status: 'ACTIVE', health: 'ok', kind: 'static', datasource: 'prometheus', query, query2: '', labels: {}, config: {},
+    alerts: null, seriesCount: readings.length, readings: readings.map((value, i) => ({ labels: { i: String(i) }, value })),
+  }).value
+  assert.equal(quiet('(q) > 9', [4, null, 7, 5]), 7)
+  assert.equal(quiet('(q) < 1', [4, null, 2, 5]), 2)
+  assert.equal(quiet('(q) == 0', [4, null, -1, 5]), -1)
+  assert.equal(quiet('(q) != 200', [200, null, 200]), 200)
+  assert.equal(quiet('(q) > 9', [null, null]), null)
+  assert.equal(quiet('(q) > 9', []), null)
+  // Two alerts under "below": the lower is the worse, so it is the headline.
+  const alert = (i, value) => ({ id: String(i), state: 'firing', labels: { i: String(i) }, seriesLabels: { i: String(i) }, value: String(value), activeAt: '' })
+  const below = ruleView({
+    id: 1, name: 'x', status: 'ACTIVE', health: 'ok', kind: 'static', datasource: 'prometheus', query: '(q) < 5', query2: '', labels: {}, config: {},
+    alerts: [alert(1, 4), alert(2, 1)], seriesCount: 2, readings: [],
+  })
+  assert.deepEqual(below.instances.map(i => i.value), [1, 4])
+  assert.equal(below.value, 1)
+})
+
 test('firing counts from the incident\'s start, not from its escalation', () => {
   // A warning that fired at 1300 and escalated to critical at 1800 has been
   // firing since 1300.

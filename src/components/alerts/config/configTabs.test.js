@@ -5,6 +5,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server.browser'
 import { MemoryRouter } from 'react-router-dom'
 import { alertsSeed, ALERTS_NOW } from '@/data/alerts'
@@ -41,6 +42,14 @@ test('receiver groups: the failing one first, with its error, and every count is
     const n = usage.get(g.id)?.length ?? 0
     assert.match(text(row), n ? new RegExp(`Used by ${n} rules?`) : /Not used by any rule/, g.name)
   }
+})
+
+test('the receiver group search is wide enough for its placeholder, whichever stylesheet is loaded last', () => {
+  assert.match(render(<ContactPointsTab alerts={alertsOf(withUnused())} setToast={noop} />), /class="ae-input cfg-search"[^>]*placeholder="Search names, channels, addresses, rules"/)
+  // The rule editor's stylesheet gives every .ae-input 200px, and the build
+  // decides which of the two comes last: one class here can lose to it.
+  const css = readFileSync('src/components/alerts/config/alerts-config.css', 'utf8')
+  assert.match(css, /^\.ae-input\.cfg-search \{ width: 280px; \}/m)
 })
 
 test('a receiver group in use cannot be deleted, and says why; one in use by nothing can', () => {

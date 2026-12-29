@@ -1,0 +1,59 @@
+/* Browser's journey (JourneyView.jsx): the funnel's columns, and the bits of
+ * its table. The panels, the notice and the tables are the page's own. */
+
+/* What the three fills of the funnel are, in its head. */
+.jrn-key { display: flex; align-items: center; gap: 14px; margin-right: 10px; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.jrn-key span { display: inline-flex; align-items: center; gap: 6px; }
+.jrn-key i { width: 10px; height: 10px; border-radius: 2px; }
+
+.jrn-steps, .jrn-key {
+  --jrn-went: color-mix(in srgb, var(--jrn-color, var(--brand)) 24%, var(--card));
+  --jrn-hatch: color-mix(in srgb, var(--jrn-color, var(--brand)) 50%, var(--card));
+}
+.jrn-bar, .jrn-key .is-reached { background: var(--jrn-color, var(--brand)); }
+.jrn-on, .jrn-key .is-on { background: var(--jrn-went); }
+.jrn-left, .jrn-key .is-left {
+  background: repeating-linear-gradient(135deg, var(--jrn-hatch) 0 1.5px, transparent 1.5px 6px);
+  box-shadow: inset 0 0 0 1px var(--jrn-hatch);
+}
+
+/* Columns with nothing between them, so the band runs on into the next bar. */
+.jrn-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 0 16px 14px; }
+.jrn-step {
+  display: flex; flex-direction: column; min-width: 0; padding: 10px 0 12px; border: 0; border-radius: var(--radius-md);
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.jrn-step:hover { background: var(--overlay-hover); }
+/* Chosen, an outline and hardly a wash: the band has to keep its own tint. */
+.jrn-step.is-on { background: color-mix(in srgb, var(--brand) 5%, var(--card)); box-shadow: inset 0 0 0 1.5px var(--brand); }
+.jrn-step:focus-visible { outline-offset: -2px; }
+.jrn-name, .jrn-reached, .jrn-foot { padding: 0 12px; }
+
+.jrn-name { font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
+.jrn-step.is-on .jrn-name { color: var(--brand-on-muted); }
+.jrn-reached { display: flex; align-items: baseline; gap: 7px; min-width: 0; margin: 2px 0 10px; }
+.jrn-count { font-size: 26px; font-weight: 600; line-height: 1.2; letter-spacing: -.3px; color: var(--text-primary); }
+.jrn-share { white-space: nowrap; font-size: 12px; color: var(--text-secondary); }
+
+.jrn-plot { display: flex; align-items: flex-end; height: 132px; border-bottom: 1px solid var(--border-strong); }
+.jrn-bar { flex: none; width: 34%; border-radius: 3px 0 0 0; }
+.jrn-bar:last-child { border-top-right-radius: 3px; }
+.jrn-flow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.jrn-left, .jrn-on { flex-basis: 0; min-height: 0; }
+/* However few left, there is something to see. */
+.jrn-left { min-height: 3px; }
+
+.jrn-foot { display: flex; flex-direction: column; gap: 1px; padding: 9px 4px 0 12px; }
+.jrn-figure { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--text-primary); }
+.jrn-figure .status-dot { width: 8px; height: 8px; }
+.jrn-was { font-size: 11.5px; line-height: 1.4; color: var(--text-secondary); }
+.jrn-was.is-news { color: var(--text-primary); }
+
+.jrn-note { margin: 0; padding: 0 16px 14px; font-size: 12px; color: var(--text-secondary); }
+.jrn-last-kind { margin-right: 4px; color: var(--text-muted); }
+
+/* Five columns beside an open sidebar: the figure keeps its share, not the words. */
+@media (max-width: 1080px) {
+  .jrn-of { display: none; }
+  .jrn-count { font-size: 22px; }
+}

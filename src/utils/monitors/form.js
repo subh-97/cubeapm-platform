@@ -2,8 +2,9 @@
 // what is wrong with it, and which status codes a pattern accepts. Pure, so
 // every message is tested without rendering a field.
 
-import { codeMatcher } from '@/data/monitors'
+import { LOCATION_IDS, codeMatcher, isScript, locationsOf } from '@/data/monitors'
 import { DEFAULT_GROUP } from '@/utils/alerts/catalog'
+import { ACTIONS } from './script'
 
 // ---------- Status codes ----------
 
@@ -69,45 +70,96 @@ export function acceptsText(pattern) {
 // ---------- Drafts ----------
 //
 // Headers are rows while they are edited, since a half-typed name is not a key
-// yet; the record keeps production's object.
+// yet; the record keeps production's object. A script's steps are rows with a
+// `key` of their own, so one that is moved takes its fields and its focus along.
+// Both halves are kept while the form is open: trying the other kind of check
+// and coming back loses nothing.
 
-export const blankDraft = () => ({ name: '', group: DEFAULT_GROUP, url: '', headers: [], codes: '2..' })
+let stepKeys = 0
+/** A step as the form holds it; `step` left out for an empty one. */
+export const draftStep = ({ action = 'click', target = '', value = '', secret = false } = {}) => ({
+  key: `s${++stepKeys}`, action, target, value, secret,
+})
+
+/** What a new script starts from: the one step every script has first. */
+const blankSteps = () => [draftStep({ action: 'open' })]
+
+export const blankDraft = () => ({
+  name: '', group: DEFAULT_GROUP, kind: 'address', url: '', headers: [], codes: '2..',
+  locations: LOCATION_IDS, every: 60, steps: blankSteps(),
+})
 
 /** A monitor as the form holds it; a clone is the same monitor under another name. */
 export function draftFromMonitor(m, { clone = false } = {}) {
+  const script = isScript(m)
   return {
+    ...blankDraft(),
     name: clone ? `Copy of ${m.name}` : m.name,
     group: m.group_name,
-    url: m.url,
-    headers: Object.entries(m.headers ?? {}).map(([key, value]) => ({ key, value })),
-    codes: m.success_codes_regex,
+    kind: script ? 'script' : 'address',
+    locations: locationsOf(m),
+    ...(script
+      ? { every: m.every, steps: m.steps.map(draftStep) }
+      : { url: m.url, headers: Object.entries(m.headers ?? {}).map(([key, value]) => ({ key, value })), codes: m.success_codes_regex }),
   }
 }
 
 const trim = v => String(v ?? '').trim()
 const filled = h => trim(h.key) !== '' || trim(h.value) !== ''
 
+// The fields that belong to one kind of check and mean nothing on the other.
+const OF_ADDRESS = ['method', 'headers', 'success_codes_regex']
+const OF_SCRIPT = ['type', 'every', 'steps']
+const without = (record, keys) => Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)))
+
+// A step as the record keeps it: only what its action uses.
+const savedStep = (s, i) => ({
+  id: i + 1, action: s.action, target: trim(s.target),
+  ...(ACTIONS[s.action].value ? { value: s.value, ...(s.secret ? { secret: true } : null) } : null),
+})
+
 /**
  * The record a draft saves as. What the form does not show (the id, the method)
  * is `before`'s; without one it is a new monitor, asked for with GET, which is
- * all production does. Whether it is paused is the store's to say.
+ * all production does. Whether it is paused is the store's to say. A monitor
+ * checked from everywhere names no location, as one always has.
  */
 export function monitorFromDraft(draft, before = null) {
+  const script = draft.kind === 'script'
+  const locations = LOCATION_IDS.filter(id => draft.locations.includes(id))
   return {
-    ...(before ?? { method: 'GET' }),
+    ...without(before ?? {}, ['locations', ...(script ? OF_ADDRESS : OF_SCRIPT)]),
+    ...(script ? { type: 'browser' } : { method: before?.method ?? 'GET' }),
     name: trim(draft.name),
     group_name: trim(draft.group) || DEFAULT_GROUP,
-    url: trim(draft.url),
-    headers: Object.fromEntries(draft.headers.filter(filled).map(h => [trim(h.key), trim(h.value)])),
-    success_codes_regex: trim(draft.codes),
+    url: trim(script ? draft.steps[0].target : draft.url),
+    ...(script ? { every: draft.every, steps: draft.steps.map(savedStep) } : {
+      headers: Object.fromEntries(draft.headers.filter(filled).map(h => [trim(h.key), trim(h.value)])),
+      success_codes_regex: trim(draft.codes),
+    }),
+    ...(locations.length < LOCATION_IDS.length ? { locations } : null),
   }
 }
 
 // An added row nobody typed in is not a change: leaving should not ask about it.
-const said = d => JSON.stringify([d.name, d.group, d.url, d.codes, d.headers.filter(filled).map(h => [h.key, h.value])])
+const said = d => JSON.stringify([d.name, d.group, d.kind, d.url, d.codes, d.headers.filter(filled).map(h => [h.key, h.value]),
+  [...d.locations].sort(), d.every, d.steps.map(({ key: _key, ...s }) => s)])
 
 /** Whether two drafts say different things. */
 export const isDirty = (a, b) => said(a) !== said(b)
+
+/** The steps with one moved a place up (`by` -1) or down (1); as they were where there is no such place. */
+export function movedStep(steps, i, by) {
+  const to = i + by
+  // The first step opens the page, and nothing comes before it.
+  if (i < 1 || to < 1 || to >= steps.length) return steps
+  const next = [...steps]
+  next.splice(to, 0, ...next.splice(i, 1))
+  return next
+}
+
+/** Whether a field is one whose value should start hidden: a password asked for in the open is the exception. */
+export const looksSecret = target => /pass(word|code|phrase)|secret|token|\bpin\b|\bcvc\b|\bcvv\b/i.test(target)
 
 // ---------- What is wrong ----------
 
@@ -141,17 +193,28 @@ function headerProblem(row, i, rows) {
   return earlier ? 'This header is already in the list.' : null
 }
 
+function stepProblem(step, i) {
+  const { target, value } = ACTIONS[step.action]
+  if (i === 0) return urlProblem(trim(step.target))
+  if (!trim(step.target)) return `Enter the ${target.toLowerCase()}, or remove this step.`
+  if (step.action === 'open') return urlProblem(trim(step.target))
+  return value && !trim(step.value) ? 'Enter the text to type, or remove this step.' : null
+}
+
 /**
  * Everything left to finish, in the order the fields stand on screen:
- * `[{ field, message }]`, `field` being 'name', 'url', 'header-<row>' or
- * 'codes'. Empty when the draft can be saved.
+ * `[{ field, message }]`, `field` being 'name', 'url', 'header-<row>',
+ * 'codes', 'step-<row>' or 'locations'. Empty when the draft can be saved.
  */
 export function validateMonitor(draft) {
   const problems = [
     ['name', trim(draft.name) ? null : 'Give the monitor a name.'],
-    ['url', urlProblem(trim(draft.url))],
-    ...draft.headers.map((h, i, rows) => [`header-${i}`, headerProblem(h, i, rows)]),
-    ['codes', codesProblem(trim(draft.codes))],
+    ...(draft.kind === 'script' ? draft.steps.map((s, i) => [`step-${i}`, stepProblem(s, i)]) : [
+      ['url', urlProblem(trim(draft.url))],
+      ...draft.headers.map((h, i, rows) => [`header-${i}`, headerProblem(h, i, rows)]),
+      ['codes', codesProblem(trim(draft.codes))],
+    ]),
+    ['locations', draft.locations.length ? null : 'Choose at least one location.'],
   ]
   return problems.filter(([, message]) => message).map(([field, message]) => ({ field, message }))
 }

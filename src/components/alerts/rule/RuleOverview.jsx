@@ -94,7 +94,11 @@ export default function RuleOverview({
     previous != null ? `${formatValue(view, previous)} ${prevText.replace(/^the /, '')}` : null,
   ].filter(Boolean).join(' · ')
   const nowDelta = previous != null && reading.value != null ? (() => {
+    // In words, as the counts beside it say it: "0%" next to a monitor's 1
+    // reads as a figure of its own, and zero twice has no percentage at all.
+    if (reading.value === previous) return { text: 'same', dir: 'flat', title: `Same as ${prevText}` }
     const d = formatDelta(reading.value, previous)
+    if (d.dir === 'none') return null
     return { text: d.text, dir: d.dir === 'new' ? 'up' : d.dir, title: `${d.text} vs ${prevText} (${formatValue(view, previous)} then)` }
   })() : null
 

@@ -10,6 +10,7 @@ import { emptyPair, newOperation } from '@/utils/explore/builders'
 import { ADVANCED_OPERATIONS } from '@/utils/explore/catalogs'
 import { THRESHOLDS } from '@/utils/status'
 import { NEEDS_CLOSING_PIPE, queryProblem } from '@/data/alertsEngine'
+import { isScript } from '@/data/monitors'
 
 // A badge turns amber AT its warn figure and red AT its critical one
 // (statusForLatency, statusForErrorRate), so the rule's tiers are inclusive too.
@@ -133,12 +134,15 @@ const operation = value => newOperation(ADVANCED_OPERATIONS.flatMap(g => g.optio
 /**
  * A synthetic monitor's "Create alert" → the editor's payload: production's own
  * query and condition for one, critical when the check fails, held for two
- * minutes so that a single missed check wakes nobody. The `kind` tag is what
+ * minutes so that a single missed check wakes nobody. A script's rule is not
+ * held: one failed run is a customer's whole journey that did not get through,
+ * and the next is up to five minutes away. The `kind` tag is what
  * ties the rule to its monitor here (model.js ruleManagedBy). Production sends
  * no name and no words; with them only a receiver is left to choose.
  */
 export function alertPayloadForMonitor(monitor) {
   const max = operation('max')
+  const script = isScript(monitor)
   return {
     datasource: 'prometheus',
     model: {
@@ -147,10 +151,12 @@ export function alertPayloadForMonitor(monitor) {
       functions: [{ ...max, args: max.args.map(a => ({ ...a, value: ['id', 'group', 'name'] })) }],
     },
     tiers: { critical: { op: '==', threshold: 0 } },
-    forSec: 120,
+    forSec: script ? 0 : 120,
     name: `Synthetic down - ${monitor.name}`,
     group: monitor.group_name,
-    description: `Fires when ${monitor.name} does not answer, or answers with a status code that does not match ${monitor.success_codes_regex}.`,
+    description: script
+      ? `Fires when a step of ${monitor.name} fails, or its first page does not open.`
+      : `Fires when ${monitor.name} does not answer, or answers with a status code that does not match ${monitor.success_codes_regex}.`,
     tags: { kind: 'synthetic' },
   }
 }

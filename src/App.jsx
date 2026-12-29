@@ -25,11 +25,12 @@ import { TIME_PRESETS, DEFAULT_PRESET, rangeLabel } from '@/utils/timeRange'
 import { filtersToChips } from '@/utils/tracesHandoff'
 import { useTheme } from '@/hooks/useTheme'
 import {
-  parseRoute, canonicalUrl, routeUrl, serviceUrl, traceUrl, alertEditorUrl, alertRuleUrl, pgUrl, infraUrl, monitorUrl,
-  DEFAULT_SERVICE_TAB,
+  parseRoute, canonicalUrl, routeUrl, serviceUrl, traceUrl, alertEditorUrl, alertRuleUrl, pgUrl, infraUrl, hasInfraPlace, monitorUrl,
+  DEFAULT_SERVICE_TAB, SAMPLING_URL,
 } from '@/utils/route'
 import { requestLeave } from '@/utils/leaveGuard'
 import { ServiceAlertsPanel } from '@/components/alerts/service/ServiceAlerts'
+import LeaveDialog from '@/components/alerts/shared/LeaveDialog'
 import { traceViewFor } from '@/data/traceResolvers'
 import { MOBILE_TRACES_SOURCE } from '@/utils/explorerSources'
 import { BROWSER_PATH, browserUrl, parseBrowserSearch } from '@/utils/browserUrl'
@@ -54,8 +55,8 @@ const AlertTemplatesView = lazy(() => import('@/pages/AlertTemplatesView'))
 const DashboardsView = lazy(() => import('@/pages/DashboardsView'))
 const DashboardView = lazy(() => import('@/pages/DashboardView'))
 const DashboardEditorView = lazy(() => import('@/pages/DashboardEditorView'))
-// So do Monitors, Profiles, Mobile and SLO: each brings data and drawing of its
-// own that no other page needs.
+// So do Monitors, Profiles, Mobile, SLO and Smart sampling: each brings data and
+// drawing of its own that no other page needs.
 const MonitorsView = lazy(() => import('@/pages/MonitorsView'))
 const MonitorView = lazy(() => import('@/pages/MonitorView'))
 const MonitorEditorView = lazy(() => import('@/pages/MonitorEditorView'))
@@ -64,6 +65,7 @@ const ProfileView = lazy(() => import('@/pages/ProfileView'))
 const ProfileDiffView = lazy(() => import('@/pages/ProfileDiffView'))
 const MobileView = lazy(() => import('@/pages/MobileView'))
 const SloView = lazy(() => import('@/pages/SloView'))
+const SamplingView = lazy(() => import('@/pages/SamplingView'))
 
 // Made as the app loads, and not by whichever page asks first. The store tells
 // Explore which monitors there are now, the viewer's own included, so a reload
@@ -88,6 +90,9 @@ function getInfraNavItems() {
   return items
 }
 const INFRA_NAV_ITEMS = getInfraNavItems()
+
+// The group a source is listed in, by its id, or null for one at the top level.
+const infraGroupOf = id => INFRA_SOURCES.find(s => s.group && s.children.some(c => c.id === id))?.id ?? null
 
 const BROWSER_APP_IDS = BROWSER_APPS.map(a => a.id)
 
@@ -156,16 +161,28 @@ export default function App() {
   const [infraHost, setInfraHost] = useState(null)
   // What a link asked for, whatever kind of resource that source drills into.
   const [infraResource, setInfraResource] = useState(null)
-  const [infraExpanded, setInfraExpanded] = useState({})
-  // Three Infra sources have their place in the URL. PostgreSQL's is a path
+  // Some Infra sources have their place in the URL. PostgreSQL's is a path
   // (docs/query-insights/DESIGN.md D12): on it, it is the source, and its
-  // instance, tab and query come from the path. Kafka's and Nginx's is
-  // production's query string, /infrastructure?tab=kafka&section=…
-  // (docs/infra/DESIGN-kafka-nginx.md 4).
+  // instance, tab and query come from the path. Kafka's, Nginx's and the
+  // message queues' is production's query string,
+  // /infrastructure?tab=kafka&section=… (docs/infra/DESIGN-kafka-nginx.md 4).
   const pgRoute = route.view === 'infra' ? route.pg ?? null : null
   const infraRoute = route.view === 'infra' ? route.infra ?? null : null
   const infraPlaced = infraRoute != null
   const activeInfraSource = pgRoute ? 'postgres' : infraRoute?.source ?? infraSource
+  // Which groups of the source list are open. Arriving on a source inside one,
+  // by a link or an address, opens it, so the page you are on is in the list;
+  // after that it is the reader's to close.
+  const [infraExpanded, setInfraExpanded] = useState(() => {
+    const group = infraGroupOf(activeInfraSource)
+    return group ? { [group]: true } : {}
+  })
+  const [listedInfraSource, setListedInfraSource] = useState(activeInfraSource)
+  if (listedInfraSource !== activeInfraSource) {
+    setListedInfraSource(activeInfraSource)
+    const group = infraGroupOf(activeInfraSource)
+    if (group) setInfraExpanded(e => ({ ...e, [group]: true }))
+  }
   const [hiddenNavItems, setHiddenNavItems] = useState(() => new Set())
   // The Browser page's settings, held here because the drawer that edits them
   // is unmounted whenever it closes. Path patterns start empty, as production's
@@ -174,6 +191,10 @@ export default function App() {
   // and disappears, honestly, when its map is deleted.
   const [browserPathPatterns, setBrowserPathPatterns] = useState([])
   const [browserSourceMaps, setBrowserSourceMaps] = useState(BROWSER_SOURCE_MAP_SEED)
+  // What has been saved in Agent Configuration, by app id: { [appId]: settings }.
+  // An app with none is on the defaults, which are the data's to say
+  // (data/replayConfig.js).
+  const [browserAgentConfig, setBrowserAgentConfig] = useState({})
 
   // The service page remembers where it was left: APM in the sidebar reopens
   // it, picking another service keeps the tab, and the settings drawer still
@@ -255,8 +276,8 @@ export default function App() {
       if (location.pathname !== MOBILE_PATH) navigate(MOBILE_PATH + lastMobileSearch)
       return
     }
-    // Kafka and Nginx are on Infrastructure's own path, so the path alone
-    // cannot tell them from the page being asked for.
+    // Kafka, Nginx and the message queues are on Infrastructure's own path, so
+    // the path alone cannot tell them from the page being asked for.
     if (v === 'infra' && infraPlaced) return go(routeUrl({ view: 'infra' }))
     const url = routeUrl({ view: v })
     if (location.pathname !== url) navigate(url)
@@ -388,14 +409,15 @@ export default function App() {
     // Pages whose whole state is their address: the link is one.
     const address = link.view === 'monitor' ? monitorUrl(link.monitorId)
       : link.view === 'alertRule' ? alertRuleUrl(link.ruleId)
-        : link.view === 'browser' ? browserUrl({ service: link.service, tab: link.tab })
+        : link.view === 'browser' ? browserUrl({ service: link.service, tab: link.tab, session: link.session, at: link.at })
           : link.view === 'profiles' ? profilesOfUrl(link)
             : link.view === 'profile' ? profilePageUrl(link.id, { trace_id: link.traceId })
               : link.view === 'mobile' ? mobileUrl(link)
                 : link.view === 'slo' ? sloUrl(link)
-                  : link.view === 'infra' && (link.source === 'kafka' || link.source === 'nginx')
-                    ? infraUrl({ source: link.source, section: link.resource, section2: link.topic })
-                    : null
+                  : link.view === 'sampling' ? SAMPLING_URL
+                    : link.view === 'infra' && hasInfraPlace(link.source)
+                      ? infraUrl({ source: link.source, section: link.resource, section2: link.topic })
+                      : null
     if (address) {
       go(address)
       setSettingsOpen(false)
@@ -442,9 +464,12 @@ export default function App() {
     setSettingsTab(null)
   }, [go, serviceSubTab, lastService])
 
-  // An Infra source with no address of its own, from the list on the left. Its
-  // name is held here; leaving a source that has one leaves its address too.
+  // An Infra source, from the list on the left. Some open on an address; the
+  // name of one that has none is held here, and picking it from a source that
+  // has one leaves that address too.
   const pickInfraSource = (id) => {
+    if (id === 'postgres') return go(pgUrl())
+    if (hasInfraPlace(id)) return go(infraUrl({ source: id }))
     setInfraSource(id)
     setInfraHost(null)
     setInfraResource(null)
@@ -512,6 +537,7 @@ export default function App() {
   const isService = view === 'service'
   const isLogs = view === 'logs'
   const isTraces = view === 'traces'
+  const isSampling = view === 'sampling'
   const isMTraces = view === 'mtraces'
   const isInfra = view === 'infra'
   const isTrace = view === 'trace'
@@ -555,9 +581,10 @@ export default function App() {
       <MainRegion
         // A new page is a new path in the address's one spelling: correcting
         // / to /home is not one, and neither is a query string changing (Logs,
-        // Traces and Errors rewrite theirs as you type). Kafka and Nginx are
-        // the exception: a cluster is another page there, on the same path, and
-        // the link that opened it goes away with the page it was on.
+        // Traces and Errors rewrite theirs as you type). Kafka, Nginx and the
+        // message queues are the exception: a cluster is another page there, on
+        // the same path, and the link that opened it goes away with the page it
+        // was on.
         page={infraPlaced ? targetUrl : targetUrl.split('?')[0]}
       >
         <div className={`surface-card${isInfra ? ' svc-view' : ''}`}>
@@ -590,6 +617,7 @@ export default function App() {
                               onClick={() => pickInfraSource(c.id)}
                             >
                               <span className="svc-sidebar-name">{c.label}</span>
+                              {c.count != null && <span className="svc-sidebar-count">{c.count}</span>}
                             </button>
                           ))}
                         </div>
@@ -600,12 +628,6 @@ export default function App() {
                 if (hiddenNavItems.has(s.id)) return null
                 const isActive = activeInfraSource === s.id
                 const count = s.id === 'host' ? infraHosts.length : s.count
-                // PostgreSQL, Kafka and Nginx each open on an address.
-                const pick = s.id === 'postgres'
-                  ? () => go(pgUrl())
-                  : s.id === 'kafka' || s.id === 'nginx'
-                    ? () => go(infraUrl({ source: s.id }))
-                    : () => pickInfraSource(s.id)
                 // A source with nothing connected keeps its Tab stop, so its
                 // reason is there for the keyboard as well as on hover.
                 return (
@@ -615,7 +637,7 @@ export default function App() {
                     className={`svc-sidebar-item${isActive ? ' active' : ''}${s.enabled ? '' : ' disabled'}`}
                     aria-current={isActive ? 'true' : undefined}
                     aria-disabled={s.enabled ? undefined : true}
-                    onClick={s.enabled ? pick : undefined}
+                    onClick={s.enabled ? () => pickInfraSource(s.id) : undefined}
                     title={s.enabled ? s.label : `${s.label} - no data connected yet`}
                   >
                     <InfraIcon id={s.id} />
@@ -678,9 +700,18 @@ export default function App() {
                 goHome={goHome} timeRange={timeRange} setTimeRange={setTimeRange} setToast={setToast}
                 onOpenLink={openLink}
                 onOpenTrace={openTrace}
+                onOpenSampling={() => showView('sampling')}
                 incomingChip={tracesQuery}
                 onIncomingChipApplied={() => setTracesQuery(null)}
               />
+            ) : isSampling ? (
+              <Suspense fallback={<AlertsPageSkeleton label="Loading Smart sampling" kind="rows" />}>
+                <SamplingView
+                  goHome={goHome} timeRange={timeRange} setTimeRange={setTimeRange} setToast={setToast}
+                  onOpenLink={openLink}
+                  onOpenTrace={openTraceFrom}
+                />
+              </Suspense>
             ) : isMTraces ? (
               // The Mobile Traces explorer: the same page over the mobile
               // dataset, with a handoff of its own. tracesQuery is one to the
@@ -727,6 +758,7 @@ export default function App() {
                 onOpenLink={openLink}
                 onOpenTrace={openTraceFrom}
                 sourceMaps={browserSourceMaps}
+                agentConfig={browserAgentConfig}
                 onOpenSettingsTab={openSettingsTab}
               />
             ) : isInfra ? (
@@ -868,28 +900,28 @@ export default function App() {
         </div>
       </MainRegion>
       {settingsOpen && (
-        <>
-          <div className="settings-backdrop open" onClick={() => { setSettingsOpen(false); setSettingsTab(null) }} />
-          <SettingsDrawer
-            view={view}
-            serviceSubTab={serviceSubTab}
-            serviceId={serviceId}
-            settingsTab={settingsTab}
-            setSettingsTab={setSettingsTab}
-            onClose={() => { setSettingsOpen(false); setSettingsTab(null) }}
-            timeRange={timeRange}
-            hiddenNavItems={hiddenNavItems}
-            setHiddenNavItems={setHiddenNavItems}
-            browser={isBrowser ? {
-              pathPatterns: browserPathPatterns,
-              setPathPatterns: setBrowserPathPatterns,
-              sourceMaps: browserSourceMaps,
-              setSourceMaps: setBrowserSourceMaps,
-              apps: BROWSER_APPS,
-              appId: parseBrowserSearch(location.search, BROWSER_APP_IDS).service,
-            } : null}
-          />
-        </>
+        <SettingsDrawer
+          view={view}
+          serviceSubTab={serviceSubTab}
+          serviceId={serviceId}
+          settingsTab={settingsTab}
+          setSettingsTab={setSettingsTab}
+          onClose={() => { setSettingsOpen(false); setSettingsTab(null) }}
+          timeRange={timeRange}
+          hiddenNavItems={hiddenNavItems}
+          setHiddenNavItems={setHiddenNavItems}
+          browser={isBrowser ? {
+            pathPatterns: browserPathPatterns,
+            setPathPatterns: setBrowserPathPatterns,
+            sourceMaps: browserSourceMaps,
+            setSourceMaps: setBrowserSourceMaps,
+            agentConfig: browserAgentConfig,
+            setAgentConfig: setBrowserAgentConfig,
+            setToast,
+            apps: BROWSER_APPS,
+            appId: parseBrowserSearch(location.search, BROWSER_APP_IDS).service,
+          } : null}
+        />
       )}
       {walkthroughOpen && (
         <Walkthrough
@@ -911,7 +943,7 @@ function SettingsDrawer({ view, serviceSubTab, serviceId, settingsTab, setSettin
   const tabs = view === 'home'
     ? ['General', 'Notifications']
     : view === 'browser'
-      ? ['Path Patterns', 'Source Maps']
+      ? ['Path Patterns', 'Source Maps', 'Agent Configuration']
       : serviceSubTab === 'red'
         ? ['Display', 'Thresholds']
         : ['Apdex', 'Thresholds', 'Alerts']
@@ -926,6 +958,16 @@ function SettingsDrawer({ view, serviceSubTab, serviceId, settingsTab, setSettin
   }, [view, serviceSubTab])
 
   const svc = services.find(s => s.id === serviceId)
+
+  // Agent Configuration is a form with a Save, so what was changed in it and not
+  // saved is asked about before any way out of the tab or the drawer loses it.
+  // A ref, because a press can follow the last letter typed before a state set
+  // from the form has come round.
+  const unsaved = useRef(false)
+  const onUnsaved = useCallback((is) => { unsaved.current = is }, [])
+  const [asking, setAsking] = useState(null)
+  const guard = act => (unsaved.current ? setAsking(() => act) : act())
+  const close = () => guard(onClose)
 
   // The drawer is a dialog over the page (its backdrop dims the rest), so the
   // keyboard is brought into it as it opens — onto its open tab, which is
@@ -960,9 +1002,18 @@ function SettingsDrawer({ view, serviceSubTab, serviceId, settingsTab, setSettin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const onDrawerKeyDown = (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); return }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return }
     trapTab(e)
   }
+  // Focus goes with the open tab. It waits until the tab is open, because the
+  // question above gives focus back to where it was asked from as it closes.
+  const tabOpened = useRef(false)
+  const openTab = t => t !== activeTab && guard(() => { tabOpened.current = true; setSettingsTab(t) })
+  useEffect(() => {
+    if (!tabOpened.current) return
+    tabOpened.current = false
+    tabRefs.current[activeTab]?.focus()
+  }, [activeTab])
   // The tabs keep their look (div.drawer-tab) and gain what a tab needs: a
   // role, one Tab stop for the strip, Enter or Space to open one, and the
   // arrows to move along it.
@@ -976,54 +1027,66 @@ function SettingsDrawer({ view, serviceSubTab, serviceId, settingsTab, setSettin
               : null
     if (to == null) return
     e.preventDefault()
-    setSettingsTab(to)
-    tabRefs.current[to]?.focus()
+    openTab(to)
   }
   const tabDomId = t => `settings-tab-${t.replace(/\W+/g, '-').toLowerCase()}`
 
   return (
-    <div ref={drawerRef} className="settings-drawer open" role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1} onKeyDown={onDrawerKeyDown}>
-      <div className="drawer-header">
-        <button className="drawer-close" onClick={onClose} aria-label="Close settings">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M18 6L6 18M6 6l12 12" /></svg>
-        </button>
-        <span className="drawer-title">Settings</span>
-        {isInfra && <button className="drawer-done" onClick={onClose}>Done</button>}
+    <>
+      <div className="settings-backdrop open" onClick={close} />
+      <div ref={drawerRef} className="settings-drawer open" role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1} onKeyDown={onDrawerKeyDown}>
+        <div className="drawer-header">
+          <button className="drawer-close" onClick={close} aria-label="Close settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M18 6L6 18M6 6l12 12" /></svg>
+          </button>
+          <span className="drawer-title">Settings</span>
+          {isInfra && <button className="drawer-done" onClick={close}>Done</button>}
+        </div>
+        {!isInfra && (
+          <div className="drawer-tabs" role="tablist" aria-label="Settings sections">
+            {tabs.map(t => (
+              <div
+                key={t}
+                ref={el => { tabRefs.current[t] = el }}
+                id={tabDomId(t)}
+                role="tab"
+                aria-selected={t === activeTab}
+                aria-controls="settings-drawer-body"
+                tabIndex={t === activeTab ? 0 : -1}
+                className={`drawer-tab${t === activeTab ? ' active' : ''}`}
+                onClick={() => openTab(t)}
+                onKeyDown={e => onTabKeyDown(e, t)}
+              >
+                {t}
+              </div>
+            ))}
+          </div>
+        )}
+        <div
+          className="drawer-body"
+          id="settings-drawer-body"
+          {...(isInfra ? null : { role: 'tabpanel', 'aria-labelledby': tabDomId(activeTab) })}
+        >
+          {isInfra ? (
+            <InfraNavSettings hiddenNavItems={hiddenNavItems} setHiddenNavItems={setHiddenNavItems} />
+          ) : view === 'browser' && browser ? (
+            <BrowserSettings tab={activeTab} {...browser} onUnsaved={onUnsaved} />
+          ) : (
+            <SettingsBody tab={activeTab} view={view} serviceSubTab={serviceSubTab} svc={svc} timeRange={timeRange} redEndpoints={redEndpoints} onClose={onClose} />
+          )}
+        </div>
       </div>
-      {!isInfra && (
-        <div className="drawer-tabs" role="tablist" aria-label="Settings sections">
-          {tabs.map(t => (
-            <div
-              key={t}
-              ref={el => { tabRefs.current[t] = el }}
-              id={tabDomId(t)}
-              role="tab"
-              aria-selected={t === activeTab}
-              aria-controls="settings-drawer-body"
-              tabIndex={t === activeTab ? 0 : -1}
-              className={`drawer-tab${t === activeTab ? ' active' : ''}`}
-              onClick={() => setSettingsTab(t)}
-              onKeyDown={e => onTabKeyDown(e, t)}
-            >
-              {t}
-            </div>
-          ))}
+      {asking && (
+        <div className="cfg-dialog-layer">
+          <LeaveDialog
+            title="Discard the changes to the agent configuration?"
+            body="Nothing you changed here has been saved."
+            onStay={() => setAsking(null)}
+            onLeave={() => { setAsking(null); asking() }}
+          />
         </div>
       )}
-      <div
-        className="drawer-body"
-        id="settings-drawer-body"
-        {...(isInfra ? null : { role: 'tabpanel', 'aria-labelledby': tabDomId(activeTab) })}
-      >
-        {isInfra ? (
-          <InfraNavSettings hiddenNavItems={hiddenNavItems} setHiddenNavItems={setHiddenNavItems} />
-        ) : view === 'browser' && browser ? (
-          <BrowserSettings tab={activeTab} {...browser} />
-        ) : (
-          <SettingsBody tab={activeTab} view={view} serviceSubTab={serviceSubTab} svc={svc} timeRange={timeRange} redEndpoints={redEndpoints} onClose={onClose} />
-        )}
-      </div>
-    </div>
+    </>
   )
 }
 

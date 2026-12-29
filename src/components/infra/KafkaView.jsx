@@ -1,14 +1,13 @@
-import { useContext, useMemo, useState } from 'react'
-import DrilldownPlot from '@/components/charts/DrilldownPlot'
-import ChartActions from '@/components/charts/ChartActions'
+import { useContext, useMemo } from 'react'
 import FilterSelect from '@/components/shared/FilterSelect'
-import InfoTip from '@/components/shared/InfoTip'
 import InfraCard from '@/components/infra/InfraCard'
 import FleetCards from '@/components/infra/FleetCards'
 import FleetTable from '@/components/infra/FleetTable'
 import PlaceNotFound from '@/components/infra/PlaceNotFound'
+import StackPanel from '@/components/infra/StackPanel'
 import { InfraTime, perWindow, named, rowCard, one, fmtFineTick } from '@/components/infra/infraTime'
 import { beforeText } from '@/components/infra/infraPlace'
+import { GROUP_LAG_INFO } from '@/components/infra/infraStack'
 import { fmtCount, fmtPlainTick, fmtRpm2 } from '@/components/charts/chartDefaults'
 import { revealClass } from '@/hooks/useScrollReveal'
 import { kafkaForWindow } from '@/data/kafkaNginx'
@@ -52,7 +51,7 @@ const PANELS = {
     list: 'groups',
     reading: 'lag',
     topicInLabel: true,
-    info: 'Messages written to the topic that the group has not read yet. A line that comes back down, or stays level, belongs to a group that is keeping up. A line that only climbs belongs to one that is falling behind.',
+    info: GROUP_LAG_INFO,
   },
   msgsIn: { title: 'Messages In per Minute', list: 'topics', reading: 'msgsIn' },
   consumed: { title: 'Messages Consumed per Minute', list: 'groups', reading: 'consumed' },
@@ -66,100 +65,30 @@ const PANELS = {
   },
 }
 
-// The buckets that have happened: after now there is nothing to add up, and a
-// Total of nothing would read as a zero.
-const past = rows => rows.filter(r => r.value != null)
-
 /**
- * What a breakdown draws over one window. A group takes its topic's colour, so
- * a topic is one colour on all five panels, and in both charts of a Compare.
- *
- * The Total is the layers' sum, which is the cluster's own figure in its row of
- * the table (data/kafkaNginx). A panel of one layer has none: it would be the
- * same line twice.
+ * A breakdown's layers over one window. A group takes its topic's colour, so a
+ * topic is one colour on all five panels, and in both charts of a Compare.
  */
-function breakdownOf(cluster, { list, reading, topicInLabel }, topic) {
-  if (!cluster) return { layers: [], layerSeries: [] }
-  const items = cluster[list].filter(it => !topic || it.topic === topic)
-  const colorOf = it => infraColor(cluster.topics.findIndex(t => t.topic === it.topic))
-  const layers = items.map(it => ({
+function layersIn(cluster, { list, reading, topicInLabel }, topic) {
+  if (!cluster) return []
+  return cluster[list].filter(it => !topic || it.topic === topic).map(it => ({
     key: it.group ?? it.topic,
     label: topicInLabel && !topic ? `${it.group} · ${it.topic}` : it.group ?? it.topic,
-    color: colorOf(it),
+    color: infraColor(cluster.topics.findIndex(t => t.topic === it.topic)),
     value: it[reading],
-    topic: it.topic,
+    series: it.series[reading],
+    place: topic ? null : placeOf(cluster.cluster, it.topic),
   }))
-  const layerSeries = items.map((it, i) => ({ key: layers[i].key, series: past(it.series[reading]) }))
-  if (layers.length < 2) return { layers, layerSeries }
-  const sum = values => values.reduce((a, v) => a + v, 0)
-  return {
-    layers,
-    layerSeries,
-    total: {
-      label: 'Total',
-      value: layers.some(l => l.value == null) ? null : sum(layers.map(l => l.value)),
-      series: layerSeries[0].series.map((r, i) => ({ ...r, value: sum(layerSeries.map(l => l.series[i].value)) })),
-    },
-  }
 }
 
-/**
- * One breakdown, in the service page's Latency Drilldown frame: the panel head
- * with its Expand and ⋮, the stack, and the legend that searches, isolates a
- * layer and opens its topic. With `topic` it is that topic's own, which has
- * nowhere further to open.
- *
- * The search and the isolated layer live here and not in the plot, because
- * Expand and Compare draw the plot again and must open on what the panel shows.
- */
+/** One breakdown of a cluster. With `topic` it is that topic's own, which has nowhere further to open. */
 function KafkaPanel({ panel, cluster, topic = null, onPlace }) {
-  const { win, setTimeRange, syncId } = useContext(InfraTime)
-  const [search, setSearch] = useState('')
-  const [selected, setSelected] = useState(null)
-  const { title, info, list, fmt = fmtRpm2, tick = fmtPlainTick, whole = false } = panel
-  const at = useMemo(() => {
+  const { title, info, list, fmt, tick, whole } = panel
+  const layersAt = useMemo(() => {
     const clusterIn = named(kafkaAt, 'cluster', cluster)
-    return perWindow(w => breakdownOf(clusterIn(w), panel, topic))
+    return w => layersIn(clusterIn(w), panel, topic)
   }, [panel, cluster, topic])
-
-  const plot = w => {
-    const { layers, layerSeries, total } = at(w)
-    const topicOf = key => layers.find(l => l.key === key).topic
-    return (
-      <DrilldownPlot
-        layers={layers}
-        layerSeries={layerSeries}
-        total={total}
-        renderValue={fmt}
-        tooltipFormat={fmt}
-        axisFormat={tick}
-        allowDecimals={!whole}
-        search={search}
-        setSearch={setSearch}
-        selected={selected}
-        setSelected={setSelected}
-        searchNoun={list}
-        onOpenLayer={topic ? undefined : key => onPlace(placeOf(cluster, topicOf(key)))}
-        openLayerTitle={key => `Open ${topicOf(key)}`}
-        syncId={syncId}
-        win={w}
-        onFocus={setTimeRange}
-      />
-    )
-  }
-
-  return (
-    <div className="panel">
-      <div className="panel-head is-divided">
-        <div className="panel-head-left">
-          {title}
-          {info && <InfoTip label={`About ${title.toLowerCase()}`}>{info}</InfoTip>}
-        </div>
-        <ChartActions title={title} view={{ win, comparable: true, render: plot }} />
-      </div>
-      {plot(win)}
-    </div>
-  )
+  return <StackPanel title={title} info={info} noun={list} layersAt={layersAt} fmt={fmt} tick={tick} whole={whole} onPlace={onPlace} />
 }
 
 function ClusterPage({ cluster, before, onPlace }) {

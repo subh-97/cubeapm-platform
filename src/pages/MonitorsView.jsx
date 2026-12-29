@@ -15,7 +15,7 @@ import { useMonitorActions } from '@/components/monitors/useMonitorActions'
 import { useMonitorsAddress } from '@/components/monitors/useMonitorsAddress'
 import { useMonitors } from '@/hooks/useMonitors'
 import {
-  EXPLORE_ALL, MONITOR_FIELDS, allCountsText, groupFailed, monitorGroups, stateSearch,
+  EXPLORE_ALL, MONITOR_FIELDS, allCountsText, groupFailed, intervalsText, monitorGroups, stateSearch,
 } from '@/utils/monitors/model'
 import { CHECK_SEC } from '@/data/monitors'
 import { monitorsSearch, parseMonitorsSearch } from '@/utils/monitorsUrl'
@@ -167,7 +167,7 @@ export default function MonitorsView({ goHome, timeRange, setTimeRange, setToast
           <EmptyState
             icon={Bot}
             title="No monitors yet"
-            description={`A monitor requests one address every ${CHECK_SEC} seconds and says whether it answered with the status code you expect.`}
+            description={`A monitor requests one address every ${CHECK_SEC} seconds and says whether it answered with the status code you expect, or runs a script in a browser and says which step failed.`}
             action={newButton}
           />
         ) : (
@@ -178,7 +178,7 @@ export default function MonitorsView({ goHome, timeRange, setTimeRange, setToast
                 <div className="panel-head-row">
                   <div className="mon-head-words">
                     <span>Monitors</span>
-                    <span className="hint">{allCountsText(rows)} · checked every {CHECK_SEC}s</span>
+                    <span className="hint">{allCountsText(rows)} · {intervalsText(rows)}</span>
                   </div>
                   <div className="panel-head-right">
                     <button type="button" className="hbtn small" title="Open every monitor's result in Explore" onClick={() => onOpenLink?.(EXPLORE_ALL)}>

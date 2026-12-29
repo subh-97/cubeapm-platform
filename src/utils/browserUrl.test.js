@@ -13,6 +13,7 @@ import { TIME_PRESETS } from '@/utils/timeRange'
 import { sameSearch } from '@/utils/searchParams'
 import {
   BROWSER_PATH, BROWSER_TABS, DEFAULT_BROWSER_TAB, BROWSER_VIEWS, BROWSER_KINDS,
+  REPLAY_TAB, REPLAY_VIEWS, REPLAY_FILTERS, REPLAY_STEPS, REPLAY_SORTS, REPLAY_DIRS,
   parseBrowserSearch, browserSearch, browserUrl,
 } from './browserUrl.js'
 
@@ -23,6 +24,9 @@ const APPS = ['cubedemo-web', 'cubedemo-admin']
 const DEFAULTS = {
   service: 'cubedemo-web', tab: 'pageviews', view: 'graph', kind: 'server', endpoint: '', error: '', time: null,
 }
+
+// What Session Replay's own keys read as when an address names none of them.
+const REPLAY_DEFAULTS = { session: '', replay: 'sessions', at: null, trace: false, q: '', filter: [], step: '', sort: 'started', dir: 'desc' }
 
 // ---------- The user's link ----------
 
@@ -159,12 +163,101 @@ test('keys are written in one order, whatever order the state has them in', () =
 
 test('the constants match production', () => {
   assert.equal(BROWSER_PATH, '/browser')
-  assert.deepEqual(BROWSER_TABS, ['pageviews', 'ajax-calls', 'web-vitals', 'errors', 'traces'])
+  assert.deepEqual(BROWSER_TABS, ['pageviews', 'ajax-calls', 'web-vitals', 'errors', 'session-replay', 'traces'])
   assert.equal(DEFAULT_BROWSER_TAB, 'pageviews')
   assert.deepEqual(BROWSER_VIEWS, ['graph', 'table'])
   // Production's values, under the page's words; Script is the default.
   assert.deepEqual(BROWSER_KINDS, [{ id: 'server', label: 'Script' }, { id: 'client', label: 'Ajax' }])
   assert.equal(parseBrowserSearch('').kind, BROWSER_KINDS[0].id)
+})
+
+// ---------- Session Replay ----------
+
+const replay = q => parseBrowserSearch(`?service=cubedemo-web&tab=session-replay${q}`, APPS)
+const placeOf = state => Object.fromEntries(Object.keys(REPLAY_DEFAULTS).map(key => [key, state[key]]))
+const written = place => browserSearch({ service: 'cubedemo-web', tab: REPLAY_TAB, ...place })
+const REPLAY_BASE = '?service=cubedemo-web&tab=session-replay'
+
+test('Session Replay opens on the list of sessions, newest first', () => {
+  assert.deepEqual(replay(''), { ...DEFAULTS, tab: 'session-replay', ...REPLAY_DEFAULTS })
+  assert.equal(written(REPLAY_DEFAULTS), REPLAY_BASE)
+  assert.equal(written({}), REPLAY_BASE)
+})
+
+test('a link to a moment in a session opens on it', () => {
+  assert.deepEqual(placeOf(replay('&session=8f2c1a90be44d713&at=72')), { ...REPLAY_DEFAULTS, session: '8f2c1a90be44d713', at: 72 })
+  assert.equal(written({ session: '8f2c1a90be44d713', at: 72 }), `${REPLAY_BASE}&session=8f2c1a90be44d713&at=72`)
+  // The first second is a moment, and none is not.
+  assert.equal(replay('&session=a&at=0').at, 0)
+  assert.equal(written({ session: 'a', at: 0 }), `${REPLAY_BASE}&session=a&at=0`)
+  assert.equal(written({ session: 'a', at: null }), `${REPLAY_BASE}&session=a`)
+  assert.equal(written({ session: 'a', at: 72.9 }), `${REPLAY_BASE}&session=a&at=72`, 'whole seconds, as the clock shows them')
+})
+
+test('the trace beside a session is in its address, and only a session has one', () => {
+  assert.deepEqual(placeOf(replay('&session=8f2c1a90be44d713&at=134&trace=1')), { ...REPLAY_DEFAULTS, session: '8f2c1a90be44d713', at: 134, trace: true })
+  assert.equal(written({ trace: true, session: 'a', at: 134, q: 'x' }), `${REPLAY_BASE}&session=a&at=134&trace=1&q=x`)
+  assert.equal(written({ trace: true, session: 'a' }), `${REPLAY_BASE}&session=a&trace=1`)
+  assert.equal(written({ trace: false, session: 'a' }), `${REPLAY_BASE}&session=a`)
+  assert.equal(written({ trace: true }), REPLAY_BASE)
+  for (const q of ['&trace=1', '&session=a&trace=0', '&session=a&trace=true', '&session=a&trace=']) assert.equal(replay(q).trace, false, q)
+})
+
+test('Session Replay\'s keys are written in one order, whatever order the state has them in', () => {
+  assert.equal(
+    written({ dir: 'asc', sort: 'length', step: 'checkout', filter: ['mobile', 'errors'], q: 'user:cus_7f', at: 9, replay: 'journey', session: 'a' }),
+    `${REPLAY_BASE}&session=a&replay=journey&at=9&q=user:cus_7f&filter=errors,mobile&step=checkout&sort=length&dir=asc`,
+  )
+  assert.equal(browserSearch({ ...DEFAULTS, tab: REPLAY_TAB, kind: 'client', view: 'table', session: 'a' }),
+    `${REPLAY_BASE}&view=table&kind=client&session=a`)
+})
+
+test('what Session Replay does not have is read as not there', () => {
+  for (const q of [
+    '&replay=list', '&replay=constructor', '&at=5', '&session=&at=5', '&filter=', '&filter=slow,ERRORS', '&filter=toString',
+    '&step=cart', '&sort=started', '&sort=user', '&sort=__proto__', '&dir=up', '&dir=desc', '&q=++',
+  ]) assert.deepEqual(placeOf(replay(q)), REPLAY_DEFAULTS, q)
+  for (const at of ['-1', '1.5', '1e3', 'NaN', '0x10', '1234567', '12s']) assert.equal(replay(`&session=a&at=${at}`).at, null, at)
+  assert.deepEqual(replay('&filter=mobile,bogus, errors,mobile').filter, ['errors', 'mobile'])
+  assert.equal(replay('&replay=journey&step=refund').step, '')
+  for (const at of [-1, NaN, Infinity, 'soon', {}]) assert.equal(written({ session: 'a', at }), `${REPLAY_BASE}&session=a`, String(at))
+  assert.equal(written({ replay: 'list', filter: 'errors', sort: 'user', step: 'cart' }), `${REPLAY_BASE}&filter=errors`)
+})
+
+test('no other tab reads or writes Session Replay\'s keys', () => {
+  const all = '&session=a&replay=journey&at=9&trace=1&q=x&filter=errors&step=cart&sort=length&dir=asc'
+  for (const tab of BROWSER_TABS.filter(t => t !== REPLAY_TAB)) {
+    const state = parseBrowserSearch(`?service=cubedemo-web&tab=${tab}${all}`, APPS)
+    assert.deepEqual(state, { ...DEFAULTS, tab }, tab)
+    assert.equal(browserSearch({ ...replay(all), tab }), browserSearch({ service: 'cubedemo-web', tab }), tab)
+  }
+})
+
+test('every Session Replay address reads back to the same place, and settles in one write', () => {
+  let n = 0
+  for (const session of ['', '8f2c1a90be44d713', 'a b&c=d']) {
+    for (const view of REPLAY_VIEWS) {
+      for (const at of [null, 0, 194]) {
+        for (const q of ['', 'user:cus_7f31c2a9 AND page:"/cart"', '50% off, x+y']) {
+          for (const filter of [[], ['errors'], ['mobile'], REPLAY_FILTERS]) {
+            for (const step of ['', ...REPLAY_STEPS]) {
+              for (const sort of REPLAY_SORTS) {
+                for (const dir of REPLAY_DIRS) {
+                  const place = { session, replay: view, at, trace: at === 194, q, filter, step, sort, dir }
+                  const search = written(place)
+                  const read = parseBrowserSearch(search, APPS)
+                  assert.deepEqual(placeOf(read), { ...place, at: session ? at : null, trace: !!session && at === 194, step: view === 'journey' ? step : '' }, search)
+                  assert.equal(browserSearch(read), search)
+                  n++
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  assert.ok(n > 3000)
 })
 
 // ---------- Round trips ----------
@@ -196,7 +289,7 @@ test('everything the page writes reads back to the same state', () => {
   let n = 0
   for (const s of states()) {
     const search = browserSearch(s)
-    assert.deepEqual(parseBrowserSearch(search, APPS), { ...s, time: null }, search)
+    assert.deepEqual(parseBrowserSearch(search, APPS), { ...s, time: null, ...(s.tab === REPLAY_TAB ? REPLAY_DEFAULTS : null) }, search)
     assert.equal(browserUrl(s), BROWSER_PATH + search)
     n++
   }

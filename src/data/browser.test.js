@@ -639,6 +639,39 @@ test('a browser trace is a browser\'s: no JVM on its spans, and its own row and 
   assert.ok(incidentPage.errors.some(s => s.service === 'payment-service' && /JedisPoolException/.test(s.exception.type)))
 })
 
+test('a payment the pool failed is followed down to the lookup that got no connection', () => {
+  const pool = /JedisPoolException/
+  let seen = 0
+  for (const v of ['1h', '6h']) {
+    for (const r of ['500', '503', null].flatMap(error => browserTracesForWindow(preset(v), WEB, { kind: 'client', error, limit: 60 }))) {
+      const rows = browserTraceRows(r.traceId)
+      const server = rows.find(x => x.service === 'payment-service' && x.spanKind === 'server')
+      const inner = rows.filter(x => x.service === 'payment-service' && x !== server)
+      // GET /v1/payments lists no calls anywhere (serviceCalls.js), so none are made up.
+      if (!server || !pool.test(server.tags['exception.type'] ?? '') || server.spanName === 'GET /v1/payments') {
+        assert.deepEqual(inner, [], `${r.endpoint} ${r.httpStatus}`)
+        continue
+      }
+      seen++
+      const { spans } = buildTrace(r.traceId)
+      const byId = new Map(spans.map(x => [x.id, x]))
+      const last = spans.at(-1)
+      assert.equal(last.name, 'GET redis.session:*')
+      assert.match(last.exception.type, pool)
+      assert.equal(last.depth, 3, 'browser, service, controller, Redis')
+      const controller = byId.get(last.parentId)
+      assert.match(controller.name, /^PaymentsController\./)
+      assert.equal(controller.exception, null, 'the controller only passes it on')
+      assert.deepEqual(spans.filter(s => s.status === 'ok').map(s => s.name.split(' ')[0]), ['SELECT'], 'the statement before it answered')
+      for (const s of spans) {
+        const p = byId.get(s.parentId)
+        if (p) assert.ok(s.start >= p.start && s.start + s.duration <= p.start + p.duration, `${s.name} runs outside ${p.name}`)
+      }
+    }
+  }
+  assert.ok(seen > 3, `${seen} pool failures`)
+})
+
 test('sample ids are trace ids, unique, and neither the Errors page nor the span stream decodes them, nor they theirs', () => {
   const seeded = new Set(spanRows.map(r => r.traceId))
   for (const r of spanRowsForWindow(preset('7d'))) seeded.add(r.traceId)

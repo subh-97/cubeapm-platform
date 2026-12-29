@@ -130,4 +130,12 @@ test('a monitor\'s Create alert is production\'s rule for one, short only of a r
   assert.deepEqual(ruleManagedBy(rule, { monitors: MONITORS }), { kind: 'synthetic', monitorId: 20, monitorName: 'Payment API health' })
   const preview = previewRule(rule, resolveWindow({ kind: 'preset', value: '1h' }))
   assert.ok(preview.lane.some(iv => iv.state === 'firing' && iv.severity === 'critical'), 'it would be firing now')
+  // A script has no address of its own and no codes, so its words are about steps.
+  const script = alertPayloadForMonitor(MONITORS.find(x => x.id === 9))
+  assert.equal(script.description, 'Fires when a step of Checkout flow fails, or its first page does not open.')
+  // And they are true: held for two minutes it would not have fired for the
+  // failures on the page it is offered from, single runs of a minute.
+  assert.equal(script.forSec, 0)
+  const flow = previewRule(ruleFromDraft(draftFromPayload(script)), resolveWindow({ kind: 'preset', value: '1h' }))
+  assert.equal(flow.lane.filter(iv => iv.state === 'firing' && iv.severity === 'critical').length, 3)
 })

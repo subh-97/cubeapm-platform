@@ -34,7 +34,7 @@ import { resolveWindow } from '@/data/timeWindow'
 import { statusColor } from '@/utils/status'
 import { REVEAL_STEP } from '@/hooks/useRevealRows'
 import { viewTabId, viewTabPanelId } from './viewTabIds.js'
-import { Gauge, Crosshair, ChartLine, Globe, Database, TriangleAlert, Cpu, PanelsTopLeft, ArrowLeftRight, Activity, TextSearch } from 'lucide-react'
+import { Gauge, Crosshair, ChartLine, Globe, Database, TriangleAlert, Cpu, PanelsTopLeft, ArrowLeftRight, Activity, CirclePlay, TextSearch } from 'lucide-react'
 import { SERVICE_TABS } from '@/utils/route'
 import { BROWSER_TABS } from '@/utils/browserUrl'
 
@@ -362,6 +362,7 @@ const BROWSER_TAB_META = {
   'ajax-calls': { label: 'Ajax Calls', Icon: ArrowLeftRight },
   'web-vitals': { label: 'Web Vitals', Icon: Activity },
   errors: { label: 'Errors', Icon: TriangleAlert },
+  'session-replay': { label: 'Session Replay', Icon: CirclePlay },
   traces: { label: 'Traces', Icon: TextSearch },
 }
 const TAB_STRIP = BROWSER_TABS.map(id => ({ id, ...BROWSER_TAB_META[id] }))

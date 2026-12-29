@@ -17,7 +17,9 @@
    field, rather than under it. */
 .cfg-toolbar > .search-count { margin-top: 0; }
 .cfg-count-bad { color: var(--critical-fg); font-weight: 600; }
-.cfg-search { width: 280px; }
+/* Two classes, because which of these files is loaded last is the build's to
+   choose, and one would lose to .ae-input's own width. */
+.ae-input.cfg-search { width: 280px; }
 
 .cfg-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .cfg-item {

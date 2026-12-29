@@ -14,9 +14,11 @@ const to2 = v => Math.round(v * 100) / 100
 // A row in the shape windowSeries gives, for a reading worked out here.
 const row = (b, value) => ({ m: b.m, t: b.t, label: b.label, exactTime: b.exactTime, value })
 const sum = list => list.reduce((a, v) => a + v, 0)
+// These three are shared with the other message systems (data/messageQueues.js),
+// so a cluster is its queues added up in one way for all of them.
 // A window with nothing past in it has no reading, which is not a zero.
-const total = figures => (figures.some(v => v == null) ? null : sum(figures))
-const stack = series => series[0].map((r, i) => ({
+export const total = figures => (figures.some(v => v == null) ? null : sum(figures))
+export const stack = series => series[0].map((r, i) => ({
   ...r,
   value: r.value == null ? null : to2(sum(series.map(s => s[i].value))),
 }))
@@ -84,7 +86,7 @@ const membersAt = (g, k) => (!skips(g, k) && noiseAt(g.seed + 1000, k) < MEMBER_
  * holds now counts only what has passed, so Today's last point is made of
  * minutes that have happened, as previousWindow's are.
  */
-function minutely(win, at) {
+export function minutely(win, at) {
   const now = Math.floor(win.nowSec / MIN)
   let all = 0
   let minutes = 0

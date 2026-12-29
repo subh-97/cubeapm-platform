@@ -4,17 +4,21 @@ A top-level page at `/browser` (sidebar → Browser) that shows what real users'
 browsers saw of the two browser apps — page loads, the Ajax calls the pages
 made, Core Web Vitals, script and Ajax errors, and the traces behind them. It
 keeps the journey of the original CubeAPM Browser page (a Service select, the
-tabs Page Views | Ajax Calls | Web Vitals | Errors | Traces, Graph | Table,
-Script | Ajax, an error modal with un-minified / original stack traces, and a
-Path Patterns | Source Maps settings drawer), drawn in the APM & Services
-page's design language rather than the original's.
+tabs Page Views | Ajax Calls | Web Vitals | Errors | Session Replay | Traces,
+Graph | Table, Script | Ajax, an error modal with un-minified / original stack
+traces, and a Path Patterns | Source Maps | Agent Configuration settings
+drawer), drawn in the APM & Services page's design language rather than the
+original's.
 
-What follows is what is worth not re-deriving.
+Session Replay and Agent Configuration, which of their parts are the original's
+and which are ours, and the address keys only that tab has, are in
+`session-replay.md`. What follows is the rest of the page, and what is worth not
+re-deriving about it.
 
 ## The URL is the state, in the original's dialect
 
 `utils/browserUrl.js` reads and writes `service`, `tab`
-(`pageviews | ajax-calls | web-vitals | errors | traces`), `view`
+(`pageviews | ajax-calls | web-vitals | errors | session-replay | traces`), `view`
 (`graph | table`), `kind` (`server | client`, shown as Script | Ajax), and the
 Traces filters `endpoint` and `error`. Those are the original's keys and
 values, so a link copied out of it opens the same screen. Keys this page has no
@@ -161,8 +165,9 @@ stack. The source maps start seeded from `BROWSER_SOURCE_MAP_SEED`, so the
 readable stack is there to begin with. Deleting the map in Settings shows why
 the setting exists.
 
-Path Patterns and Source Maps live in `App` state because the drawer unmounts
-when it closes. Path patterns start empty, as in the original.
+Path Patterns, Source Maps and what is saved in Agent Configuration live in `App`
+state because the drawer unmounts when it closes. Path patterns start empty, as
+in the original.
 
 ## A trace remembers it came from Browser
 

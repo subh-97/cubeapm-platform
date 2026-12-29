@@ -36,7 +36,7 @@ const STORAGE_KEY = 'cubeapm.alerts.edits'
 const COLLECTIONS = ['rules', 'receiverGroups', 'muteGroups', 'silences', 'monitors', 'slos', 'sloTargets']
 
 // What evaluation adds to a rule; never stored.
-const EVALUATED = ['state', 'health', 'lastEvaluation', 'lastError', 'alerts', 'seriesCount']
+const EVALUATED = ['state', 'health', 'lastEvaluation', 'lastError', 'alerts', 'seriesCount', 'readings']
 const definitionOf = rule => Object.fromEntries(Object.entries(rule).filter(([k]) => !EVALUATED.includes(k)))
 
 const emptyOverlay = () => Object.fromEntries(COLLECTIONS.map(name => [name, {}]))

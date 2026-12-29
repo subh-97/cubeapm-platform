@@ -2,16 +2,25 @@
 // one monitor that cannot both be right (a strip that does not add up to the
 // uptime over it), an edit or a pause that rewrites what was already checked,
 // unchecked time counted as up or as down, and a monitor that answers wrongly
-// read as one that does not answer.
+// read as one that does not answer. With locations and scripts (ours): a
+// location's own trouble that fails a monitor most of the world can reach, a
+// response time for a check nobody answered, and a scripted flow whose failures
+// are not the payments' own.
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  CHECK_SEC, MONITORS, MONITORS_NOW, checkSpan, codeMatcher, dayBefore, errorSample, lastIncident, liveMonitors, monitorFigures, monitorIdOfQuery,
-  monitorIncidents, monitorNow, monitorRuns, monitorStateAt, pausedMonitor, resumedMonitor, revisedMonitor, setLiveMonitors,
-  spanBefore, spanFor, stripBlocks, upSample,
+  CHECK_SEC, LOCATIONS, LOCATION_IDS, MONITORS, MONITORS_NOW, REGIONS, checkSpan, codeMatcher, dayBefore, errorSample, failedRuns, isScript, lastIncident, latestRun, liveMonitors, locationRuns, locationsOf,
+  monitorFigures, monitorIdOfQuery, monitorIncidents, monitorNow, monitorRuns, monitorStateAt, pausedMonitor, resumedMonitor, revisedMonitor, scriptRuns,
+  setLiveMonitors, spanBefore, spanFor, stripBlocks, upSample, usualResponse,
 } from './monitors'
-import { BASE_TIME } from './timeWindow'
+import { outagesOf } from './monitorAddresses'
+import { HIDDEN, shopWalk } from './monitorScripts'
+import { HISTORY_FROM } from './monitorClock'
+import { findEndpoint } from './endpoints'
+import { BASE_TIME, INCIDENT_START_MIN, incidentWeight, valueAtWeight } from './timeWindow'
+import { FIELDS } from '@/components/shared/shop/shopCatalogue'
+import { maskOf } from '@/components/shared/shop/shopLayout'
 import { statusForErrorRate } from '@/utils/status'
 
 const MIN = 60
@@ -25,10 +34,11 @@ const ofGroup = (group, value) => {
   const all = MONITORS.filter(m => m.group_name === group).map(m => over(m, value))
   return floor2((all.reduce((a, f) => a + f.up, 0) / all.reduce((a, f) => a + f.checked, 0)) * 100)
 }
-const [DOCS, MARKETING, CLOUDFLARE, PAYMENT, ADMIN] = [15, 14, 18, 20, 24].map(byId)
+const [DOCS, MARKETING, CLOUDFLARE, PAYMENT, STOREFRONT, ADMIN, CHECKOUT, LOGIN] = [15, 14, 18, 20, 23, 24, 9, 10].map(byId)
+const ADDRESSES = MONITORS.filter(m => !isScript(m))
 
-test('the seed: the five monitors there were, unchanged and first, then the shop\'s five', () => {
-  assert.deepEqual(MONITORS.map(m => m.id), [15, 14, 16, 18, 19, 20, 21, 22, 23, 24])
+test('the seed: the five monitors there were, unchanged and first, then the shop\'s five and its two scripts', () => {
+  assert.deepEqual(MONITORS.map(m => m.id), [15, 14, 16, 18, 19, 20, 21, 22, 23, 24, 9, 10])
   assert.deepEqual(DOCS, {
     id: 15, group_name: 'CubeAPM Public', name: 'Docs', method: 'GET', url: 'https://docs.cubeapm.com', headers: {}, success_codes_regex: '200', status: 'ACTIVE',
   })
@@ -101,8 +111,8 @@ test('the last hour', () => {
   assert.deepEqual([c.up, c.checked, c.unhealthy, c.incidents, floor2(c.uptimePct)], [59, 60, 1, 1, 98.33])
   const a = over(ADMIN, '1h')
   assert.deepEqual([a.checked, a.unchecked, a.uptimePct, a.incidents], [0, 60, null, 0], 'not checked is neither 0% nor 100%')
-  for (const m of MONITORS.filter(x => ![PAYMENT, CLOUDFLARE, ADMIN].includes(x))) assert.equal(over(m, '1h').uptimePct, 100, m.name)
-  assert.deepEqual(['Cubedemo Shop', 'External Deps', 'CubeAPM Public'].map(g => ofGroup(g, '1h')), [91.25, 99.16, 100])
+  for (const m of MONITORS.filter(x => ![PAYMENT, CLOUDFLARE, ADMIN, CHECKOUT].includes(x))) assert.equal(over(m, '1h').uptimePct, 100, m.name)
+  assert.deepEqual(['External Deps', 'CubeAPM Public'].map(g => ofGroup(g, '1h')), [99.16, 100])
 })
 
 test('wider ranges', () => {
@@ -172,7 +182,8 @@ test('a run holding both kinds is Down, and its minutes stay apart', () => {
 
 test('an edit is judged from then on; what was already checked stands', () => {
   const edited = revisedMonitor(PAYMENT, { ...PAYMENT, success_codes_regex: '200|503' }, NOW)
-  assert.deepEqual(edited.versions, [{ until: NOW, url: PAYMENT.url, success_codes_regex: '200' }])
+  assert.deepEqual(edited.versions, [{ until: NOW, url: PAYMENT.url, success_codes_regex: '200', locations: PAYMENT.locations }])
+  assert.deepEqual(revisedMonitor(DOCS, { ...DOCS, success_codes_regex: '2..' }, NOW).versions, [{ until: NOW, url: DOCS.url, success_codes_regex: '200' }], 'only what the record holds')
   assert.equal(monitorStateAt(edited, NOW), 'up')
   assert.equal(monitorStateAt(edited, NOW - MIN), 'unhealthy')
   const [i] = monitorIncidents(edited, NOW - 3600, NOW)
@@ -209,7 +220,7 @@ test('a pause stops the checks and rewrites nothing; resuming starts them again'
 })
 
 test('a monitor made a moment ago has one check and no past', () => {
-  const made = { ...DOCS, id: 25, created_at: NOW }
+  const made = { ...DOCS, id: 27, created_at: NOW }
   assert.deepEqual([monitorStateAt(made, NOW), monitorStateAt(made, NOW - MIN)], ['up', 'unknown'])
   assert.deepEqual([monitorNow(made).since, monitorNow(made).open], [NOW, false])
   assert.equal(over(made, '1h').uptimePct, null)
@@ -227,7 +238,7 @@ test('a monitor made a moment ago has one check and no past', () => {
 // Unhealthy, beside 100% uptime and no incidents.
 test('a monitor made, resumed or edited this minute is counted up to and with it', () => {
   const over = (m, s) => { const own = spanFor(m, s); return { own, ...monitorFigures(m, own.from, own.to) } }
-  const made = { ...DOCS, id: 25, created_at: NOW, url: 'https://x.invalid' }
+  const made = { ...DOCS, id: 27, created_at: NOW, url: 'https://x.invalid' }
   const resumed = resumedMonitor(ADMIN, NOW)
   for (const value of ['5m', '1h', '24h', '7d', 'today']) {
     const s = span(value)
@@ -262,7 +273,7 @@ test('a monitor made, resumed or edited this minute is counted up to and with it
   same(failing, spanBefore(hour), 'the hour before')
   same(pausedMonitor(DOCS, NOW), hour, 'paused this minute')
   same({ ...made, created_at: NOW - MIN }, hour, 'a minute old')
-  for (const m of MONITORS) same(m, hour, m.name)
+  for (const m of ADDRESSES) same(m, hour, m.name)
   same(pausedMonitor(made, NOW), hour, 'paused before its first check')
   same(made, spanBefore(hour), 'an hour that ended before it was made')
 })
@@ -320,4 +331,265 @@ test('what Explore reads follows what it is told', () => {
   setLiveMonitors(list)
   assert.equal(liveMonitors(), list)
   setLiveMonitors(MONITORS)
+})
+
+// ---------- Locations ----------
+
+const HOUR = { from: NOW - 3600, to: NOW }
+
+test('eight locations in four regions; a record that names none is checked from all of them', () => {
+  assert.equal(LOCATIONS.length, 8)
+  assert.deepEqual(REGIONS, ['Asia Pacific', 'Europe', 'North America', 'South America'])
+  assert.deepEqual(locationsOf(DOCS), LOCATION_IDS)
+  assert.deepEqual(locationsOf(STOREFRONT), LOCATION_IDS)
+  assert.deepEqual(locationsOf({ locations: ['us-east-1', 'nowhere', 'ap-south-1'] }), ['ap-south-1', 'us-east-1'], 'in one order, and only those there are')
+  assert.deepEqual(locationsOf({ locations: ['nowhere'] }), LOCATION_IDS)
+  for (const m of MONITORS) assert.ok(locationsOf(m).length >= 3, `${m.name}: one location never fails it alone`)
+})
+
+test('a monitor\'s failures are seen from every location', () => {
+  for (const m of [PAYMENT, CLOUDFLARE]) {
+    const bad = monitorRuns(m).filter(r => r.state === 'unhealthy' || r.state === 'down')
+    for (const id of locationsOf(m)) {
+      for (const r of bad) assert.ok(['unhealthy', 'down'].includes(monitorStateOf(m, id, r.start)), `${m.name}, ${id}`)
+    }
+  }
+  function monitorStateOf(m, id, t) { return locationRuns(m, id).find(r => t >= r.start && t < r.end).state }
+  assert.deepEqual(locationRuns(PAYMENT, 'sa-east-1').map(r => r.state), ['unknown'], 'and nothing is known from where it is not checked')
+  assert.equal(locationRuns(PAYMENT, 'ap-south-1'), locationRuns(PAYMENT, 'ap-south-1'), 'worked out once')
+})
+
+test('the storefront has been out of reach from one location for minutes, and is up', () => {
+  const states = LOCATION_IDS.map(id => monitorNow(STOREFRONT, id).state)
+  assert.deepEqual(states, [...Array(7).fill('up'), 'down'])
+  const out = monitorNow(STOREFRONT, 'sa-east-1')
+  assert.deepEqual([(NOW - out.since) / MIN, out.open], [9, false])
+  assert.equal(monitorNow(STOREFRONT).state, 'up')
+  assert.equal(over(STOREFRONT, '1h').uptimePct, 100)
+  const f = monitorFigures(STOREFRONT, HOUR.from, HOUR.to, 'sa-east-1')
+  assert.deepEqual([f.down, f.up, f.incidents], [9, 51, 1])
+  assert.equal(stripBlocks(STOREFRONT, HOUR.from, HOUR.to, 'sa-east-1').blocks.reduce((a, b) => a + b.down, 0), 9)
+})
+
+test('a monitor fails with half of its locations, and never with fewer', () => {
+  const only = (...locations) => ({ ...STOREFRONT, locations })
+  assert.equal(monitorNow(only('sa-east-1')).state, 'down')
+  assert.equal(monitorNow(only('sa-east-1', 'ap-south-1')).state, 'down', 'one of two is half')
+  assert.equal(monitorNow(only('sa-east-1', 'ap-south-1', 'eu-west-2')).state, 'up')
+  assert.equal(monitorNow(only('ap-south-1', 'eu-west-2')).state, 'up')
+  for (const host of ['shop.cubedemo.com', 'docs.cubeapm.com', 'example.com']) {
+    const list = outagesOf(host)
+    assert.ok(list.length > 20 && list.length < 200, `${host}: ${list.length} in 90 days`)
+    list.slice(1).forEach((o, i) => assert.ok(o.from >= list[i].to, 'one at a time'))
+  }
+})
+
+test('response time is the distance and the address\'s own time, and there is none where nothing answered', () => {
+  const ms = (m, id, span = HOUR) => usualResponse(m, id, span.from, span.to)
+  const byDistance = ['ap-south-1', 'ap-southeast-1', 'eu-west-2', 'eu-central-1', 'ap-southeast-2', 'us-east-1', 'us-west-2', 'sa-east-1'].map(id => ms(STOREFRONT, id))
+  byDistance.slice(1).forEach((v, i) => assert.ok(v > byDistance[i], `${byDistance.join(', ')}`))
+  assert.ok(byDistance[0] < 150 && byDistance.at(-1) < 1200)
+  assert.equal(ms(STOREFRONT, 'sa-east-1', { from: NOW - 8 * MIN, to: NOW }), null)
+  assert.equal(ms(ADMIN, 'ap-south-1'), null, 'paused')
+  assert.equal(ms({ ...DOCS, url: 'https://x.invalid' }, 'ap-south-1'), null)
+  // The wrong code is an answer, and a slow one while the service is.
+  const during = ms(PAYMENT, 'ap-south-1', { from: NOW - 15 * MIN, to: NOW })
+  assert.ok(during > 600 && ms(PAYMENT, 'ap-south-1', spanBefore(HOUR_SPAN)) < 60, String(during))
+  assert.ok(ms(STOREFRONT, 'ap-south-1', { from: NOW - 15 * MIN, to: NOW }) < 150, 'the storefront is not on the incident\'s path')
+  // The middle of a quarter costs what the middle of an hour does.
+  assert.ok(ms(STOREFRONT, 'eu-west-2', { from: NOW - 90 * DAY, to: NOW }) > 0)
+})
+const HOUR_SPAN = checkSpan({ kind: 'preset', value: '1h' })
+
+test('changing where a monitor is checked from is an edit like any other', () => {
+  const edited = revisedMonitor(STOREFRONT, { ...STOREFRONT, locations: ['sa-east-1'] }, NOW)
+  assert.deepEqual(edited.versions, [{ until: NOW, url: STOREFRONT.url, success_codes_regex: '2..' }])
+  assert.deepEqual([monitorStateAt(edited, NOW), monitorStateAt(edited, NOW - MIN)], ['down', 'up'])
+  assert.deepEqual([monitorNow(edited, 'eu-west-2').state, monitorStateAt(STOREFRONT, NOW)], ['unknown', 'up'])
+})
+
+// ---------- Scripts ----------
+
+const WEEK = { from: NOW - 7 * DAY, to: NOW + MIN }
+
+test('checkout fails at Pay now, as often as the payments have since the incident began', () => {
+  const runs = scriptRuns(CHECKOUT, { from: NOW - 59 * MIN, to: NOW + MIN })
+  assert.equal(runs.length, 60, 'every minute')
+  runs.slice(1).forEach((r, i) => assert.equal(r.atSec, runs[i].atSec - 60, 'newest first'))
+  const failed = runs.filter(r => !r.ok)
+  assert.ok(failed.every(r => r.failedStep === 7 && r.steps[6].target === 'Pay now' && r.state === 'unhealthy'))
+  assert.ok(failed.every(r => (NOW - r.atSec) / MIN < INCIDENT_START_MIN))
+  const { err } = findEndpoint('payment-service', 'POST /v1/payments')
+  const expected = Array.from({ length: INCIDENT_START_MIN }, (_, k) => valueAtWeight(err, incidentWeight(k)) / 100).reduce((a, b) => a + b, 0)
+  assert.equal(failed.length, 4)
+  assert.ok(Math.abs(failed.length - expected) < 1, `${expected.toFixed(2)} at the endpoint's own rate`)
+  assert.ok(!runs[0].ok && !runs[1].ok, 'the newest run is one of them, and not alone')
+})
+
+test('a failed run says what it saw, and what it did not get to', () => {
+  const run = latestRun(CHECKOUT)
+  assert.equal(run.id, scriptRuns(CHECKOUT, WEEK)[0].id)
+  assert.equal(run.atSec, NOW)
+  assert.deepEqual(run.steps.map(s => s.status), [...Array(6).fill('passed'), 'failed', 'skipped'])
+  const { detail } = run.steps[6]
+  assert.deepEqual([detail.service, detail.endpoint, detail.code], ['payment-service', 'POST /v1/payments', 503])
+  assert.equal((detail.afterMs / 1000).toFixed(1), '1.9')
+  assert.equal(run.steps[7].ms, null)
+  assert.equal(run.durationMs, run.steps.reduce((a, s) => a + (s.ms ?? 0), 0))
+  assert.ok(run.steps[6].ms > detail.afterMs)
+})
+
+test('a checkout that goes through waits at Pay now for what payment-service added', () => {
+  const pay = (from, to) => scriptRuns(CHECKOUT, { from, to }).filter(r => r.ok && r.location === 'ap-south-1').map(r => r.steps[6].ms)
+  const [before, during] = [pay(NOW - 120 * MIN, NOW - 60 * MIN), pay(NOW - 17 * MIN, NOW)]
+  const { avg } = findEndpoint('payment-service', 'POST /v1/payments')
+  const added = valueAtWeight(avg, 1) - avg.baseline
+  assert.ok(added > 500)
+  assert.ok(Math.min(...during) - Math.max(...before) > added - 60 && Math.max(...during) - Math.min(...before) < added + 60)
+})
+
+test('before the incident the flows pass, but for a location that could not open the shop', () => {
+  const old = scriptRuns(CHECKOUT, { from: WEEK.from, to: NOW - INCIDENT_START_MIN * MIN }).filter(r => !r.ok)
+  assert.ok(old.length >= 1 && old.length <= 2, String(old.length))
+  const lost = outagesOf('shop.cubedemo.com')
+  for (const r of old.filter(x => x.failedStep === 1)) {
+    assert.equal(r.state, 'down')
+    assert.ok(lost.some(o => o.location === r.location && r.atSec >= o.from && r.atSec < o.to), 'the storefront\'s own check lost it too')
+  }
+  const logins = scriptRuns(LOGIN, WEEK)
+  assert.ok([2016, 2017].includes(logins.length), String(logins.length))
+  assert.ok(logins.every(r => r.ok))
+})
+
+// A link to a run opened the next one a few minutes later, or silently the
+// latest: runs were counted back from the moment the page loaded.
+test('when a script runs, and where from, is read off the clock and not off the load', () => {
+  for (const m of [CHECKOUT, LOGIN]) {
+    for (const r of scriptRuns(m, { from: NOW - 3600, to: NOW + MIN })) {
+      assert.equal((r.atSec - m.id * MIN) % m.every, 0, m.name)
+      assert.equal(r.location, locationsOf(m)[Math.floor(r.atSec / m.every) % m.locations.length], m.name)
+    }
+  }
+  // As far back as they go, the oldest one the one in force there.
+  const oldest = scriptRuns(LOGIN, { from: HISTORY_FROM, to: HISTORY_FROM + 3600 }).at(-1)
+  assert.ok(oldest.atSec - HISTORY_FROM < LOGIN.every)
+  assert.equal(monitorRuns(LOGIN)[0].start, HISTORY_FROM)
+})
+
+test('a script\'s state is its last run\'s: the runs, the uptime and what an alert reads are one count', () => {
+  for (const m of [CHECKOUT, LOGIN]) {
+    for (const r of scriptRuns(m, { from: NOW - 6 * 3600, to: NOW + MIN })) {
+      for (let t = r.atSec; t < Math.min(r.atSec + m.every, NOW + MIN); t += MIN) {
+        assert.equal(monitorStateAt(m, t), r.state, m.name)
+        assert.equal(upSample(m, t), r.ok ? 1 : 0)
+      }
+    }
+    assert.deepEqual([...new Set(scriptRuns(m, HOUR).map(r => r.location))].sort(), [...m.locations].sort(), 'from each location in turn')
+  }
+  const own = spanFor(CHECKOUT, span('1h'))
+  assert.deepEqual([own.from, own.to], [NOW - 59 * MIN, NOW + MIN], 'counted with its newest run')
+  const f = monitorFigures(CHECKOUT, own.from, own.to)
+  assert.deepEqual([f.checked, f.unhealthy], [60, scriptRuns(CHECKOUT, own).filter(r => !r.ok).length])
+  assert.equal(monitorNow(CHECKOUT).lastCheck, NOW)
+  assert.deepEqual(failedRuns(CHECKOUT, own.from, own.to), { down: 0, unhealthy: f.unhealthy }, 'and counted without being drawn up')
+  assert.equal(failedRuns(DOCS, own.from, own.to), null, 'an address has no runs')
+  const { lastCheck } = monitorNow(LOGIN)
+  assert.equal(lastCheck, scriptRuns(LOGIN, WEEK)[0].atSec)
+  assert.ok(NOW - lastCheck < LOGIN.every)
+  assert.ok(NOW - monitorNow(LOGIN).since > 7 * DAY)
+})
+
+test('a script made here runs at once, and passes unless its first page does not open', () => {
+  const made = { ...LOGIN, id: 40, created_at: NOW - 12 * MIN, steps: [{ id: 1, action: 'open', target: 'https://docs.cubeapm.com' }, { id: 2, action: 'expectText', target: 'Docs' }] }
+  assert.deepEqual(scriptRuns(made, WEEK).map(r => (NOW - r.atSec) / MIN), [2, 7, 12])
+  assert.ok(scriptRuns(made, WEEK).every(r => r.ok))
+  assert.equal(shopWalk(made.steps), null, 'nobody can draw its pages')
+  const lost = { ...made, steps: [{ ...made.steps[0], target: 'https://x.invalid' }, made.steps[1]] }
+  assert.equal(monitorNow(lost).state, 'down')
+  assert.deepEqual(latestRun(lost).steps.map(s => s.status), ['failed', 'skipped'])
+  assert.equal(latestRun({ ...made, created_at: NOW }).atSec, NOW)
+  // A clone of the checkout meets the same payments.
+  const clone = { ...CHECKOUT, id: 41, created_at: NOW - 30 * MIN }
+  assert.deepEqual(scriptRuns(clone, WEEK).filter(r => !r.ok).map(r => r.atSec), scriptRuns(CHECKOUT, { from: NOW - 30 * MIN, to: NOW + MIN }).filter(r => !r.ok).map(r => r.atSec))
+})
+
+test('a script edited or paused keeps the runs it had, with the steps they ran', () => {
+  const edited = revisedMonitor(CHECKOUT, { ...CHECKOUT, steps: CHECKOUT.steps.slice(0, 5) }, NOW)
+  assert.deepEqual(edited.versions, [{ until: NOW, type: 'browser', url: CHECKOUT.url, locations: CHECKOUT.locations, every: 60, steps: CHECKOUT.steps }])
+  const [newest, older] = scriptRuns(edited, WEEK)
+  assert.deepEqual([newest.ok, newest.steps.length, older.ok, older.steps.length], [true, 5, false, 8])
+  assert.equal(monitorNow(edited).state, 'up')
+  // Paused later in the minute of a run, which had already ended.
+  const paused = pausedMonitor(CHECKOUT, NOW - 3 * MIN)
+  assert.equal(scriptRuns(paused, WEEK)[0].atSec, NOW - 3 * MIN)
+  assert.equal(monitorNow(paused).lastCheck, NOW - 3 * MIN)
+  assert.equal(latestRun(paused).atSec, NOW - 3 * MIN)
+  assert.equal(monitorNow(paused).since, NOW - 3 * MIN)
+  // An address turned into a script, and the other way round.
+  const turned = revisedMonitor(STOREFRONT, { ...LOGIN, id: 23 }, NOW)
+  assert.equal(scriptRuns(turned, WEEK).length, 1)
+  assert.equal(monitorStateAt(turned, NOW - MIN), 'up')
+})
+
+// Pausing took away the run on screen, a failed one, and the uptime rose by it.
+test('pausing a script takes back no run, and none after it: its figures stand and nothing reads as failing now', () => {
+  const paused = pausedMonitor(CHECKOUT, NOW)
+  const own = spanFor(paused, span('1h'))
+  assert.deepEqual(own, spanFor(CHECKOUT, span('1h')))
+  assert.equal(latestRun(paused).id, latestRun(CHECKOUT).id)
+  assert.equal(monitorFigures(paused, own.from, own.to).uptimePct, monitorFigures(CHECKOUT, own.from, own.to).uptimePct)
+  assert.deepEqual(failedRuns(paused, own.from, own.to), failedRuns(CHECKOUT, own.from, own.to))
+  assert.deepEqual([monitorNow(paused).state, monitorNow(paused).since, monitorStateAt(paused, NOW)], ['paused', NOW, 'paused'])
+  assert.deepEqual([upSample(paused, NOW), errorSample(paused, NOW), upSample(paused, NOW - MIN)], [null, null, 0])
+  const [incident] = monitorIncidents(paused, own.from, own.to)
+  assert.deepEqual([incident.endedBy, incident.end, incident.ongoing], ['paused', NOW, false])
+  // Off for two minutes, then on again: the run it was paused after is still there.
+  const back = resumedMonitor(pausedMonitor(CHECKOUT, NOW - 2 * MIN), NOW)
+  assert.deepEqual(scriptRuns(back, { from: NOW - 3 * MIN, to: NOW + MIN }).map(r => (NOW - r.atSec) / MIN), [0, 2, 3])
+})
+
+// The value was printed in the picture of the page and in its address bar.
+test('a step made to hide its text hides it in the runs it had, and changes nothing that was checked', () => {
+  const hide = (m, ...ids) => ({ ...m, steps: m.steps.map(s => (ids.includes(s.id) ? { ...s, secret: true } : s)) })
+  const search = CHECKOUT.steps.find(s => s.action === 'type')
+  const hidden = revisedMonitor(CHECKOUT, hide(CHECKOUT, search.id), NOW)
+  assert.equal(hidden.versions, undefined, 'the same check')
+  assert.deepEqual(scriptRuns(hidden, HOUR).map(r => r.ok), scriptRuns(CHECKOUT, HOUR).map(r => r.ok))
+  // Hidden after its text was changed: the old text is as private.
+  const retyped = revisedMonitor(CHECKOUT, { ...CHECKOUT, steps: CHECKOUT.steps.map(s => (s === search ? { ...s, value: 'speakers' } : s)) }, NOW - 5 * MIN)
+  const later = revisedMonitor(retyped, hide(retyped, search.id), NOW)
+  assert.equal(later.versions.length, 1)
+  assert.ok(later.versions[0].steps.find(s => s.id === search.id).secret)
+  assert.ok(!CHECKOUT.steps.find(s => s.id === search.id).secret, 'the seed is as it was')
+})
+
+test('what a step hides is on none of the shop\'s pages: not its field, its address, or where the shop prints it again', () => {
+  const step = (action, target, value, secret) => ({ id: target, action, target, value, secret })
+  const open = step('open', 'https://shop.cubedemo.com/login')
+  const walkOf = (...steps) => JSON.stringify(shopWalk([open, ...steps]))
+  const { email, address, card } = FIELDS
+  for (const secret of [false, true]) {
+    const found = shopWalk([open, step('type', 'Search', 'private words', secret), step('click', 'Halden wireless headphones')])
+    assert.equal(JSON.stringify(found).includes('private'), !secret, 'a search, its address and the box over every page after it')
+    assert.equal(found[1].url, `https://shop.cubedemo.com/search?q=${secret ? HIDDEN : 'private%20words'}`)
+    // The checkout fills in the address a customer signed in with.
+    const signedIn = [step('type', 'Email', email.sample, secret), step('click', 'Sign in'), step('click', 'Cart'), step('click', 'Checkout')]
+    assert.equal(walkOf(...signedIn).includes(email.sample), !secret)
+    const [, , account] = shopWalk([open, ...signedIn])
+    assert.deepEqual([account.screen, maskOf(account.state).text], ['account', secret || undefined], 'which prints it')
+    const paid = [step('click', 'Checkout'), step('type', address.label, '9 Private Road', secret), step('type', card.label, '4000 private', secret), step('click', 'Pay now')]
+    const walk = shopWalk([open, ...paid])
+    assert.equal(JSON.stringify(walk).includes('rivate'), !secret)
+    assert.equal(maskOf(walk.at(-1).state).text, secret || undefined, 'the order says where it goes')
+  }
+})
+
+test('the shop is walked page by page, and the last page is the order', () => {
+  const walk = shopWalk(CHECKOUT.steps)
+  assert.deepEqual(walk.map(w => w.screen), ['home', 'search', 'product', 'product', 'checkout', 'checkout', 'confirmed', 'confirmed'])
+  assert.equal(walk[1].url, 'https://shop.cubedemo.com/search?q=headphones')
+  assert.equal(walk[3].state.added, true)
+  assert.equal(walk[5].state.cart.length, 1)
+  assert.equal(shopWalk(CHECKOUT.steps), walk, 'the same pictures every time')
+  assert.deepEqual(shopWalk(LOGIN.steps).map(w => w.screen), ['login', 'login', 'login', 'account', 'account'])
 })

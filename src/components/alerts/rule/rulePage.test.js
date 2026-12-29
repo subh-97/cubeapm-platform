@@ -87,6 +87,19 @@ test('instances are one row per label set, worst first, with every alert id of t
   for (let i = 1; i < rows.length; i++) assert.ok(rank(rows[i - 1]) <= rank(rows[i]), 'worst first')
 })
 
+test('a row says what its series reads now, in alert or not, whatever range the chart covers', () => {
+  const past = resolveWindow({ kind: 'absolute', from: (nowSec - 6 * 3600) * 1000, to: (nowSec - 3 * 3600) * 1000 })
+  const then = alertsFor(createAlertsStore({ storage: null }).getState(), past)
+  const cpu = view(515)
+  const now = new Map(cpu.readings.map(r => [r.labels['host.name'], r.value]))
+  const rows = instanceRows(then.byId(515), then.seriesFor(515))
+  assert.equal(rows.length, now.size)
+  for (const r of rows) assert.equal(r.value, now.get(r.labels['host.name']), r.name)
+  const quiet = rows.filter(r => r.state === 'ok')
+  assert.ok(quiet.some(r => r.value !== r.points.findLast(p => p.value != null).value), 'the line ended three hours ago, on another reading')
+  for (let i = 1; i < quiet.length; i++) assert.ok(quiet[i - 1].value >= quiet[i].value, 'the busiest first')
+})
+
 test('an alert_id for the warning tier of a series firing critical lands on the same row', () => {
   const v = view(501)
   const rows = instanceRows(v, alerts.seriesFor(501))

@@ -11,13 +11,15 @@ import '@/components/alerts/shared/alerts-shared.css'
  * colour is `statusForMonitor`'s (CLAUDE.md rule 1).
  *
  * `count` is how many monitors are in that state, for a group's: '1 down'.
+ * `label` puts another word on it, for a script's run, which passed or failed.
  */
-export default function MonitorStateChip({ state, count }) {
-  const { label, meaning } = STATE_META[state]
+export default function MonitorStateChip({ state, count, label: word }) {
+  const { label: own, meaning } = STATE_META[state]
+  const label = word ?? own
   return (
     <span
       className={`alr-chip ${isFailing(state) ? 'loud' : 'quiet'} ${statusForMonitor(state)}`}
-      title={count == null ? `${label}: ${meaning[0].toLowerCase()}${meaning.slice(1)}` : undefined}
+      title={count == null && !word ? `${label}: ${meaning[0].toLowerCase()}${meaning.slice(1)}` : undefined}
     >
       {state === 'paused' && <Pause aria-hidden="true" />}
       {count == null ? label : `${count} ${label.toLowerCase()}`}

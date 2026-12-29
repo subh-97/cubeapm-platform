@@ -13,9 +13,10 @@ component reaches both pages.
 |---|---|---|
 | Host list and K8s Node list: CPU, Memory, Disk, one line per host or node, three cards in one row with no legends | `CardChart` (`InfraCard`, `legend={false}`, `tooltipLimit`, `budgetNoun`), via `FleetCards` | Runtime tab's chart card |
 | Kafka and Nginx lists: one line per cluster or host, three cards in one row with no legends | the same `FleetCards`, with cards of their own (`metrics`) and the earlier figures (`before`) | Runtime tab's chart card |
-| A Kafka cluster's and a topic's breakdowns, by consumer group or by topic | `.panel` + `DrilldownPlot` (`KafkaPanel`) | Detail tab's Latency Drilldown |
+| RabbitMQ, Amazon MQ, Amazon MSK and Queues lists: one line per cluster or broker, three cards in one row with no legends | the same `FleetCards`, as Kafka's | Runtime tab's chart card |
+| A Kafka cluster's and a topic's breakdowns, by consumer group or by topic; a RabbitMQ or MSK cluster's and an Amazon MQ broker's, by queue, topic or group; Lag by queue or topic, on Queues | `.panel` + `DrilldownPlot` (`StackPanel`) | Detail tab's Latency Drilldown |
 | K8s Pod list, per namespace and Filter: CPU Used (cores), Memory Remaining (bytes), Disk Used %, one line per pod (a pod with no memory limit has no Memory Remaining line), and the Pods count, in a 2×2 grid with no legends | `CardChart` (`InfraCard`, `legend={false}`) | Runtime tab's chart card |
-| Every other chart: host disk/network/disk I/O, node and pod charts, cluster allocation and containers, deployment, MySQL, Redis, a Kafka cluster's and topic's counts, an Nginx host | `CardChart` (`InfraCard`) | Runtime tab's chart card |
+| Every other chart: host disk/network/disk I/O, node and pod charts, cluster allocation and containers, deployment, MySQL, Redis, a Kafka cluster's and topic's counts, an Nginx host, a message queue's own readings and its machines' | `CardChart` (`InfraCard`) | Runtime tab's chart card |
 | Host CPU and Memory, beside the host's top processes | `.panel` + `.drill2` frame (`ProcessChartPanel`) | Detail tab's Latency Drilldown |
 | A source with no integration (AWS, GCP, empty K8s resources) | `NoDataChart`, in the Runtime card's chrome | — |
 
@@ -26,7 +27,7 @@ Runtime tab leaves out:
 
 - `value`: the window's reading beside the title.
 - `valueTitle`: that reading's hover text, for what it was one window earlier
-  (Kafka and Nginx).
+  (Kafka, Nginx and the message queues).
 - `span="full"`: a card that spans the whole grid row.
 - `allowDecimals`: lets a count's axis tick at whole numbers only.
 - `legend={false}`: no legend under the plot, for a card whose lines are a
@@ -191,9 +192,79 @@ Known gaps:
 - Create Alert and Explore in the ⋮ only say why they cannot: no Kafka or Nginx
   metric is in the metrics store.
 - The hover text on a figure reaches a pointer only.
-- Kafka appears nowhere else: no service, trace or profile here has a producer
-  or a consumer. The names are production's test topics for that reason, and a
+- Outside Infrastructure Kafka appears nowhere: no service, trace or profile
+  here has a producer or a consumer. The names are production's test topics for that reason, and a
   topic such as `payments.authorized` would need all of those first.
+
+## RabbitMQ, Amazon MQ, Amazon MSK, and Queues
+
+Production has a page for each of the first three, with these panels, titles and
+columns. **It has no page like Queues: that one is ours**, and so is everything
+in the list below headed "Ours". The design is `docs/infra/DESIGN-queues.md`.
+
+- **One view draws the three** (`QueueSystemView`), from a written description
+  of each (`queueSystems.js`): its cards, its columns, and the sections of a
+  cluster's page and of a queue's. Kafka keeps `KafkaView`. The panel the two
+  share was lifted out of it (`StackPanel`, `infraStack.js`); Kafka's pages
+  render the markup they did, compared page by page when it moved.
+- **They keep their place in the address, in production's keys**, as Kafka does:
+  `tab=rabbitmq`, `aws-amq`, `aws-msk`, with `section` the cluster or broker and
+  `section2` the queue or topic. `tab=queues` is ours and has nothing below it.
+- **Lag leads**, as on Kafka, then what arrives and what is acknowledged, then
+  the machines and the counts. Production opens on the counts.
+- **The books balance in every minute.** `data/messageQueues.js` is given what
+  arrives, what is dropped and how much waits, in whole messages, and works out
+  what was acknowledged. So what waits is what waited, plus what came in, less
+  what was acknowledged and dropped, over any bucket of any window. A cluster is
+  worked out as the sum of its queues, an MSK broker's traffic from the
+  partitions it leads.
+- **None of them moves with the incident.** `invoice-render` has the most
+  waiting, and is level: there is something to sort by, and nothing to blame.
+  Nothing is coloured by status, because production sets no threshold on lag;
+  an ⓘ says how to read it.
+- **MSK's time estimate is lines, not a stack.** It is a group's lag at the rate
+  it is reading. Two groups' times do not add up to a third, so there is no
+  Total, and no figure beside the title.
+- **MSK's CPU, memory and disk figures are the brokers' average**, in the
+  Summary's Disk Used (%) too, while the charts draw a line each. The cost: one
+  full disk of three reads as a third of it in the table.
+- **Queues adds nothing of its own.** `queuesForWindow` gives each system's own
+  figures and rows in one shape, Kafka's included, so a number there is the
+  number on the page it opens. Consumers are counted in each system's words
+  ("13 consumers", "4 groups"), because Kafka and MSK count groups. The cost:
+  the column sorts by the number, over two kinds of thing.
+- **On Queues a system goes by its full name**, Amazon MQ and Amazon MSK, because
+  no AWS heading stands over a row there. Everywhere else it is the source list's:
+  the crumbs, the not-found text and its button say AmazonMQ and MSK, the names
+  under AWS in the list. The search finds a system by either, and `system:aws`
+  finds both.
+- **On Queues the lag stays in view.** From a window about 1170px wide down the
+  seven columns scroll sideways, and Total Lag, which the rows are sorted by, is
+  pinned while the others pass under it. The other fleets' tables scroll whole:
+  one cluster has nothing to be sorted among.
+- **On Queues a colour is a system.** The cards have no legend, so each row of
+  the Summary wears the colour of its line. In the breakdown a queue takes its
+  system's colour at a strength of its own, so each of the fourteen layers says
+  whose it is, wherever its size puts it in the stack. The cost: two queues of
+  one system are close in colour, and pressing a name in the legend, which draws
+  it alone, is what tells them apart.
+
+Ours, and not in the product:
+
+- the whole Queues page;
+- every name (`rabbitmq-prod`, `notifications-mq`, `events-msk`, and their
+  queues, topics and groups): production has these pages and no data on them;
+- on an Amazon MQ broker, Messages In per Minute and Connections; on one of its
+  queues, everything but Queue Lag;
+- the order, the ⓘ texts, the Total on each stack, and the earlier figure on
+  hover.
+
+Known gaps:
+
+- Create Alert and Explore in the ⋮ only say why they cannot, as on Kafka.
+- No other page has a producer or a consumer of these queues, so their names say
+  what is in them and never who sends it.
+- The other AWS children in the list still draw no data.
 
 ## Not fixed here
 

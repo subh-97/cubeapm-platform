@@ -54,9 +54,10 @@ import {
   peakIncidentWeight, pinToReference, sampleAt, valueAtWeight, windowMean, windowQuantile, windowSeries,
 } from './timeWindow'
 import { serviceProfile, errorRateProfiles } from './services'
-import { previousWindow, groupErrorSeries } from './errors'
+import { previousWindow, groupErrorSeries, redisKey } from './errors'
+import { callsOf, handlerOf } from './serviceCalls'
 import { hostAt } from './serviceProcess'
-import { makeSpan, httpServerTags } from './tracesExplorer'
+import { makeSpan, httpServerTags, dbTags } from './tracesExplorer'
 import { statusForErrorRate, statusForWebVital, worstStatus } from '@/utils/status'
 import { formatLocal } from '@/utils/timeRange'
 
@@ -324,9 +325,10 @@ const round = (v, d) => {
 const sumOf = seq => seq.reduce((a, v) => a + (v ?? 0), 0)
 const axis = b => ({ m: b.m, t: b.t, label: b.label, exactTime: b.exactTime })
 
-// FNV-1a, the hash eventsStore and errors.js seed with.
-function hashStr(s) {
-  let h = 0x811c9dc5
+// FNV-1a, the hash eventsStore and errors.js seed with. `from` carries on from
+// the hash of what came before.
+function hashStr(s, from = 0x811c9dc5) {
+  let h = from
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i)
     h = Math.imul(h, 0x01000193)
@@ -1238,27 +1240,49 @@ export function browserErrorOptions(win, appId, kind = 'server', endpoint = null
 const OFFSET_HEX = 10
 const ROW_HEX = 3
 const CHECK_HEX = 32 - OFFSET_HEX - ROW_HEX
-const CHECK_SALTS = ['b1', 'b2', 'b3']
-const MASK_SALTS = ['bm1', 'bm2']
+// Each salt as the hash it leaves off at: its letters are the same every time.
+const saltsOf = names => names.map(k => hashStr(`${k}:`))
+const TRACE_SALTS = { check: saltsOf(['b1', 'b2', 'b3']), mask: saltsOf(['bm1', 'bm2']) }
+// A session is named after the one trace kept from it, in the same scheme
+// under its own salts: the two ids give each other, so a trace opens its
+// recording and a recording its trace, and neither is mistaken for the other.
+const SESSION_SALTS = { check: saltsOf(['bs1', 'bs2', 'bs3']), mask: saltsOf(['bsm1', 'bsm2']) }
 
-const digest = (s, salts, len) => salts.map(k => hex(hashStr(`${k}:${s}`), 8)).join('').slice(0, len)
-const xorHex = (a, b) => Array.from(a, (c, i) => (parseInt(c, 16) ^ parseInt(b[i], 16)).toString(16)).join('')
-
-function encodeTraceId(idx, offsetMs) {
-  const payload = hex(offsetMs, OFFSET_HEX) + hex(idx, ROW_HEX)
-  const check = digest(payload, CHECK_SALTS, CHECK_HEX)
-  return check + xorHex(payload, digest(check, MASK_SALTS, payload.length))
+// Session Replay reads a week of ids at once, so these work on the characters.
+const digest = (s, salts, len) => {
+  let out = ''
+  for (const salt of salts) out += hex(hashStr(s, salt), 8)
+  return out.slice(0, len)
+}
+const HEX = '0123456789abcdef'
+const nibble = c => (c < 58 ? c - 48 : c - 87)
+const xorHex = (a, b) => {
+  let out = ''
+  for (let i = 0; i < a.length; i++) out += HEX[nibble(a.charCodeAt(i)) ^ nibble(b.charCodeAt(i))]
+  return out
 }
 
-function decodeTraceId(id) {
+function encodeId(idx, offsetMs, salts) {
+  const payload = hex(offsetMs, OFFSET_HEX) + hex(idx, ROW_HEX)
+  const check = digest(payload, salts.check, CHECK_HEX)
+  return check + xorHex(payload, digest(check, salts.mask, payload.length))
+}
+
+function decodeId(id, salts) {
   if (typeof id !== 'string' || !/^[0-9a-f]{32}$/.test(id)) return null
   const check = id.slice(0, CHECK_HEX)
-  const payload = xorHex(id.slice(CHECK_HEX), digest(check, MASK_SALTS, 32 - CHECK_HEX))
-  if (digest(payload, CHECK_SALTS, CHECK_HEX) !== check) return null
-  const offset = parseInt(payload.slice(0, OFFSET_HEX), 16)
+  const payload = xorHex(id.slice(CHECK_HEX), digest(check, salts.mask, 32 - CHECK_HEX))
+  if (digest(payload, salts.check, CHECK_HEX) !== check) return null
+  const offsetMs = parseInt(payload.slice(0, OFFSET_HEX), 16)
   const idx = parseInt(payload.slice(OFFSET_HEX), 16)
-  if (!(idx < ROWS.length)) return null
-  return { idx, tMs: BASE_MS - offset, traceId: id }
+  return idx < ROWS.length ? { idx, offsetMs } : null
+}
+
+const encodeTraceId = (idx, offsetMs) => encodeId(idx, offsetMs, TRACE_SALTS)
+
+function decodeTraceId(id) {
+  const at = decodeId(id, TRACE_SALTS)
+  return at && { idx: at.idx, tMs: BASE_MS - at.offsetMs, traceId: id }
 }
 
 // The id is worked out when something first reads it.
@@ -1573,6 +1597,10 @@ function paramsFor(rnd) {
 }
 const fill = (path, params) => path.replace(/:([A-Za-z]+)/g, (_, k) => params[k] ?? `:${k}`)
 
+// Whose browser it was, off the hash of the sample's id.
+const CLIENT_SHARES = Object.fromEntries(Object.entries(CLIENTS).map(([kind, list]) => [kind, list.map(c => c.share)]))
+const clientOf = (app, seed) => CLIENTS[app.clients][pickWeighted(CLIENT_SHARES[app.clients], noiseAt(seed, 2))]
+
 /**
  * Everything about one sample that is not its outcome, hashed off its id with
  * one fixed salt per fact, so adding a draw never moves another: how long it
@@ -1586,10 +1614,9 @@ function factsOf(ref) {
   const seed = hashStr(ref.traceId)
   const draw = salt => noiseAt(seed, salt)
   const at = instant(BASE_SEC, ref.tMs)
-  const clients = CLIENTS[app.clients]
-  const client = clients[pickWeighted(clients.map(c => c.share), draw(2))]
+  const client = clientOf(app, seed)
   const params = paramsFor(rndFrom(seed ^ 0x7a3d))
-  const session = hexOf(rndFrom(seed ^ 0x5e55), 32)
+  const session = encodeId(ref.idx, BASE_MS - ref.tMs, SESSION_SALTS)
 
   // One call: how long the browser waited, and the backend's share of it.
   const callFacts = (ci, code, salt) => {
@@ -1602,6 +1629,8 @@ function factsOf(ref) {
     const offset = Math.max(1, Math.floor((ms - backendMs) * (0.3 + 0.4 * draw(salt + 2))))
     return {
       call: c, method, host, path, code, ms, backendMs, offset,
+      // How slow it was for its kind, 0 to 1: of the id alone, so the same at any hour.
+      slow: Math.min(draw(salt), draw(salt + 1)),
       url: `https://${host}${fill(path, params)}`,
       backendHost: hostAt(c.calls.service, ref.tMs / 1000, draw(salt + 3)),
     }
@@ -1627,6 +1656,139 @@ function factsOf(ref) {
 }
 
 const isFailure = row => row.regime !== 'ok'
+
+/* ---- sessions ---- */
+
+// What Session Replay (data/replays.js) builds a session around. A session is
+// its one kept trace and what is worked out from that trace's row and moment,
+// so all it needs from here is the rows, the ids and one sample's facts.
+
+/** The session a trace belongs to, or null for an id this module did not mint. */
+export function sessionOf(traceId) {
+  const at = decodeId(traceId, TRACE_SALTS)
+  return at && encodeId(at.idx, at.offsetMs, SESSION_SALTS)
+}
+
+/** A session id's own place: its app, its trace's row and how long before BASE_TIME that trace began. */
+export function browserSessionAt(sessionId) {
+  const at = decodeId(sessionId, SESSION_SALTS)
+  return at && { ...at, appId: ROWS[at.idx].app, traceId: encodeTraceId(at.idx, at.offsetMs) }
+}
+
+/** The ids of the trace a row had `offsetMs` before BASE_TIME, and of its session. */
+export const browserTraceIdAt = (idx, offsetMs) => encodeTraceId(idx, offsetMs)
+export const browserSessionIdAt = (idx, offsetMs) => encodeId(idx, offsetMs, SESSION_SALTS)
+
+/**
+ * Every outcome a sample of an app can have, by the row index its ids carry:
+ * a page load ('server') or a call ('client'), clean ('ok'), failing as it does
+ * all week ('quiet') or only while the pool is out ('incident'). `share` is its
+ * part of its endpoint's failures in that regime, and `page` the route a call
+ * is made from.
+ */
+export function browserOutcomes(appId) {
+  const app = APPS[appId]
+  if (!app) return []
+  const share = new Map()
+  for (const r of ROUTE_ROWS[appId]) for (const e of r.errors) share.set(e.idx, e.share)
+  for (const c of AJAX_ROWS[appId]) for (const e of [...c.quiet, ...c.incident]) share.set(e.idx, e.share)
+  return ROWS.filter(r => r.app === appId).map(r => ({
+    idx: r.idx,
+    side: r.side,
+    endpoint: r.endpoint,
+    regime: r.regime,
+    code: r.code ?? null,
+    exception: r.side === 'server' ? r.exception ?? null : null,
+    variant: r.variant ?? null,
+    share: share.get(r.idx) ?? 1,
+    message: r.regime === 'ok' ? '' : messageOf(r),
+    page: r.side === 'client' ? app.ajax[r.ref].page : r.endpoint,
+    service: r.side === 'client' ? app.ajax[r.ref].calls.service : null,
+  }))
+}
+
+/** The browser a row's trace was loaded in, for lists too long to read whole samples for. */
+export const browserClientAt = (idx, offsetMs) => clientOf(APPS[ROWS[idx].app], hashStr(encodeTraceId(idx, offsetMs)))
+
+/**
+ * One sample's facts, from its trace id: who loaded it, where, and how long the
+ * page load (`loadMs`) and the call (`call`, `callAtMs` into the trace) took.
+ * The numbers are the trace's own, so a recording and its trace cannot differ.
+ */
+export function browserSampleFacts(traceId) {
+  const ref = decodeTraceId(traceId)
+  if (!ref) return null
+  const f = factsOf(ref)
+  const { method, host, path, code, ms, backendMs, slow, url } = f.call ?? {}
+  return {
+    appId: f.app.id,
+    release: f.app.release,
+    timeMs: ref.tMs,
+    client: f.client,
+    params: f.params,
+    pageUrl: f.pageUrl,
+    loadMs: f.loadMs ?? null,
+    callAtMs: f.call ? f.callAt ?? 0 : null,
+    call: f.call ? { endpoint: f.call.call.endpoint, service: f.call.call.calls.service, method, host, path, url, code, ms, backendMs, slow } : null,
+  }
+}
+
+// What a payment that found no Redis connection did inside the service, as the
+// Errors page's traces of the same failure draw it: the controller, the
+// statement that still answered, and the lookup that waited and gave up. The
+// exception is on the two calls that saw it, never on the controller between
+// them (makeSpan). Every span ends inside the server span it is given, and the
+// draws are its own, so the spans around these are what they were without them.
+// Nothing for an endpoint whose calls no page lists (serviceCalls.js).
+const POOL_CALL = 'GET redis.session:*'
+function poolFailureSpans(server, seed, nextId) {
+  const { service, spanName: endpoint, traceId, time, durationNs, tags } = server
+  const calls = callsOf(service, endpoint)
+  const pool = calls.find(c => c.name === POOL_CALL)
+  if (!pool) return []
+  const rnd = rndFrom(seed ^ 0x3d8f21b)
+  const handler = handlerOf(service, endpoint)
+  const total = Math.round(durationNs / 1e6)
+  const exception = { type: tags['exception.type'], message: tags['exception.message'], stacktrace: tags['exception.stacktrace'] }
+  const add = ({ name, kind, offMs, ms, parentId, failed, extra }) => makeSpan({
+    id: nextId(), time: new Date(time.getTime() + offMs), service, spanName: name, spanKind: kind,
+    durationNs: Math.max(1, ms) * 1e6, statusCode: failed ? 'ERROR' : 'UNSET',
+    traceId, spanId: hexOf(rnd, 16), parentId, rootName: tags.root_name, host: tags['host.name'],
+    exception: failed ? exception : NO_EXCEPTION, extra,
+  })
+  const controller = add({
+    name: handler.span, kind: 'internal', offMs: 1, ms: total - 2, parentId: server.spanId, failed: true,
+    extra: {
+      category: 'internal',
+      'code.function': handler.op,
+      'code.namespace': handler.namespace,
+      'otel.library.name': 'io.opentelemetry.spring-webmvc-5.3',
+      'otel.library.version': '1.22.1-alpha',
+    },
+  })
+  const spans = [controller]
+  let cursor = 2
+  const read = calls.find(c => c.db && c.db.system !== 'redis')
+  if (read) {
+    const ms = 1 + Math.floor(rnd() * 5)
+    const [op, target] = read.name.split(' ')
+    spans.push(add({
+      name: read.name, kind: 'client', offMs: cursor, ms, parentId: controller.spanId, failed: false,
+      extra: dbTags({ ...read.db, op, table: target.slice(target.indexOf('.') + 1) }),
+    }))
+    cursor += ms + 1
+  }
+  spans.push(add({
+    name: POOL_CALL, kind: 'client', offMs: cursor, ms: total - cursor - 2, parentId: controller.spanId, failed: true,
+    extra: {
+      ...dbTags({ ...pool.db, op: 'GET', key: redisKey(POOL_CALL, hexOf(rnd, 7)) }),
+      // It never reached Redis, so nothing was found there.
+      'cache.hit': 'false',
+      num_events: '1',
+    },
+  }))
+  return spans
+}
 
 function browserTags(f) {
   return {
@@ -1654,7 +1816,9 @@ function browserTags(f) {
  * of our services — the backend's own server span under it, failing with the
  * service's own exception when it answered 5xx. The checkout's clientSecret
  * TypeError carries the failed create-payment call (and payment-service's
- * pool exception under that) that caused it. Row ids are explicit, so
+ * pool exception under that) that caused it. While the pool is out, that call
+ * is followed inside payment-service, down to the Redis lookup that could not
+ * get a connection (poolFailureSpans). Row ids are explicit, so
  * decoding never moves the span stream's counter.
  */
 export function browserTraceRows(traceId) {
@@ -1695,7 +1859,7 @@ export function browserTraceRows(traceId) {
     const failed = code >= 500
     const incident = failed && (row.regime === 'incident' || row.variant === 'clientSecret')
     const [method, route] = splitEndpoint(call.call.calls.endpoint)
-    rows.push(makeSpan({
+    const server = makeSpan({
       id: nextId(), time: at(startMs + call.offset), service: call.call.calls.service, spanName: call.call.calls.endpoint, spanKind: 'server',
       durationNs: call.backendMs * 1e6, statusCode: failed ? 'ERROR' : 'UNSET',
       traceId, spanId: newSpanId(), parentId: callId, rootName, host: call.backendHost,
@@ -1705,7 +1869,9 @@ export function browserTraceRows(traceId) {
         'http.user_agent': f.client.ua,
         num_events: failed ? '1' : '0',
       },
-    }))
+    })
+    rows.push(server)
+    if (incident && server.service === 'payment-service') rows.push(...poolFailureSpans(server, f.seed, nextId))
   }
 
   if (row.side === 'client') {
