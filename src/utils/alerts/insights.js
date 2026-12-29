@@ -86,6 +86,43 @@ export function insightsSummary(rows) {
   }
 }
 
+/**
+ * The rules that fired most over the range, for the "Most incidents" panel —
+ * the noisiest alerts, the ones most worth tuning. Rules that never fired are
+ * left out: a zero-length bar ranks nothing. Default to the top five.
+ */
+export function topIncidents(rows, n = 5) {
+  return rows
+    .filter(r => r.incidents > 0)
+    .sort((a, b) => b.incidents - a.incidents || a.name.localeCompare(b.name))
+    .slice(0, n)
+}
+
+/**
+ * Every group's alerts rolled into one row, for the "By group" panel: how many
+ * rules it holds, how many incidents they raised, and the time they spent
+ * firing between them — the group's share of the noise. Largest firing first; a
+ * group whose alerts never fired is left out, since the panel measures firing
+ * time and an empty bar says nothing. `n` caps the list (the panel shows the
+ * top five); left out, the whole roll-up comes back.
+ *
+ *   [{ group, alerts, incidents, firingSec }]
+ */
+export function byGroup(rows, n = Infinity) {
+  const groups = new Map()
+  for (const r of rows) {
+    const g = groups.get(r.group) ?? { group: r.group, alerts: 0, incidents: 0, firingSec: 0 }
+    g.alerts += 1
+    g.incidents += r.incidents
+    g.firingSec += r.firingSec
+    groups.set(r.group, g)
+  }
+  return [...groups.values()]
+    .filter(g => g.firingSec > 0)
+    .sort((a, b) => b.firingSec - a.firingSec || b.incidents - a.incidents || a.group.localeCompare(b.group))
+    .slice(0, n)
+}
+
 /** The table as CSV, one row per rule, numbers unformatted. */
 export function insightsCsv(rows) {
   const head = ['id', 'group', 'name', 'incidents', 'firing_minutes', 'firing_pct', 'median_incident_minutes', 'notifications', 'failed', 'flags']
