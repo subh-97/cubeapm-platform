@@ -35,6 +35,19 @@ import { createContext } from 'react'
 export const ChartFrameContext = createContext(null)
 
 /**
+ * The ⋮ of the charts in one part of a page, when it is not the page's: null, or
+ *
+ *   onAction(label, title)  takes Create Alert and Explore in place of the
+ *                           page's handler (CardActionContext). It opens
+ *                           something over the page, so an open modal closes.
+ *   blocked                 { [label]: why not }: items that cannot be used
+ *                           here, drawn disabled with the reason as their title
+ *
+ * @type {import('react').Context<null | {onAction?:(label:string, title?:string) => void, blocked?:Record<string,string>}>}
+ */
+export const ChartMenuContext = createContext(null)
+
+/**
  * What Compare offers, as production's chart Compare does ("Compare with"
  * 1 hour ago / 1 day ago / 1 week ago; docs/alerts/reference/production.md
  * §15.3). These are not timeRange's COMPARE_OPTIONS (Explore's toolbar, which

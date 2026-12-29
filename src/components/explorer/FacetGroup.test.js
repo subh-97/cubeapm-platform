@@ -173,3 +173,17 @@ test('it draws what the original drew', () => {
     assert.equal(head + body + '</div>', was, `${selected.length} ticked`)
   }
 })
+
+test('a figure that is not a count of rows is printed by whoever knows its unit', () => {
+  const counts = out => [...out.matchAll(/facet-opt-count">([^<]*)</g)].map(m => m[1])
+  assert.deepEqual(counts(html(<FacetGroup title="Functions" options={OPTIONS} onToggle={noop} formatCount={n => `${n} ms`} />)), ['18 ms', '55 ms', '1204 ms'])
+  assert.deepEqual(counts(html(<FacetGroup title="Functions" options={OPTIONS} onToggle={noop} />)), ['18', '55', '1,204'])
+})
+
+test('a breakdown is the same rows with nothing to tick and nothing said to be selected', () => {
+  const out = html(<FacetGroup title="Functions" options={OPTIONS} readOnly />)
+  assert.doesNotMatch(out, /type="checkbox"|<label|selected|Clear/)
+  assert.match(out, /3 total</)
+  assert.equal(out.match(/class="facet-opt is-static"/g).length, 3)
+  assert.match(out, /placeholder="search/, 'and it can still be searched')
+})

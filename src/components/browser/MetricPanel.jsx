@@ -21,17 +21,25 @@ import './browser-metrics.css'
  *                 choice carries from one metric tab to the next
  *   noun          what a row is ('routes'), for the search's wording
  *   search, onSearch   the table search
+ *   searchPlaceholder  its prompt, where it looks in more than the rows' names
+ *                 ('Search locations or exceptions…'); 'Search <noun>…' by default
  *   shown, total  the rows the search kept and the rows it searched, for the
  *                 "12 of 14 routes" under the field while something is typed
- *   graph, table  the two bodies; only the one in view is mounted
+ *   graph, table  the two bodies; only the one in view is mounted. A list with
+ *                 no chart of its own leaves `graph` out: the head then names it
+ *                 with `title` where the switch would be, and it is always the
+ *                 table, whatever `view` says
  */
-export default function MetricPanel({ title, menuColumns, view, onView, noun, search, onSearch, shown, total, graph, table }) {
-  const isGraph = view !== 'table'
+export default function MetricPanel({ title, menuColumns, view, onView, noun, search, onSearch, searchPlaceholder = `Search ${noun}…`, shown, total, graph, table }) {
+  const hasGraph = graph !== undefined
+  const isGraph = hasGraph && view !== 'table'
   return (
     <div className="panel">
       <div className="panel-head is-divided red-table-head">
         <div className="panel-head-left red-head-left">
-          <ViewToggle view={isGraph ? 'graph' : 'table'} setView={onView} ariaLabel={`Show ${noun} as`} />
+          {hasGraph
+            ? <ViewToggle view={isGraph ? 'graph' : 'table'} setView={onView} ariaLabel={`Show ${noun} as`} />
+            : title}
         </div>
         {!isGraph && <CardMenu kind="table" title={title} columns={menuColumns} />}
       </div>
@@ -42,8 +50,8 @@ export default function MetricPanel({ title, menuColumns, view, onView, noun, se
             <input
               type="search"
               className="red-table-search"
-              placeholder={`Search ${noun}…`}
-              aria-label={`Search ${noun}`}
+              placeholder={searchPlaceholder}
+              aria-label={searchPlaceholder.replace(/…$/, '')}
               value={search}
               onChange={e => onSearch(e.target.value)}
             />

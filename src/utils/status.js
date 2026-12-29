@@ -71,6 +71,34 @@ export const statusForDbLoad = loadPerVcpu => atLeast(loadPerVcpu, PG_THRESHOLDS
 export const statusForBlocked = peakBlocked => atLeast(peakBlocked, PG_THRESHOLDS.blockedSessions)
 export const statusForIdleTxn = seconds => atLeast(seconds, PG_THRESHOLDS.idleTxnSec)
 
+// A synthetic monitor's state (docs/monitors/DESIGN.md 5.4). `unhealthy` is
+// production's word for an address that answered, with a status code the
+// monitor does not accept, so it warns. Paused, and a monitor no check has
+// answered for yet, say nothing.
+const MONITOR_STATUS = new Map([['up', STATUS.healthy], ['unhealthy', STATUS.warning], ['down', STATUS.critical]])
+export const statusForMonitor = state => MONITOR_STATUS.get(state) ?? STATUS.neutral
+
+// How much of an SLO's error budget is spent, in percent. Three quarters gone
+// is the last point there is still something to do about it; at 100 the target
+// is missed, whatever is left of the period.
+export const SLO_THRESHOLDS = Object.freeze({
+  budgetSpentPct: Object.freeze({ warn: 75, critical: 100 }),
+})
+export const statusForBudgetSpent = pct => atLeast(pct, SLO_THRESHOLDS.budgetSpentPct)
+
+// The Mobile page's scales, a device's and not a server's, so they stand apart
+// from THRESHOLDS as the web vitals do. Crashes and ANRs are per 100 sessions.
+// HTTP errors allow more than errorRatePct does: a phone also counts the calls
+// its own network dropped, which no server ever saw.
+export const MOBILE_THRESHOLDS = Object.freeze({
+  crashRatePct: Object.freeze({ warn: 1, critical: 4 }),
+  anrRatePct: Object.freeze({ warn: 0.5, critical: 2.5 }),
+  httpErrorPct: Object.freeze({ warn: 3, critical: 8 }),
+})
+export const statusForCrashRate = pct => atLeast(pct, MOBILE_THRESHOLDS.crashRatePct)
+export const statusForAnrRate = pct => atLeast(pct, MOBILE_THRESHOLDS.anrRatePct)
+export const statusForMobileHttpErrors = pct => atLeast(pct, MOBILE_THRESHOLDS.httpErrorPct)
+
 /**
  * Google's Core Web Vitals bands, in the units the Browser page reads them in:
  * LCP and INP in milliseconds, CLS unitless. At or under `good` is good, over

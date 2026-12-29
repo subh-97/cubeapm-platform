@@ -17,6 +17,10 @@ import {
 } from './alerts'
 import { engineCacheSize, clearEngineCache, NEEDS_CLOSING_PIPE } from './alertsEngine'
 import { tiersOf } from '@/utils/alerts/condition'
+import { MONITORS, MONITORS_NOW, monitorRuns, pausedMonitor, revisedMonitor, setLiveMonitors } from './monitors'
+import { BURNS, burnRate } from './slo'
+import { findEndpoint } from './endpoints'
+import { targetFor } from '@/utils/slo/targets'
 
 const NOW = Math.floor(BASE_TIME.getTime() / 1000)
 const state = alertsSeed()
@@ -45,6 +49,7 @@ test('the seed is production-shaped, and production\'s own rules keep their ids'
   for (const id of [426, 427, 428, 432, 433]) assert.ok(state.rules.some(r => r.id === id), `synthetic rule ${id}`)
   assert.equal(state.rules.find(r => r.id === 426).query, 'max(cube_synthetic_monitor{id="15"}) by (id, group, name) == 0', 'stored verbatim')
   assert.equal(state.receiverGroups.find(g => g.id === 7).name, 'Payments on-call (demo)')
+  assert.ok(ruleHistory(state.rules.find(r => r.id === 426), state).intervals.every(iv => iv.state === 'ok' || iv.state === 'inactive'), 'the docs site has answered throughout')
   for (const r of state.rules) {
     for (const key of ['id', 'name', 'datasource', 'kind', 'query', 'query2', 'interval', 'duration', 'repeatInterval', 'groupingDisable', 'labels', 'annotations', 'config', 'receiver', 'mute', 'status', 'permission', 'readonly']) {
       assert.ok(key in r, `${r.id} has ${key}`)
@@ -298,10 +303,91 @@ test('a query no profile describes is previewed, and saved, through the engine',
   assert.deepEqual(logs.series, [])
 })
 
-test('rules SLOs generate are read-only, paired fast and slow, and follow the SLO\'s switch', () => {
-  const gen = sloRules(state.slos)
-  assert.deepEqual(gen.map(r => [r.id, r.labels.speed, r.labels.severity ?? null, r.readonly]), [[9011, 'fast', 'critical', true], [9012, 'slow', null, true]])
-  assert.deepEqual(sloRules(state.slos.map(s => ({ ...s, alertsEnabled: false }))), [])
+test('rules SLOs generate are read-only, paired fast and slow per objective, and follow the SLO\'s switch', () => {
+  const gen = sloRules(state.slos, state.sloTargets)
+  assert.deepEqual(gen.map(r => [r.id, r.labels.objective, r.labels.speed, r.labels.severity ?? null, r.readonly]), [
+    [9011, 'error', 'fast', 'critical', true], [9012, 'error', 'slow', null, true],
+    [9013, 'latency', 'fast', 'critical', true], [9014, 'latency', 'slow', null, true],
+  ])
+  assert.equal(gen[0].name, 'payment-service POST /v1/payments error budget burning fast')
+  assert.match(gen[0].query, /slo_error_budget_burn_rate\{slo_id="1", window=~"1h\|5m"\}.*> 14\.4$/)
+  assert.match(gen[2].query, /slo_latency_budget_burn_rate\{slo_id="1"/)
+  assert.match(gen[0].annotations.summary, /its 0\.1% error budget 14\.4× too fast/)
+  assert.deepEqual(sloRules(state.slos.map(s => ({ ...s, alertsEnabled: false })), state.sloTargets), [])
+  // An objective left out of the SLO has no budget to burn, so no rules.
+  const errorOnly = state.slos.map(s => ({ ...s, slowEnabled: false, slowExcluded: true }))
+  assert.deepEqual(sloRules(errorOnly, state.sloTargets).map(r => r.id), [9011, 9012])
+  // One without a target of its own is judged, and named, by the one it inherits.
+  const inherited = state.slos.map(s => ({ ...s, errorEnabled: false, errorBudget: null }))
+  assert.match(sloRules(inherited, state.sloTargets)[0].annotations.summary, /its 1% error budget/, 'payment-service\'s own default')
+})
+
+test('a burn-rate rule reads the figure the SLO page prints, and re-reads it when its target moves', () => {
+  assert.deepEqual([9011, 9012, 9013, 9014].map(id => worst(byId.get(id))), ['critical', 'warning', 'ok', 'ok'])
+  for (const id of [9011, 9012]) {
+    const def = defs.find(r => r.id === id)
+    assert.ok(ruleHistory(def, state).intervals.every(iv => iv.state !== 'firing' || iv.start > NOW - 3 * 3600), `${id} did not fire three hours before`)
+    const b = BURNS.find(x => x.speed === def.labels.speed)
+    const { error } = targetFor('payment-service', 'POST /v1/payments', state)
+    const [s] = bindingFor(def, state).series
+    for (const t of [ALERTS_NOW, ALERTS_NOW - 600, ALERTS_NOW - 7200]) {
+      assert.equal(s.valueAt(t), burnRate(findEndpoint('payment-service', 'POST /v1/payments'), 'error', error, t + 60, b.long, b.short))
+    }
+  }
+  const at = sloEdit => { const next = { ...state, ...sloEdit }; return evaluateRules(ruleDefsFor(next), next).find(r => r.id === 9011) }
+  const looser = at({ slos: state.slos.map(s => (s.id === 1 ? { ...s, errorBudget: 1 } : s)) })
+  assert.equal(worst(looser), 'ok', 'at a budget of 1% nothing is burning fast')
+  // Inheriting, it is the service's default that decides: a changed default is a changed rule.
+  const own = { errorEnabled: false, errorBudget: null }
+  const slos = state.slos.map(s => (s.id === 1 ? { ...s, ...own } : s))
+  assert.equal(worst(at({ slos })), 'ok')
+  const tighter = state.sloTargets.map(t => (t.id === 'payment-service' ? { ...t, errorBudget: 0.1 } : t))
+  assert.equal(worst(at({ slos, sloTargets: tighter })), 'critical')
+})
+
+test('a monitor\'s rule says what the monitor says, however its query names it, and hears of every edit', () => {
+  const down = (id, query) => ({
+    id, name: `on ${query}`, datasource: 'prometheus', kind: 'static', status: 'ACTIVE', interval: 60, duration: 120,
+    query: `${query} == ${/_error/.test(query) ? 1 : 0}`, query2: '', labels: { group: 'Default Group', severity: 'critical' }, config: {},
+  })
+  const byMonitor = down(3001, 'max(cube_synthetic_monitor{id="20"}) by (id, group, name)')
+  const byGroup = down(3002, 'max(cube_synthetic_monitor{group="Cubedemo Shop"}) by (name)')
+  const noAnswer = down(3003, 'max(cube_synthetic_monitor_error{id="20"}) by (id, group, name)')
+  const read = (monitors) => {
+    setLiveMonitors(monitors)
+    clearEngineCache()
+    const ctx = { ...state, monitors }
+    return evaluateRules([byMonitor, byGroup, noAnswer], ctx).map(r => [worst(r), r.seriesCount])
+  }
+  const twenty = MONITORS.find(m => m.id === 20)
+  const but = m => MONITORS.flatMap(x => (x.id !== 20 ? [x] : m ? [m] : []))
+  try {
+    // Nine fixed monitors and one that is paused: the shop's group is five, four checked.
+    const [one, group, answers] = read(MONITORS)
+    assert.deepEqual([one, answers], [['critical', 1], ['ok', 1]], 'it answers, with a code it does not accept')
+    assert.equal(group[0], 'critical')
+    const fired = ruleHistory(byMonitor, { ...state, monitors: MONITORS }).intervals.at(-1)
+    const failing = monitorRuns(twenty, NOW - 3600, NOW).at(-1)
+    assert.equal(failing.state, 'unhealthy')
+    assert.equal(fired.start - failing.start, 120, 'it fires once the wait is over')
+
+    const accepting = read(but(revisedMonitor(twenty, { ...twenty, success_codes_regex: '200|503' }, MONITORS_NOW)))
+    assert.deepEqual(accepting.map(r => r[0]), ['ok', 'ok', 'ok'])
+
+    const unanswered = read(but(revisedMonitor(twenty, { ...twenty, url: 'https://payment.invalid' }, MONITORS_NOW - 300)))
+    assert.equal(unanswered[2][0], 'critical', 'an address that no longer resolves gets no answer')
+
+    const paused = but(pausedMonitor(twenty, MONITORS_NOW - 300))
+    assert.deepEqual(read(paused).map(r => r[0]), ['ok', 'ok', 'ok'])
+    const kept = ruleHistory(byMonitor, { ...state, monitors: paused }).intervals.filter(iv => iv.state === 'firing')
+    assert.equal(kept.length, 1, 'pausing does not unsay what was checked')
+
+    const [gone, left] = read(but(null))
+    assert.deepEqual([gone, left[0]], [['nodata', 0], 'ok'])
+  } finally {
+    setLiveMonitors(MONITORS)
+    clearEngineCache()
+  }
 })
 
 test('a rule the editor makes from a service card binds to that service', () => {

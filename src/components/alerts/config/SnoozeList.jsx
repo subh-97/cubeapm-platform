@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { BellOff, CalendarClock } from 'lucide-react'
 import UndoMessage from '@/components/alerts/shared/UndoMessage'
+import { undoNote } from '@/components/alerts/shared/undoNote'
 import { changeRule } from '@/components/alerts/list/ruleActions'
 import { formatElapsed, durationWords, displayName } from '@/utils/alerts/describe'
 import { snoozeRows, dayClock } from '@/utils/alerts/configViews'
@@ -23,7 +24,7 @@ export default function SnoozeList({ views, actions, nowSec, setToast }) {
   const rows = snoozeRows(views)
   const end = (row) => {
     const { text, undo } = changeRule(actions, row.view, { kind: 'unsnooze', snooze: row.snooze }, nowSec)
-    setToast?.(undo ? <UndoMessage text={text} onUndo={() => { undo(); setToast?.(null) }} /> : text)
+    setToast?.(undo ? <UndoMessage text={text} onUndo={() => setToast?.(undoNote(undo()))} /> : text)
   }
   return (
     <section className="cfg-section" aria-labelledby="cfg-snoozes-title">

@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
-import { formatNumber, formatValue, formatThreshold, formatElapsed, formatDuration, multipleText, sinceText } from '@/utils/alerts/describe'
+import { formatNumber, formatValue, formatThreshold, formatElapsed, formatDuration, multipleText, sinceText, tierWhen } from '@/utils/alerts/describe'
 import { formatDelta } from '@/utils/explore/format'
 import { previousPeriodText } from '@/utils/errorsPage'
 import RuleChart from './RuleChart'
-import { clockText, crossedTier, tierNumber, incidentsStarted, sendCounts, recentEvents, seriesName } from './rulePage'
+import { clockText, crossedTier, tierNumber, incidentsStarted, sendCounts, recentEvents, seriesName, stretchesToNow } from './rulePage'
 import ScoreFigure from '@/components/shared/ScoreFigure'
 
 // The headline figure's unit, beside it in small type (the kpi-card's .unit).
@@ -48,7 +48,9 @@ export default function RuleOverview({
   const isolated = selected != null && headline?.name === selected ? headline : null
   const reading = isolated ? { ...view, value: isolated.value, severity: isolated.severity } : view
   const crossed = crossedTier(reading)
-  const threshold = crossed ? formatThreshold(view, tierNumber(crossed.tier)) : null
+  // Against the threshold as a multiple of it, or, where there is none (nothing
+  // read, or a threshold of 0), the condition the reading is held to.
+  const held = crossed && view.kind !== 'anomaly' ? tierWhen(view, crossed.severity, crossed.tier) : null
   const multiple = isolated
     ? (crossed && isolated.value != null && tierNumber(crossed.tier) ? multipleText({ thresholdMultiple: isolated.value / tierNumber(crossed.tier) }) : null)
     : multipleText(view)
@@ -65,15 +67,18 @@ export default function RuleOverview({
     return null
   })()
 
-  const to = Math.min(win.end, nowSec)
-  const incidents = incidentsStarted(timeline?.intervals ?? [], win.start, to)
+  const { intervals, to } = useMemo(
+    () => stretchesToNow(timeline?.intervals, view, win, nowSec),
+    [timeline, view, win, nowSec],
+  )
+  const incidents = incidentsStarted(intervals, win.start, to)
   const prevIncidents = incidentsStarted(prev?.timeline?.intervals ?? [], prev?.win?.start ?? 0, prev?.win?.end ?? 0)
   const sends = sendCounts(log, win.start, to)
   const prevSends = sendCounts(prev?.log ?? [], prev?.win?.start ?? 0, prev?.win?.end ?? 0)
 
   const events = useMemo(
-    () => recentEvents({ intervals: timeline?.intervals ?? [], log, view, from: win.start, to, limit: 8, lookups }),
-    [timeline, log, view, win.start, to, lookups],
+    () => recentEvents({ intervals, log, view, from: win.start, to, limit: 8, lookups }),
+    [intervals, log, view, win.start, to, lookups],
   )
 
   const lastFired = [...(timeline?.intervals ?? [])].reverse().find(iv => iv.state === 'firing')
@@ -85,8 +90,7 @@ export default function RuleOverview({
 
   const nowValue = reading.value != null ? formatNumber(reading.value) : '—'
   const nowSub = [
-    view.kind === 'anomaly' ? null
-      : threshold ? `${multiple ?? '—'} the ${threshold} ${crossed.severity} threshold` : null,
+    held && multiple ? `${multiple} the ${formatThreshold(view, tierNumber(crossed.tier))} ${crossed.severity} threshold` : held,
     previous != null ? `${formatValue(view, previous)} ${prevText.replace(/^the /, '')}` : null,
   ].filter(Boolean).join(' · ')
   const nowDelta = previous != null && reading.value != null ? (() => {
@@ -120,7 +124,7 @@ export default function RuleOverview({
           unit={reading.value != null ? UNIT_TEXT[view.unit] : null}
           sub={nowSub || null}
           delta={nowDelta}
-          title={view.kind === 'anomaly' ? undefined : threshold ? `Against the ${threshold} threshold` : undefined}
+          title={held ? `Against its threshold: ${held}` : undefined}
         />
         <Kpi label="Firing for" tone={view.state === 'firing' ? view.tone : null} value={firingCard.value} sub={firingCard.sub} />
         <Kpi

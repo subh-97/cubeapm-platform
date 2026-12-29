@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import {
   niceAxis, formatDecimals, fmtRedMs, fmtRedRpm, fmtRedPct, fmtLoadTime, fmtRpm2, fmtCls,
   fmtRateTick, fmtPctTick, fmtPlainTick, fmtLoadTimeTick, labelMatches, scrollTopToReveal,
-  fmtPct1, fmtPct2,
+  fmtPct1, fmtPct2, fmtBytes, fmtCompact, valueAxisProps,
 } from './chartDefaults.js'
 
 test('formatDecimals reads how many decimals a tick formatter prints', () => {
@@ -34,6 +34,19 @@ test('without a precision it keeps the steps Explore has always drawn', () => {
   assert.deepEqual(niceAxis(9.6).ticks, [0, 2.5, 5, 7.5, 10])
   assert.deepEqual(niceAxis(1729).ticks, [0, 500, 1000, 1500, 2000])
   assert.deepEqual(niceAxis(0).ticks, [0, 0.25, 0.5, 0.75, 1])
+})
+
+test('an axis with nothing to scale prints no label twice', () => {
+  const { top, ticks } = niceAxis(0)
+  const labels = format => ticks.map(valueAxisProps({ format, maxValue: top, domain: [0, top] }).tickFormatter)
+  assert.deepEqual(labels(v => fmtLoadTimeTick(v, top)), ['0 ms', '', '', '', '1 ms'])
+  assert.deepEqual(labels(fmtBytes), ['0', '', '', '', '1'])
+  // A format that can say a quarter says all five, as it always has.
+  assert.deepEqual(labels(fmtCompact), ['0', '0.25', '0.5', '0.75', '1'])
+  assert.deepEqual(labels(fmtPctTick), ['0%', '0.25%', '0.5%', '0.75%', '1%'])
+  // Any other axis is labelled by its own format and nothing else.
+  assert.equal(valueAxisProps({ format: fmtRedMs, maxValue: 1 }).tickFormatter, fmtRedMs)
+  assert.equal(valueAxisProps({ format: fmtRedMs, maxValue: 4, domain: [0, 4] }).tickFormatter, fmtRedMs)
 })
 
 test('the RED formatters print what the service page always has', () => {

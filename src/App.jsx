@@ -24,15 +24,23 @@ import { BROWSER_APPS, BROWSER_SOURCE_MAP_SEED } from '@/data/browser'
 import { TIME_PRESETS, DEFAULT_PRESET, rangeLabel } from '@/utils/timeRange'
 import { filtersToChips } from '@/utils/tracesHandoff'
 import { useTheme } from '@/hooks/useTheme'
-import { parseRoute, canonicalUrl, routeUrl, serviceUrl, traceUrl, alertEditorUrl, pgUrl, DEFAULT_SERVICE_TAB } from '@/utils/route'
+import {
+  parseRoute, canonicalUrl, routeUrl, serviceUrl, traceUrl, alertEditorUrl, alertRuleUrl, pgUrl, infraUrl, monitorUrl,
+  DEFAULT_SERVICE_TAB,
+} from '@/utils/route'
 import { requestLeave } from '@/utils/leaveGuard'
 import { ServiceAlertsPanel } from '@/components/alerts/service/ServiceAlerts'
 import { traceViewFor } from '@/data/traceResolvers'
 import { MOBILE_TRACES_SOURCE } from '@/utils/explorerSources'
-import { BROWSER_PATH, parseBrowserSearch } from '@/utils/browserUrl'
+import { BROWSER_PATH, browserUrl, parseBrowserSearch } from '@/utils/browserUrl'
+import { MOBILE_PATH, mobileUrl } from '@/utils/mobileUrl'
+import { profilePageUrl, profilesOfUrl } from '@/utils/profilesUrl'
+import { sloUrl } from '@/utils/slo/sloUrl'
+import { alertsStore } from '@/utils/alerts/store'
 import { trapTab } from '@/utils/focusTrap'
 
 import AlertsPageSkeleton from '@/components/alerts/AlertsPageSkeleton'
+import MobilePageSkeleton from '@/components/mobile/MobilePageSkeleton'
 
 // The Alerts pages load on their own (docs/alerts/PLAN.md, P7): about 240 kB
 // that no other page needs stays out of the main bundle, and a page that
@@ -46,6 +54,27 @@ const AlertTemplatesView = lazy(() => import('@/pages/AlertTemplatesView'))
 const DashboardsView = lazy(() => import('@/pages/DashboardsView'))
 const DashboardView = lazy(() => import('@/pages/DashboardView'))
 const DashboardEditorView = lazy(() => import('@/pages/DashboardEditorView'))
+// So do Monitors, Profiles, Mobile and SLO: each brings data and drawing of its
+// own that no other page needs.
+const MonitorsView = lazy(() => import('@/pages/MonitorsView'))
+const MonitorView = lazy(() => import('@/pages/MonitorView'))
+const MonitorEditorView = lazy(() => import('@/pages/MonitorEditorView'))
+const ProfilesView = lazy(() => import('@/pages/ProfilesView'))
+const ProfileView = lazy(() => import('@/pages/ProfileView'))
+const ProfileDiffView = lazy(() => import('@/pages/ProfileDiffView'))
+const MobileView = lazy(() => import('@/pages/MobileView'))
+const SloView = lazy(() => import('@/pages/SloView'))
+
+// Made as the app loads, and not by whichever page asks first. The store tells
+// Explore which monitors there are now, the viewer's own included, so a reload
+// on Explore has to have it. And its rules read the services' figures, whose
+// noise services.js hands out in the order they are first built: made on
+// demand, a chart would wiggle differently after a visit to Alerts than before.
+alertsStore()
+
+// The wait for a Profiles page. Written out rather than in a class: this is on
+// screen exactly while the section's stylesheet is still loading.
+const PAGE_WAIT = { padding: 48, textAlign: 'center', color: 'var(--text-muted)', fontSize: 12 }
 
 function getInfraNavItems() {
   const items = []
@@ -107,6 +136,7 @@ export default function App() {
   ))
   const [logsQuery, setLogsQuery] = useState(null)
   const [tracesQuery, setTracesQuery] = useState(null)
+  const [mtracesQuery, setMtracesQuery] = useState(null)
   const [exploreIncoming, setExploreIncoming] = useState(null)
   const [errorsIncoming, setErrorsIncoming] = useState(null)
   const [alertIncoming, setAlertIncoming] = useState(null)
@@ -118,7 +148,6 @@ export default function App() {
   const [timeRange, setTimeRange] = useState({ kind: 'preset', value: DEFAULT_PRESET })
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState(null)
-  const [serviceEndpoint, setServiceEndpoint] = useState('')
   // Which side the service page's Errors tab shows. Held here, not in the tab,
   // so a link that names one (the Errors drawer's "Open service" on a Client
   // group) lands on it even when the tab is already mounted.
@@ -128,11 +157,15 @@ export default function App() {
   // What a link asked for, whatever kind of resource that source drills into.
   const [infraResource, setInfraResource] = useState(null)
   const [infraExpanded, setInfraExpanded] = useState({})
-  // PostgreSQL is the one Infra source whose place is in the URL
-  // (docs/query-insights/DESIGN.md D12): on its paths it is the source, and
-  // its instance, tab and query come from the path.
+  // Three Infra sources have their place in the URL. PostgreSQL's is a path
+  // (docs/query-insights/DESIGN.md D12): on it, it is the source, and its
+  // instance, tab and query come from the path. Kafka's and Nginx's is
+  // production's query string, /infrastructure?tab=kafka&section=…
+  // (docs/infra/DESIGN-kafka-nginx.md 4).
   const pgRoute = route.view === 'infra' ? route.pg ?? null : null
-  const activeInfraSource = pgRoute ? 'postgres' : infraSource
+  const infraRoute = route.view === 'infra' ? route.infra ?? null : null
+  const infraPlaced = infraRoute != null
+  const activeInfraSource = pgRoute ? 'postgres' : infraRoute?.source ?? infraSource
   const [hiddenNavItems, setHiddenNavItems] = useState(() => new Set())
   // The Browser page's settings, held here because the drawer that edits them
   // is unmounted whenever it closes. Path patterns start empty, as production's
@@ -144,14 +177,22 @@ export default function App() {
 
   // The service page remembers where it was left: APM in the sidebar reopens
   // it, picking another service keeps the tab, and the settings drawer still
-  // names that service on other pages.
+  // names that service on other pages. The endpoint is in the address only on
+  // the Detail tab, so the one that was open there is kept here too, for coming
+  // back to the tab. It is that service's own: another one starts on its first.
   const [lastService, setLastService] = useState(() => ({
     id: route.serviceId ?? services[0].id,
     tab: route.serviceSubTab ?? DEFAULT_SERVICE_TAB,
+    endpoint: route.serviceEndpoint ?? '',
   }))
   useEffect(() => {
-    if (route.view === 'service') setLastService({ id: route.serviceId, tab: route.serviceSubTab })
-  }, [route.view, route.serviceId, route.serviceSubTab])
+    if (route.view !== 'service') return
+    setLastService(last => ({
+      id: route.serviceId,
+      tab: route.serviceSubTab,
+      endpoint: route.serviceSubTab === 'detail' ? route.serviceEndpoint : last.id === route.serviceId ? last.endpoint : '',
+    }))
+  }, [route.view, route.serviceId, route.serviceSubTab, route.serviceEndpoint])
   const serviceId = route.serviceId ?? lastService.id
   const serviceSubTab = route.serviceSubTab ?? lastService.tab
   const traceId = route.traceId ?? ''
@@ -184,6 +225,16 @@ export default function App() {
     if (view === 'browser') setLastBrowserSearch(location.search)
   }, [view, location.search])
 
+  // Mobile too, and for the same reason.
+  const [lastMobileSearch, setLastMobileSearch] = useState(() => {
+    if (view === 'mobile') return location.search
+    const url = traceFrom?.view === 'mobile' ? traceFrom.url : ''
+    return url.startsWith(`${MOBILE_PATH}?`) ? url.slice(MOBILE_PATH.length) : ''
+  })
+  useEffect(() => {
+    if (view === 'mobile') setLastMobileSearch(location.search)
+  }, [view, location.search])
+
   // Pushing the URL you are already on would add an entry Back steps through
   // for nothing.
   const go = useCallback((url) => {
@@ -192,21 +243,35 @@ export default function App() {
 
   // A page, by name. Already on it, nothing happens: its own query string (the
   // Errors page's filters) stays, and Back gets no entry for the click.
-  // Browser reopens the screen it was left on; a first visit is the bare path,
-  // which the page corrects in place to the app it opens on.
+  // Browser and Mobile reopen the screen they were left on; a first visit is
+  // the bare path, which the page corrects in place to the app it opens on.
   const showView = useCallback((v) => {
-    if (v === 'service') return go(serviceUrl(lastService.id, lastService.tab))
+    if (v === 'service') return go(serviceUrl(lastService.id, lastService.tab, lastService.endpoint))
     if (v === 'browser') {
       if (location.pathname !== BROWSER_PATH) navigate(BROWSER_PATH + lastBrowserSearch)
       return
     }
+    if (v === 'mobile') {
+      if (location.pathname !== MOBILE_PATH) navigate(MOBILE_PATH + lastMobileSearch)
+      return
+    }
+    // Kafka and Nginx are on Infrastructure's own path, so the path alone
+    // cannot tell them from the page being asked for.
+    if (v === 'infra' && infraPlaced) return go(routeUrl({ view: 'infra' }))
     const url = routeUrl({ view: v })
     if (location.pathname !== url) navigate(url)
-  }, [go, lastService, lastBrowserSearch, location.pathname, navigate])
+  }, [go, lastService, lastBrowserSearch, lastMobileSearch, infraPlaced, location.pathname, navigate])
 
   const setServiceSubTab = useCallback((tab) => {
-    go(serviceUrl(serviceId, tab))
-  }, [go, serviceId])
+    go(serviceUrl(serviceId, tab, lastService.id === serviceId ? lastService.endpoint : ''))
+  }, [go, serviceId, lastService])
+
+  // The Detail tab's Endpoint picker. In place, as every filter that lives in
+  // an address is: Back leaves the tab, not the last endpoint looked at.
+  const setServiceEndpoint = useCallback((endpoint) => {
+    const url = serviceUrl(serviceId, 'detail', endpoint)
+    if (url !== currentUrl) navigate(url, { replace: true })
+  }, [serviceId, currentUrl, navigate])
 
   // The datasource travels in the URL beside the id, so a reload or a pasted
   // link looks the id up in the same store the click did.
@@ -216,12 +281,14 @@ export default function App() {
   }, [go])
 
   // A trace opened by a page that wants its trail to lead back to it rather
-  // than to Traces — the Browser page. `origin` is { view, label, url, state }
-  // (see traceFrom). A function of its own rather than a second argument to
-  // openTrace, so openTrace stays the one-id call every other page makes.
+  // than to Traces — Browser, Mobile, Profiles. `origin` is { view, label, url,
+  // state } (see traceFrom), and `datasource` when the trace is not a backend
+  // one: Mobile's are looked up among the phones' requests. A function of its
+  // own rather than a second argument to openTrace, so openTrace stays the
+  // one-id call every other page makes.
   const openTraceFrom = useCallback((id, origin) => {
-    const url = traceUrl(id)
-    if (!origin || typeof origin.url !== 'string') return openTrace(id)
+    const url = traceUrl(id, origin?.datasource)
+    if (!origin || typeof origin.url !== 'string') return openTrace(id, origin?.datasource)
     const from = { view: origin.view, label: origin.label, url: origin.url, state: origin.state }
     if (url !== currentUrl) navigate(url, { state: { from } })
     setSettingsOpen(false)
@@ -232,6 +299,12 @@ export default function App() {
   const leaveTrace = useCallback(() => {
     if (traceFrom) navigate(traceFrom.url, { state: traceFrom.state })
   }, [traceFrom, navigate])
+
+  // Which tab an open trace is on, kept in its history entry beside the page it
+  // was opened from, so Back from what the tab led to returns to the tab.
+  const setTraceTab = useCallback((tab) => {
+    navigate(currentUrl, { replace: true, state: { ...location.state, traceTab: tab } })
+  }, [currentUrl, location.state, navigate])
 
   // The Browser page's settings drawer, opened on one of its tabs - the error
   // modal's "Open Source Maps settings" lands on Source Maps.
@@ -280,10 +353,21 @@ export default function App() {
       setSettingsOpen(false)
       return
     }
+    if (link.view === 'mtraces') {
+      // Mobile Traces, filtered: as a link into Traces is, in this page's
+      // own fields.
+      const chips = filtersToChips(link.filters)
+      if (chips.length) setMtracesQuery({ chips })
+      showView('mtraces')
+      setSettingsOpen(false)
+      return
+    }
     if (link.view === 'service') {
-      setServiceEndpoint(link.endpoint ?? '')
+      // The endpoint rides in the address on the Detail tab. A link to another
+      // tab can name one too, and it is what the Detail tab opens on from there.
+      setLastService({ id: link.serviceId, tab: link.subTab ?? DEFAULT_SERVICE_TAB, endpoint: link.endpoint ?? '' })
       setServiceErrorsSide(link.errorsSide === 'client' ? 'client' : 'server')
-      go(serviceUrl(link.serviceId, link.subTab))
+      go(serviceUrl(link.serviceId, link.subTab, link.endpoint))
       return
     }
     if (link.view === 'alertEditor') {
@@ -298,6 +382,22 @@ export default function App() {
       // The payload travels whole; Explore reads it once and says so.
       setExploreIncoming({ ...link, nonce: ++exploreNonce })
       showView('explore')
+      setSettingsOpen(false)
+      return
+    }
+    // Pages whose whole state is their address: the link is one.
+    const address = link.view === 'monitor' ? monitorUrl(link.monitorId)
+      : link.view === 'alertRule' ? alertRuleUrl(link.ruleId)
+        : link.view === 'browser' ? browserUrl({ service: link.service, tab: link.tab })
+          : link.view === 'profiles' ? profilesOfUrl(link)
+            : link.view === 'profile' ? profilePageUrl(link.id, { trace_id: link.traceId })
+              : link.view === 'mobile' ? mobileUrl(link)
+                : link.view === 'slo' ? sloUrl(link)
+                  : link.view === 'infra' && (link.source === 'kafka' || link.source === 'nginx')
+                    ? infraUrl({ source: link.source, section: link.resource, section2: link.topic })
+                    : null
+    if (address) {
+      go(address)
       setSettingsOpen(false)
       return
     }
@@ -316,7 +416,7 @@ export default function App() {
       const known = infraHosts.some(h => h.host === link.resource)
       setInfraHost(known ? link.resource : null)
       setInfraResource(link.resource ?? null)
-      showView('infra')
+      go(routeUrl({ view: 'infra' }))
     }
   }, [openTrace, go, showView, navigate])
 
@@ -333,13 +433,23 @@ export default function App() {
     showView('logs')
   }, [showView])
 
-  // Picking another service keeps the tab you are on, as the production app does.
+  // Picking another service keeps the tab you are on, as the production app
+  // does, and not the endpoint, which was the other one's.
   const selectService = useCallback((id) => {
     setServiceErrorsSide('server')
-    go(serviceUrl(id, serviceSubTab))
+    go(serviceUrl(id, serviceSubTab, id === lastService.id ? lastService.endpoint : ''))
     setSettingsOpen(false)
     setSettingsTab(null)
-  }, [go, serviceSubTab])
+  }, [go, serviceSubTab, lastService])
+
+  // An Infra source with no address of its own, from the list on the left. Its
+  // name is held here; leaving a source that has one leaves its address too.
+  const pickInfraSource = (id) => {
+    setInfraSource(id)
+    setInfraHost(null)
+    setInfraResource(null)
+    if (pgRoute || infraPlaced) go(routeUrl({ view: 'infra' }))
+  }
 
   const goHome = useCallback(() => {
     setServiceErrorsSide('server')
@@ -415,6 +525,14 @@ export default function App() {
   const isDashboards = view === 'dashboards'
   const isDashboard = view === 'dashboard'
   const isDashboardEditor = view === 'dashboardEditor'
+  const isMonitors = view === 'monitors'
+  const isMonitor = view === 'monitor'
+  const isMonitorEditor = view === 'monitorEditor'
+  const isProfiles = view === 'profiles'
+  const isProfile = view === 'profile'
+  const isProfileDiff = view === 'profileDiff'
+  const isMobile = view === 'mobile'
+  const isSlo = view === 'slo'
 
   return (
     <div className={`app${navCollapsed ? ' nav-collapsed' : ''}`}>
@@ -422,10 +540,10 @@ export default function App() {
       <Sidebar
         navCollapsed={navCollapsed}
         setNavCollapsed={setNavCollapsed}
-        // A trace opened from Browser belongs to Browser, so that item stays
-        // lit while you are in it, as Traces does for its own; a mobile trace
-        // is the trace view under another list, so the sidebar is told which
-        // one to keep lit.
+        // A trace opened from Browser, Mobile or Profiles belongs to that
+        // page, so its item stays lit while you are in it, as Traces does for
+        // its own; a mobile trace is the trace view under another list, so the
+        // sidebar is told which one to keep lit.
         view={traceFrom?.view ?? (isTrace && traceDatasource === 'mobile' ? 'mtrace' : view)}
         goHome={guardedGoHome}
         setView={guardedShowView}
@@ -437,8 +555,10 @@ export default function App() {
       <MainRegion
         // A new page is a new path in the address's one spelling: correcting
         // / to /home is not one, and neither is a query string changing (Logs,
-        // Traces and Errors rewrite theirs as you type).
-        page={targetUrl.split('?')[0]}
+        // Traces and Errors rewrite theirs as you type). Kafka and Nginx are
+        // the exception: a cluster is another page there, on the same path, and
+        // the link that opened it goes away with the page it was on.
+        page={infraPlaced ? targetUrl : targetUrl.split('?')[0]}
       >
         <div className={`surface-card${isInfra ? ' svc-view' : ''}`}>
           {isInfra && (
@@ -449,24 +569,28 @@ export default function App() {
                   const open = !!infraExpanded[s.id]
                   return (
                     <div key={s.id}>
-                      <div
+                      <button
+                        type="button"
                         className="svc-sidebar-item group-head"
+                        aria-expanded={open}
                         onClick={() => setInfraExpanded(e => ({ ...e, [s.id]: !e[s.id] }))}
                       >
                         <InfraIcon id={s.id} />
                         <span className="svc-sidebar-name">{s.label}</span>
-                        <svg className={`svc-sidebar-group-chev${open ? ' open' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
-                      </div>
+                        <svg className={`svc-sidebar-group-chev${open ? ' open' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+                      </button>
                       {open && (
                         <div className="svc-sidebar-children">
                           {s.children.filter(c => !hiddenNavItems.has(c.id)).map(c => (
-                            <div
+                            <button
                               key={c.id}
+                              type="button"
                               className={`svc-sidebar-item svc-sidebar-child${activeInfraSource === c.id ? ' active' : ''}`}
-                              onClick={() => { setInfraSource(c.id); setInfraHost(null); setInfraResource(null); if (pgRoute) showView('infra') }}
+                              aria-current={activeInfraSource === c.id ? 'true' : undefined}
+                              onClick={() => pickInfraSource(c.id)}
                             >
                               <span className="svc-sidebar-name">{c.label}</span>
-                            </div>
+                            </button>
                           ))}
                         </div>
                       )}
@@ -476,22 +600,28 @@ export default function App() {
                 if (hiddenNavItems.has(s.id)) return null
                 const isActive = activeInfraSource === s.id
                 const count = s.id === 'host' ? infraHosts.length : s.count
-                // PostgreSQL opens on its own path; leaving it for another
-                // source leaves that path for Infrastructure's.
+                // PostgreSQL, Kafka and Nginx each open on an address.
                 const pick = s.id === 'postgres'
                   ? () => go(pgUrl())
-                  : () => { setInfraSource(s.id); setInfraHost(null); setInfraResource(null); if (pgRoute) showView('infra') }
+                  : s.id === 'kafka' || s.id === 'nginx'
+                    ? () => go(infraUrl({ source: s.id }))
+                    : () => pickInfraSource(s.id)
+                // A source with nothing connected keeps its Tab stop, so its
+                // reason is there for the keyboard as well as on hover.
                 return (
-                  <div
+                  <button
                     key={s.id}
+                    type="button"
                     className={`svc-sidebar-item${isActive ? ' active' : ''}${s.enabled ? '' : ' disabled'}`}
+                    aria-current={isActive ? 'true' : undefined}
+                    aria-disabled={s.enabled ? undefined : true}
                     onClick={s.enabled ? pick : undefined}
                     title={s.enabled ? s.label : `${s.label} - no data connected yet`}
                   >
                     <InfraIcon id={s.id} />
                     <span className="svc-sidebar-name">{s.label}</span>
                     {s.enabled && count != null && <span className="svc-sidebar-count">{count}</span>}
-                  </div>
+                  </button>
                 )
               })}
             </div>
@@ -505,7 +635,7 @@ export default function App() {
                 goHome={goHome}
                 serviceSubTab={serviceSubTab}
                 setServiceSubTab={setServiceSubTab}
-                serviceEndpoint={serviceEndpoint}
+                serviceEndpoint={route.serviceEndpoint}
                 setServiceEndpoint={setServiceEndpoint}
                 errorsSide={serviceErrorsSide}
                 onErrorsSide={setServiceErrorsSide}
@@ -531,6 +661,9 @@ export default function App() {
                 sourceMaps={browserSourceMaps}
                 onOpenSourceMaps={openBrowserSourceMaps}
                 goLogs={openLogsForTrace}
+                onOpenLink={openLink}
+                initialTab={location.state?.traceTab}
+                onTab={setTraceTab}
                 timeRange={timeRange}
                 setTimeRange={setTimeRange}
                 settingsOpen={settingsOpen}
@@ -550,7 +683,7 @@ export default function App() {
               />
             ) : isMTraces ? (
               // The Mobile Traces explorer: the same page over the mobile
-              // dataset. No incomingChip — tracesQuery is a handoff to the
+              // dataset, with a handoff of its own. tracesQuery is one to the
               // backend Traces page, written in span fields.
               <TracesView
                 key="mtraces"
@@ -558,6 +691,8 @@ export default function App() {
                 goHome={goHome} timeRange={timeRange} setTimeRange={setTimeRange} setToast={setToast}
                 onOpenLink={openMobileLink}
                 onOpenTrace={openMobileTrace}
+                incomingChip={mtracesQuery}
+                onIncomingChipApplied={() => setMtracesQuery(null)}
               />
             ) : isLogs ? (
               <LogsView
@@ -596,13 +731,17 @@ export default function App() {
               />
             ) : isInfra ? (
               <InfraView
-                key={`${activeInfraSource}:${pgRoute ? '' : infraResource ?? ''}`}
+                key={`${activeInfraSource}:${pgRoute || infraPlaced ? '' : infraResource ?? ''}`}
                 goHome={goHome}
                 source={activeInfraSource}
                 pg={pgRoute}
+                place={infraRoute}
+                onPlace={place => go(infraUrl(place))}
                 onOpenTrace={openTrace}
-                resource={infraResource}
-                selectedHost={infraHost}
+                // A host left open on another source is not this one's: a
+                // selected host is drawn before the source is looked at.
+                resource={infraPlaced ? null : infraResource}
+                selectedHost={infraPlaced ? null : infraHost}
                 setSelectedHost={setInfraHost}
                 timeRange={timeRange}
                 setTimeRange={setTimeRange}
@@ -662,6 +801,63 @@ export default function App() {
                     onOpenLink={openLink}
                   />
                 )}
+              </Suspense>
+            ) : isMonitors || isMonitor || isMonitorEditor ? (
+              <Suspense fallback={<AlertsPageSkeleton label="Loading Monitors" kind={isMonitors ? 'rows' : isMonitor ? 'rule' : 'editor'} />}>
+                {isMonitors ? (
+                  <MonitorsView
+                    goHome={goHome} timeRange={timeRange} setTimeRange={setTimeRange} setToast={setToast}
+                    onOpenLink={openLink}
+                  />
+                ) : isMonitor ? (
+                  <MonitorView
+                    // Keyed on the monitor, as a rule's page is on its rule.
+                    key={route.monitorId}
+                    monitorId={route.monitorId}
+                    goHome={goHome} timeRange={timeRange} setTimeRange={setTimeRange} setToast={setToast}
+                    onOpenLink={openLink}
+                  />
+                ) : (
+                  <MonitorEditorView
+                    key={route.monitorId ?? 'new'}
+                    monitorId={route.monitorId}
+                    goHome={goHome} setTimeRange={setTimeRange} setToast={setToast}
+                  />
+                )}
+              </Suspense>
+            ) : isProfiles || isProfile || isProfileDiff ? (
+              <Suspense fallback={<div role="status" style={PAGE_WAIT}>Loading profiles…</div>}>
+                {isProfiles ? (
+                  <ProfilesView
+                    goHome={goHome} timeRange={timeRange} setTimeRange={setTimeRange} setToast={setToast}
+                    onOpenLink={openLink}
+                    onOpenTrace={openTraceFrom}
+                  />
+                ) : isProfile ? (
+                  <ProfileView
+                    // Not keyed on the profile: Next capture changes the id
+                    // under the page, and the graph, its colours and its search
+                    // have to stay where they are.
+                    profileId={route.profileId}
+                    goHome={goHome} setTimeRange={setTimeRange} setToast={setToast}
+                    onOpenLink={openLink}
+                    onOpenTrace={openTraceFrom}
+                  />
+                ) : (
+                  <ProfileDiffView goHome={goHome} />
+                )}
+              </Suspense>
+            ) : isMobile ? (
+              <Suspense fallback={<MobilePageSkeleton />}>
+                <MobileView
+                  goHome={goHome} timeRange={timeRange} setTimeRange={setTimeRange} setToast={setToast}
+                  onOpenLink={openLink}
+                  onOpenTrace={openTraceFrom}
+                />
+              </Suspense>
+            ) : isSlo ? (
+              <Suspense fallback={<AlertsPageSkeleton label="Loading SLOs" kind="rows" />}>
+                <SloView goHome={goHome} setTimeRange={setTimeRange} setToast={setToast} onOpenLink={openLink} />
               </Suspense>
             ) : loadingIn ? (
               <HomeSkeleton />

@@ -1,0 +1,125 @@
+/* The Monitors pages (docs/monitors/DESIGN.md). Built from the platform's own
+   pieces: the page bar, .panel, SortableTable, the alert rule page's head,
+   banner and detail list, the rule editor's fields. Only what those do not
+   cover is here, and every colour is a token; a state's hue comes from
+   utils/status.js, inline or through the chip's classes. */
+
+.mon-muted { color: var(--text-muted); }
+
+/* --- The strip's legend ----------------------------------------------------- */
+.mon-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11px; color: var(--text-muted); }
+.mon-legend-key { display: inline-flex; align-items: center; gap: 5px; }
+.mon-legend-swatch { width: 10px; height: 8px; border-radius: 1px; }
+
+/* --- The list --------------------------------------------------------------- */
+.mon-panel:focus { outline: none; }
+.mon-head-words { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; min-width: 0; }
+.mon-head-words .infotip-btn { align-self: center; }
+.mon-past { margin: -3px 0 0; }
+.mon-panel-foot { padding: 11px 16px 13px; border-top: 1px solid var(--border-subtle); }
+
+/* Tighter than the platform's 16px: eight columns, one of them a strip, in the
+   width other tables give five. */
+.mon-table :is(th, td) { padding-left: 12px; padding-right: 12px; }
+.mon-table :is(th, td):first-child { padding-left: 16px; }
+.mon-table td { padding-top: 9px; padding-bottom: 9px; }
+/* The name stays while the columns beside it scroll under it, as on the SLO
+   list, so its cell has to be painted the row's own colour. */
+.mon-table tr { --mon-row: var(--card); }
+.mon-table tr[aria-level="1"] { --mon-row: color-mix(in srgb, var(--panel) 45%, var(--card)); background: var(--mon-row); }
+.mon-table tbody tr:hover { --mon-row: var(--panel-2); background: var(--mon-row); }
+.mon-table tbody tr.selected { --mon-row: var(--brand-muted); }
+/* A button's own border is as light as either wash. */
+.mon-table tr:is(.selected, :hover) .hbtn { border-color: var(--border-strong); }
+.mon-table tr > :first-child {
+  position: sticky; left: 0; z-index: 1; background: var(--mon-row);
+  box-shadow: inset -1px 0 var(--border-subtle);
+}
+/* The line between the two is the pinned cell's own, so it stays with it. */
+.mon-table tr > :nth-child(2) { border-left: 0; }
+.mon-table th:last-child, .mon-table td:last-child { width: 1px; }
+
+.mon-group { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; }
+.mon-group-name { max-width: 240px; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--text-primary); }
+.mon-group-count { font-size: 11px; color: var(--text-muted); }
+
+/* A name and its address, each cut on its own. */
+.mon-lines { display: inline-flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.35; vertical-align: middle; }
+.mon-name {
+  max-width: 260px; overflow: hidden; text-overflow: ellipsis;
+  font-weight: 500; color: var(--text-primary); text-decoration: none;
+}
+.mon-name:hover { color: var(--brand); }
+.mon-name:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 2px; }
+.mon-url {
+  max-width: 260px; overflow: hidden; text-overflow: ellipsis;
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--text-muted);
+}
+.mon-state { display: inline-flex; align-items: center; gap: 8px; }
+.mon-strip { display: block; width: 196px; }
+
+.mon-alert-btn, .mon-alert-btn.alr-menu-btn { white-space: nowrap; }
+.mon-table .mon-more { padding: 4px 6px; }
+.mon-menu-rule { flex: 1; min-width: 0; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+
+/* --- Deleting --------------------------------------------------------------- */
+.mon-delete { display: flex; flex-direction: column; gap: 10px; }
+.mon-delete-rules { list-style: none; margin: -4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+
+/* --- One monitor ------------------------------------------------------------ */
+.mon-page { display: contents; }
+/* The ways out of a monitor that is not failing, between the head and the cards. */
+.mon-page .alr-evidence { margin: 2px 0 16px; }
+/* One line: a long address is cut, its link and the details have all of it. */
+.mon-request { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.mon-request > :not(.mon-address) { flex: none; }
+.mon-request > :last-child { max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mon-request .mono { font-size: 12px; }
+.mon-address {
+  display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%;
+  color: var(--text-secondary); text-decoration: none;
+}
+.mon-address > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mon-address svg { width: 12px; height: 12px; flex: none; color: var(--text-muted); }
+.mon-address:hover { color: var(--brand); text-decoration: underline; }
+.mon-address:hover svg { color: var(--brand); }
+.mon-address:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 2px; }
+
+.mon-uptime { font-size: 12px; font-weight: 400; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.mon-uptime strong { font-weight: 600; color: var(--text-primary); }
+.mon-checks-body { padding: 2px 16px 13px; }
+.mon-ticks { display: flex; justify-content: space-between; margin-top: 6px; font-size: 10.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.mon-checks-foot {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px;
+  margin-top: 10px; font-size: 12px; color: var(--text-secondary);
+}
+
+.mon-columns { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+/* Nothing opens from an incident, so its row offers nothing to press. */
+.mon-incidents tbody tr { cursor: default; }
+.mon-incidents tbody tr:hover { background: none; }
+/* Beside the incidents the labels stand over their values, which leaves an
+   address the width it needs; under them there is room for both. */
+.alr-dl.mon-dl { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 0 16px 15px; font-size: 12.5px; }
+.mon-dl dd + dt { margin-top: 9px; }
+.mon-dl .mono { font-size: 11.5px; }
+@media (max-width: 1100px) {
+  .mon-columns { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .alr-dl.mon-dl { grid-template-columns: 130px minmax(0, 1fr); gap: 8px 16px; }
+  .mon-dl dd + dt { margin-top: 0; }
+}
+
+/* --- The form --------------------------------------------------------------- */
+.mon-form-page { display: contents; }
+/* Named with the class it shares, which spaces a head too: with one class each,
+   the stylesheet loaded last would decide. */
+.alr-head.mon-form-head { margin-bottom: 14px; }
+.mon-form { max-width: 760px; }
+.mon-form .ae-input.wide { max-width: none; }
+.mon-form ::placeholder { color: var(--text-muted); opacity: 1; }
+.mon-form-fields { display: flex; flex-direction: column; gap: 18px; padding: 18px; }
+.mon-headers { display: flex; flex-direction: column; gap: 8px; }
+.mon-header-row .mon-header-value { flex: 1 1 200px; max-width: 300px; }
+.mon-header-problem { flex-basis: 100%; }
+.ae-hint.mon-accepts { color: var(--text-secondary); }
+.mon-form-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border-subtle); }

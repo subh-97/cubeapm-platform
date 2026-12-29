@@ -14,14 +14,16 @@ import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server.browser'
 import { MemoryRouter } from 'react-router-dom'
 import { resolveWindow } from '@/data/timeWindow'
-import { createAlertsStore, alertsFor } from '@/utils/alerts/store'
+import { alertsStore, createAlertsStore, alertsFor } from '@/utils/alerts/store'
 import { ruleDescription, displayName } from '@/utils/alerts/describe'
+import { sloUrl } from '@/utils/slo/sloUrl'
 import AlertRuleView from '@/pages/AlertRuleView'
 import RuleInstances from './RuleInstances.jsx'
 import { REVEAL_STEP } from '@/hooks/useRevealRows'
 import RuleNotifications from './RuleNotifications.jsx'
 import RuleDefinition from './RuleDefinition.jsx'
-import { instanceRows, bannerSentence, rootCauseFor } from './rulePage.js'
+import { ManagedNote } from '@/components/alerts/shared'
+import { clockText, instanceRows, bannerSentence, managedNote, rootCauseFor } from './rulePage.js'
 import RuleChart from './RuleChart.jsx'
 import { stripSegments } from './rulePage.js'
 
@@ -69,6 +71,7 @@ const text = html => html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace
 const attr = (tag, name) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? null
 // Every button in a stretch of markup, with its visible text.
 const buttons = html => [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].map(([, attrs, body]) => ({ attrs: ` ${attrs}`, text: text(body).trim() }))
+const links = html => [...html.matchAll(/<a ([^>]*)>([\s\S]*?)<\/a>/g)].map(([, attrs, body]) => ({ attrs: ` ${attrs}`, text: text(body).trim() }))
 const head = html => html.slice(html.indexOf('class="alr-head"'), html.indexOf('role="tablist"'))
 
 test('a rule that does not exist is "Alert not found", with a way back to Alerts', () => {
@@ -105,7 +108,7 @@ test('the crumbs are CubeAPM / Alerts / the group / the rule, each a real link',
   assert.ok(page(515).includes(`<span class="current">${esc(displayName(view(515)))}</span>`))
 })
 
-test('an SLO rule offers snooze and history only: no Pause or Edit, and Edit in SLO says why', () => {
+test('an SLO rule offers snooze and history only: no Pause or Edit, and Edit in SLO goes to its target', () => {
   const v = view(9011)
   assert.equal(v.managedBy.kind, 'slo')
   const html = page(9011)
@@ -114,17 +117,29 @@ test('an SLO rule offers snooze and history only: no Pause or Edit, and Edit in 
   assert.ok(labels.includes('Snooze'))
   assert.equal(attr(bs.find(b => b.text === 'Snooze').attrs, 'disabled'), null, 'an SLO rule can be snoozed (D18)')
   for (const gone of ['Pause', 'Resume', 'Edit']) assert.ok(!labels.includes(gone), `no ${gone}`)
-  const inSlo = bs.find(b => b.text === 'Edit in SLO')
-  assert.ok(inSlo)
-  assert.equal(attr(inSlo.attrs, 'aria-disabled'), 'true')
-  assert.equal(attr(inSlo.attrs, 'title'), 'The SLO page comes later')
-  assert.match(head(html), /read-only here: snooze it, or read its history/)
+  // Its objective's table on the SLO page, that endpoint's drawer open.
+  const target = sloUrl({ tab: 'error', service: 'payment-service', endpoint: 'POST /v1/payments' })
+  const [inSlo] = links(head(html)).filter(a => a.text === 'Edit in SLO')
+  assert.equal(attr(inSlo.attrs, 'href'), esc(target))
+  assert.match(text(head(html)), /From the SLO for payment-service POST \/v1\/payments\. The SLO configures it, so it is read-only here: snooze it, or read its history\./)
+  assert.equal(attr(links(head(html)).find(a => a.text === 'payment-service POST /v1/payments').attrs, 'href'), esc(target))
+  const slow = sloUrl({ tab: 'latency', service: 'payment-service', endpoint: 'POST /v1/payments' })
+  assert.equal(attr(links(head(page(9013))).find(a => a.text === 'Edit in SLO').attrs, 'href'), esc(slow))
 })
 
 test('a synthetic monitor\'s rule says which monitor it came from, and stays editable', () => {
   const html = page(426)
-  assert.match(html, /From monitor Docs\./)
+  assert.match(text(head(html)), /From monitor Docs\. Changes made here apply to this rule only\./)
+  assert.equal(attr(links(head(html)).find(a => a.text === 'Docs').attrs, 'href'), '/synthetic/15')
   assert.ok(buttons(head(html)).some(b => b.text === 'Edit' && attr(b.attrs, 'aria-disabled') == null))
+  assert.ok(buttons(html).some(b => b.text === 'Open monitor'), 'not firing, it still offers the way there')
+})
+
+test('a rule whose monitor was deleted, or that names no one monitor, says so and links nowhere', () => {
+  const noteOf = managedBy => text(render(<ManagedNote note={managedNote({ managedBy })} />))
+  assert.equal(noteOf({ kind: 'synthetic', monitorId: 15, monitorName: null }), 'From a monitor that was deleted.')
+  assert.equal(noteOf({ kind: 'synthetic', monitorId: null, monitorName: null }), 'From a synthetic monitor.')
+  assert.equal(managedNote({ managedBy: null }), null)
 })
 
 test('a firing rule\'s banner is its sentence, with the ways out as labelled buttons', () => {
@@ -202,6 +217,51 @@ test('Overview carries the KPIs against something, recent events and when it was
   assert.match(html, /Last evaluated \d\d:\d\d/)
   assert.match(html, /class="alr-event-list"/)
   assert.match(html, /role="img" aria-label="payment-service error rate&#x27;s state over Last 1 hour: OK /)
+})
+
+// It said Pending, and under it that the rule did not go pending.
+test('a rule a monitor\'s edit set off this minute has an event for it, and an incident once it fires', () => {
+  const { actions, getState } = alertsStore()
+  const incidents = html => /<span class="lbl">Incidents<\/span>[\s\S]*?<span class="score-fig-text">(\d+)/.exec(html)[1]
+  assert.match(page(426), /Nothing happened to this rule in Last 1 hour/)
+  const docs = getState().monitors.find(m => m.id === 15)
+  actions.saveMonitor({ ...docs, success_codes_regex: '500' })
+  const pending = page(426)
+  assert.match(pending, /State: Pending/)
+  assert.match(pending, /<span class="alr-event-text">Pending<\/span>/)
+  assert.doesNotMatch(pending, /Nothing happened to this rule/)
+  // With nothing to wait for it fires at once.
+  actions.saveRule({ ...getState().rules.find(r => r.id === 426), duration: 0 })
+  const firing = page(426)
+  assert.match(firing, /<span class="alr-event-text">Fired · Critical<\/span>/)
+  assert.deepEqual([incidents(pending), incidents(firing)], ['0', '1'])
+  actions.reset()
+})
+
+test('Instances: Since is when the row began to fire, as the banner counts, not when it went pending', () => {
+  const v = view(501)
+  const [row] = instanceRows(v, alerts.seriesFor(501))
+  assert.ok(row.firingAt - row.activeAt >= 60, 'it was pending first')
+  const html = render(<RuleInstances view={v} rows={[row]} log={[]} nowSec={nowSec} selected={null} onSelect={noop} />)
+  assert.match(text(html), new RegExp(`Firing \\w+ · ${clockText(row.firingAt, nowSec)}`))
+  assert.equal(row.firingAt, v.since)
+})
+
+test('the Now card says the condition its reading is held to when there is no multiple of it', () => {
+  const now = id => text(/<span class="lbl">Now<\/span>[\s\S]*?<span class="lbl">/.exec(page(id))[0])
+  // Nothing is a multiple of 0, and a quiet rule has nothing to be a multiple of.
+  assert.match(now(426), /critical when equal to 0/)
+  assert.match(now(9013), /critical when above 14\.4×/)
+  for (const id of [426, 9013]) assert.doesNotMatch(now(id), /threshold|— the/)
+})
+
+test('an SLO\'s two objectives read as two rules, in the sentence and over the chart', () => {
+  for (const [id, metric] of [[9011, 'Error budget burn rate'], [9013, 'Latency budget burn rate']]) {
+    const html = page(id)
+    assert.match(head(html), new RegExp(`>Alert when ${metric} of POST /v1/payments on payment-service is above 14\\.4×`))
+    assert.match(html, new RegExp(`aria-label="${metric} chart"`))
+    assert.doesNotMatch(html, /slo_id=/, 'its line is the endpoint\'s, not a number')
+  }
 })
 
 test('Instances: the selected row is marked and its series button pressed', () => {
@@ -301,8 +361,8 @@ test('Definition: the query is read-only under tabs that still click, with every
   assert.match(code, /<summary>As stored<\/summary>/)
 
   const slo = render(<RuleDefinition view={view(9011)} nowSec={nowSec} muteGroups={alerts.muteGroups} lookups={alerts.lookups} />)
-  const inSlo = buttons(slo).find(b => b.text === 'Edit in SLO')
-  assert.equal(attr(inSlo.attrs, 'aria-disabled'), 'true')
+  assert.ok(!buttons(slo).some(b => /^Edit/.test(b.text)), 'nothing to edit here')
+  assert.match(attr(links(slo).find(a => a.text === 'Edit in SLO').attrs, 'href'), /^\/slo\?tab=error&/)
 })
 
 test('an annotation reads as a notification would show it, not as Go template syntax', () => {

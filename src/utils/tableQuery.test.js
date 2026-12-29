@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import {
   parsePodQuery, matchesPod, highlightsFor, segmentQuery, placeholderFor,
   tagHighlightsFor, tagTerms,
-  POD_FIELDS, POD_NODE_FIELDS, SERVICE_FIELDS,
+  POD_FIELDS, POD_NODE_FIELDS, SERVICE_FIELDS, KAFKA_FIELDS, NGINX_FIELDS,
 } from './tableQuery.js'
 
 const pod = (name, namespace) => ({ name, namespace })
@@ -405,4 +405,14 @@ test('a tag reference colours as one token', () => {
 
 test('the single-column placeholder spends its example on the tag form', () => {
   assert.match(placeholderFor(SERVICE_FIELDS), /service\.tag:value/)
+})
+
+test('the Kafka and Nginx lists search by the one name each row has', () => {
+  assert.equal(placeholderFor(KAFKA_FIELDS), 'Search cluster ( eg. cluster:abc )')
+  assert.equal(placeholderFor(NGINX_FIELDS), 'Search host ( eg. host:abc )')
+  const clusters = [{ cluster: 'my-kafka-cluster' }, { cluster: 'other' }]
+  const run = q => clusters.filter(c => matchesPod(parsePodQuery(q, KAFKA_FIELDS).node, c, KAFKA_FIELDS)).map(c => c.cluster)
+  assert.deepEqual(run('cluster:kafka'), ['my-kafka-cluster'])
+  assert.deepEqual(run('other'), ['other'])
+  assert.equal(parsePodQuery('topic:x', KAFKA_FIELDS).ok, false, 'a topic is not a column of this list')
 })

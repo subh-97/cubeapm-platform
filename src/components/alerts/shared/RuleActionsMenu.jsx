@@ -15,7 +15,7 @@ const ICONS = {
  * gets, and why one is disabled, is `ruleActionItems` (alertShared.js).
  *
  * `onAction(id)` gets the item id: 'pause' | 'resume' | 'edit' | 'clone' |
- * 'history' | 'copyLink' | 'delete'. Deleting asks first: show
+ * 'history' | 'copyLink' | 'delete', and 'editInSlo' on an SLO's rule. Deleting asks first: show
  * DeleteRuleDialog on 'delete' rather than removing straight away.
  *
  * `omit` drops items by id — the Rules list pulls Edit and Notification

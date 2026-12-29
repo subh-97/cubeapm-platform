@@ -25,6 +25,16 @@ test('the worst unsilenced rule is payment-service\'s error rate, said against i
   assert.notEqual(String(seeded.rules[0].id), '501')
 })
 
+test('a reading with no multiple of its threshold says the condition it met', () => {
+  const down = {
+    kind: 'static', unit: null, value: 0, severity: 'critical', since: hour.nowSec - 19 * 60, thresholdMultiple: null,
+    tiers: { warning: null, critical: { op: '==', threshold: 0 } },
+  }
+  assert.equal(bannerFacts(down, hour.nowSec), '0 now, critical when equal to 0, firing for 19m')
+  const anomaly = { ...down, kind: 'anomaly', unit: 'rpm', value: 40, severity: 'warning', tiers: { warning: { op: '<', deviations: 3 }, critical: null } }
+  assert.equal(bannerFacts(anomaly, hour.nowSec), '40 rpm now, past its 3σ warning threshold, firing for 19m')
+})
+
 test('a snoozed or muted rule is never the one to lead with', () => {
   const onlyHeld = seeded.rules.filter(r => r.suppression || r.state !== 'firing')
   const worst = worstFiring(onlyHeld)

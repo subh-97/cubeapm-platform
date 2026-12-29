@@ -54,6 +54,24 @@ test('a receiver group in use cannot be deleted, and says why; one in use by not
   assert.doesNotMatch(spare, /aria-disabled="true" title=/)
 })
 
+test('a receiver group only an SLO sends to names that SLO, and cannot be deleted either', () => {
+  const state = withUnused()
+  const slo = state.slos.find(s => s.id === 2)
+  assert.equal(slo.alertsEnabled, false, 'its alerts are off: it keeps its receivers all the same')
+  state.slos = state.slos.map(s => (s === slo ? { ...s, fastBurnGroupIds: [99] } : s))
+  const alerts = alertsOf(state)
+  const spare = items(render(<ContactPointsTab alerts={alerts} setToast={noop} />)).find(r => r.includes('>Spare pager</button>'))
+  assert.match(text(spare), /Used by 1 SLO SLO for order-service GET \/v1\/order /)
+  assert.match(spare, /<a href="\/slo\?tab=error&amp;service=order-service&amp;endpoint=GET[^"]*">order-service GET \/v1\/order<\/a>/)
+  assert.match(spare, /aria-disabled="true" title="Used by 1 SLO: move it to another receiver group first\."/)
+  assert.doesNotMatch(spare, /Show them in Rules/, 'the Rules tab does not list an SLO\'s rules')
+  const usedBy = usageByContactPoint(alerts.rules, alerts.slos).get(99)
+  const edit = render(<ContactPointDrawer mode="edit" group={state.receiverGroups.at(-1)} usedBy={usedBy} others={[]} lookups={alerts.lookups} onSave={noop} onDelete={noop} onClose={noop} />)
+  assert.match(edit, />Save · changes routing for 1 SLO</)
+  assert.match(edit, /aria-disabled="true" title="Used by 1 SLO: move it to another receiver group first\."/)
+  assert.match(text(edit), /1 SLO sends here: the SLO for order-service GET \/v1\/order\. A change here changes where they notify\./)
+})
+
 test('a receiver group\'s Save says how many rules it re-routes; a new one just saves', () => {
   const state = alertsSeed()
   const alerts = alertsOf(state)

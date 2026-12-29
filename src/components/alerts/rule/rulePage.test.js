@@ -11,10 +11,14 @@ import { ReferenceArea, ReferenceLine } from 'recharts'
 import { resolveWindow, REFERENCE_WINDOW } from '@/data/timeWindow'
 import { createAlertsStore, alertsFor } from '@/utils/alerts/store'
 import { formatElapsed, formatValue, formatThreshold, multipleText } from '@/utils/alerts/describe'
+import { draftFromPayload, ruleFromDraft } from '@/utils/alerts/editorDraft'
+import { alertPayloadForMonitor } from '@/utils/alerts/editorPayloads'
+import { logRows } from '@/utils/alerts/notificationLog'
 import {
-  notifyRange, NOTIFY_STALE_SEC, bannerSentence, rootCauseFor, crossedTier, instanceRows, rowForAlertId,
-  stripSegments, incidentsStarted, recentEvents, shiftedWindow, sendCounts,
+  notifyRange, NOTIFY_STALE_SEC, bannerSentence, rootCauseFor, crossedTier, instanceRows, rowForAlertId, seriesName,
+  stripSegments, incidentsStarted, recentEvents, shiftedWindow, sendCounts, stretchesToNow,
 } from './rulePage.js'
+import { seriesTrend } from '@/components/alerts/list/ruleDisplay'
 import { tierBands } from './ruleOverlays.jsx'
 import { ruleChartModel, firingShades } from './chartModel.js'
 
@@ -94,6 +98,71 @@ test('an alert_id for the warning tier of a series firing critical lands on the 
   assert.equal(rowForAlertId(rows, null), null)
 })
 
+// ---------- a rule over monitors ----------
+//
+// A monitor's series carries the monitor's `group`, which is also what the
+// evaluator calls the rule's own group on every alert.
+
+// Monitor 20, Payment API health in the group Cubedemo Shop, is down as the demo loads.
+const monitors = createAlertsStore({ storage: null }).getState().monitors
+const DOWN = monitors.find(m => m.id === 20)
+// The rule its page makes, over `query` when one is given, as the pages read it.
+function monitorRule(query = null, patch = {}) {
+  const store = createAlertsStore({ storage: null })
+  const made = ruleFromDraft(draftFromPayload(alertPayloadForMonitor(DOWN)))
+  const config = { ...made.config, ...(query ? { model: null } : null), receiver_group_ids: [11] }
+  const { rule } = store.actions.saveRule({ ...made, ...(query ? { query: `${query} == 0` } : null), config, ...patch })
+  const all = alertsFor(store.getState(), win)
+  return { v: all.byId(rule.id), series: all.seriesFor(rule.id), log: all.log.filter(r => r.rule_id === rule.id), all }
+}
+
+test('a monitor\'s rule that fires is one instance, called what its line on the chart is called', () => {
+  const { v, series } = monitorRule()
+  assert.equal(v.state, 'firing')
+  assert.equal(series.length, 1)
+  const rows = instanceRows(v, series)
+  assert.deepEqual(rows.map(r => [r.state, r.name]), [['firing', seriesName(series[0], v)]], 'not a second, Normal, row for the same monitor')
+  assert.deepEqual(rows[0].labels, { id: '20', group: DOWN.group_name, name: DOWN.name })
+  assert.ok(rows[0].points.length > 1, 'its line is drawn in the row')
+  assert.equal(rowForAlertId(rows, v.rule.alerts[0].id), rows[0])
+  assert.equal(ruleChartModel({ view: v, series, selected: rows[0].name }).drawnIndex, 0)
+})
+
+test('a rule over every monitor has a row for each, and picking one isolates its line', () => {
+  const { v, series, log, all } = monitorRule('max(cube_synthetic_monitor) by (id, group, name)', { groupingDisable: true })
+  const rows = instanceRows(v, series)
+  assert.ok(series.length > 2 && v.instances.length > 0)
+  assert.equal(rows.length, series.length)
+  assert.equal(rows.filter(r => r.state === 'firing').length, v.instances.filter(i => i.state === 'firing').length)
+  for (const row of rows) assert.equal(seriesName(series[ruleChartModel({ view: v, series, selected: row.name }).drawnIndex], v), row.name)
+  // The list's row for an alert draws that monitor's line, not the first one read.
+  for (const inst of v.instances) {
+    const own = series.find(s => s.labels.id === inst.labels.id)
+    assert.deepEqual(seriesTrend(v, all.seriesFor, inst.labels).points, own.points.filter(p => p.value != null))
+  }
+  // A send names its series in the same words, so it can open it.
+  const [sent] = logRows(log, { views: all.rules }).filter(r => r.labels.id === '20')
+  assert.equal(sent.instanceId, v.instances.find(i => i.labels.id === '20').id)
+})
+
+test('a rule over groups of monitors keeps the groups apart', () => {
+  const { v, series } = monitorRule('min(cube_synthetic_monitor) by (group)')
+  assert.ok(series.length > 1)
+  const rows = instanceRows(v, series)
+  assert.deepEqual(rows.map(r => r.labels.group).sort(), series.map(s => s.labels.group).sort())
+  assert.ok(rows.some(r => r.state === 'firing' && r.labels.group === DOWN.group_name))
+})
+
+test('a monitor\'s banner says it is failing; a reading with no multiple says the condition it met', () => {
+  const { v } = monitorRule()
+  assert.equal(bannerSentence(v, nowSec).text, `Firing for ${formatElapsed(nowSec - v.since)}. ${DOWN.name} is failing its checks.`)
+  // Over several monitors there is no one name to give.
+  const every = monitorRule('max(cube_synthetic_monitor) by (id, group, name)').v
+  assert.match(bannerSentence(every, nowSec).text, /\. 0 now, critical when equal to 0\.$/)
+  // And a rule that fires while the monitor is up is not about it failing.
+  assert.match(bannerSentence({ ...v, value: 1, tiers: { warning: null, critical: { op: '==', threshold: 1 } } }, nowSec).text, /\. 1 now, critical when equal to 1\.$/)
+})
+
 // ---------- the state strip ----------
 
 test('the strip covers the window without gaps: OK, then pending, then firing, until now', () => {
@@ -133,6 +202,25 @@ test('incidents count firing that began in the range; an escalation is the same 
   assert.equal(incidentsStarted([{ state: 'firing', start: 0, end: 50, openStart: true }], 0, 100), 0, 'already open when we looked')
   const lane = alerts.timeline.find(t => String(t.ruleId) === '501').intervals
   assert.equal(incidentsStarted(lane, win.start, nowSec), 1, 'the payment incident')
+})
+
+test('a stretch that began with the minute in progress is counted by a window that ends on it', () => {
+  const at = { start: 1000 * 60, end: 1060 * 60 }
+  const now = at.end + 40
+  const lane = [{ state: 'pending', start: at.end - 60, end: at.end }]
+  const firing = { state: 'firing', severity: 'critical', since: at.end, sinceOpen: false }
+  const { intervals, to } = stretchesToNow(lane, firing, at, now)
+  assert.equal(incidentsStarted(intervals, at.start, to), 1)
+  const events = view => { const s = stretchesToNow(lane, view, at, now); return recentEvents({ intervals: s.intervals, view, from: at.start, to: s.to }).map(e => e.kind) }
+  assert.deepEqual(events(firing), ['fired', 'pending'])
+  assert.deepEqual(events({ state: 'pending', since: at.end, sinceOpen: false }), ['pending', 'pending'])
+
+  // Not one the timeline has already, one it cannot date, or a window in the past.
+  const same = (view, win, why) => assert.deepEqual(stretchesToNow(lane, view, win, now), { intervals: lane, to: win.end }, why)
+  same({ ...firing, since: at.end - 60 }, at, 'began inside the window')
+  same({ ...firing, sinceOpen: true }, at, 'was on before the history')
+  same({ ...firing, state: 'ok' }, at, 'over')
+  same(firing, { start: at.start - 3600, end: at.end - 60 }, 'a window that ended before it')
 })
 
 test('the previous period is the same window one span back, bucket for bucket, before the incident', () => {

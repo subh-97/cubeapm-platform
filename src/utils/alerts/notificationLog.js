@@ -11,6 +11,7 @@
 
 import { NOTIFICATION_STATUS_LABELS, RECEIVER_TYPES } from './catalog'
 import { receiverSummary } from './routing'
+import { seriesKey } from './model'
 
 export const EVENT_LABELS = { fired: 'Fired', reminder: 'Reminder', resolved: 'Resolved' }
 /** The facets the log is filtered by, in the rail's order, and the URL keys they use. */
@@ -22,12 +23,6 @@ export const LOG_FACETS = [
   { key: 'integration', title: 'Integration' },
 ]
 export const ONE_OFF = 'one-off'
-
-// The series a row is about, as model.js keys an instance, so a row can link to
-// the instance it notified about while that instance is still active.
-const instanceKey = labels => JSON.stringify(Object.entries(labels ?? {})
-  .filter(([k]) => !['alertname', 'group', 'query', 'rule_id', 'severity', 'alertgroup'].includes(k))
-  .sort(([a], [b]) => a.localeCompare(b)))
 
 /**
  * The log (newest first, production's row shape plus `event`,
@@ -50,7 +45,8 @@ export function logRows(log, { views = [], receiverGroups = [], lookups = {} } =
     const contact = row.receiver_group_id != null && groups.has(row.receiver_group_id)
       ? { id: row.receiver_group_id, name: groups.get(row.receiver_group_id).name }
       : null
-    const key = instanceKey(row.alert_labels)
+    // The instance it notified about, while that one is still active.
+    const key = seriesKey(row.alert_labels)
     const instance = view?.instances?.find(i => i.key === key)
     return {
       id: String(row.id),

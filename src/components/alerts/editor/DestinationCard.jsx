@@ -49,8 +49,10 @@ function webhookWarning(url) {
  * target), its group named by that title; a Receiver Group's read-only card
  * is named for its group (`groupName`), "Payments on-call receiver 1", to a
  * screen reader, the group's row above saying it to the eye.
+ *
+ * `anchor` is the card's field name, which a link to it finds (`ae-field-…`).
  */
-export default function DestinationCard({ index, anchor = index, dest, onChange, onRemove, lookups, problem, autoFocus = false, readOnly = false, groupName = null, titled = false, fill = false }) {
+export default function DestinationCard({ index, anchor = `destination-${index}`, dest, onChange, onRemove, lookups, problem, autoFocus = false, readOnly = false, groupName = null, titled = false, fill = false }) {
   // In the rule editor's step 3 every field takes the card's width (the user's
   // call, 2026-12-22); the receiver group drawer keeps its fixed widths.
   const w = px => (fill ? undefined : px)
@@ -271,7 +273,7 @@ export default function DestinationCard({ index, anchor = index, dest, onChange,
     <div
       ref={rootRef}
       className={`ae-dest${problem ? ' invalid' : ''}${readOnly ? ' is-readonly' : ''}${fill ? ' is-fill' : ''}`}
-      id={readOnly ? undefined : `ae-field-destination-${anchor}`}
+      id={readOnly ? undefined : `ae-field-${anchor}`}
       tabIndex={-1}
       role={summary || readOnly ? 'group' : undefined}
       aria-labelledby={summary ? `${id}-title` : undefined}

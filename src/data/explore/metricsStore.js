@@ -28,6 +28,7 @@
 
 import { services } from '@/data/services'
 import { BASE_TIME } from '@/data/observability'
+import { errorSample, liveMonitors, monitorFigures, upSample } from '@/data/monitors'
 import { parsePromql } from '@/utils/explore/promql'
 
 const NAME = '__name__'
@@ -123,12 +124,17 @@ const ROUTES = {
 }
 
 // The infrastructure hosts `App.openLink` knows how to drill into, so a host
-// label in Explore is a link that resolves rather than a dead end.
+// label in Explore is a link that resolves rather than a dead end. Each service
+// is where every other page has it (serviceCalls.js); order-service is two pods
+// on one host, whose calls are counted together there.
+//
+// Hosts are read out of here in this order, and a host's place seeds its CPU
+// and memory.
 const HOSTS = {
   'payment-service': ['ip-10-0-142-133', 'ip-10-0-142-2'],
-  'order-service': ['ip-10-0-142-133', 'ip-10-0-130-150'],
-  'shipment-service': ['ip-10-0-143-40'],
   'notify-service': ['ip-10-0-130-150'],
+  'order-service': ['ip-10-0-143-40', 'ip-10-0-143-40'],
+  'shipment-service': ['ip-10-0-143-40'],
   'search-service': ['ip-10-0-144-12'],
   'analytics-service': ['ip-10-0-129-151'],
   'demo-nodejs-service': ['minikube'],
@@ -317,6 +323,8 @@ export const METRICS = [
   { name: 'mysql_threads_connected', type: 'gauge', apm: false, help: 'Threads connected to MySQL.' },
   { name: 'jvm_memory_used_bytes', type: 'gauge', apm: false, help: 'JVM heap in use.' },
   { name: 'k8s_pod_cpu_utilization', type: 'gauge', apm: false, help: 'CPU in use by the pod, 0-1.' },
+  { name: 'cube_synthetic_monitor', type: 'gauge', apm: false, help: 'Whether a monitor\'s check passed: 1 when it did, 0 when it did not.' },
+  { name: 'cube_synthetic_monitor_error', type: 'gauge', apm: false, help: 'Whether the monitored address failed to answer at all: 1 when it did not, 0 when it did.' },
 ]
 
 // The rollups the `$__cube_apm_*` macros switch to once the step is coarse
@@ -332,7 +340,23 @@ const ROLLUP_OF = {
 
 function buildSeries() {
   const out = []
-  const add = (metric, kind, rate) => out.push({ metric, kind, rate, key: `k${out.length}` })
+  const byLabels = new Map()
+  // Counted apart from `out`, because it seeds the jitter: two pods' counts are
+  // one series, and that must not redraw every series after it.
+  let made = 0
+  const add = (metric, kind, rate) => {
+    const labels = JSON.stringify(metric)
+    const same = byLabels.get(labels)
+    if (same) {
+      const first = same.rate
+      same.rate = t => first(t) + rate(t)
+    } else {
+      const series = { metric, kind, rate, key: `k${out.length}` }
+      byLabels.set(labels, series)
+      out.push(series)
+    }
+    made += 1
+  }
 
   for (const svc of services) {
     const model = MODELS.get(svc.id)
@@ -345,7 +369,7 @@ function buildSeries() {
       for (const host of hosts) {
         for (const [version, versionShare] of versions) {
           const share = (ep.share / hosts.length) * versionShare
-          const seed = out.length + 1
+          const seed = made + 1
           const base = { [NAME]: 'cube_apm_calls_total', env: ENV, service: svc.id, root_name: ep.name, span_kind: 'server', 'host.name': host, 'service.version': version, instance: INSTANCE }
 
           // The canary carries the failing pool, so the version label explains
@@ -383,7 +407,7 @@ function buildSeries() {
 
       // Latency carries fewer labels than calls do, which is also true of the
       // real agent: a histogram per host per version would be mostly empty.
-      const epSeed = out.length + 1
+      const epSeed = made + 1
       const epShare = ep.share
       const latencyBase = { env: ENV, service: svc.id, root_name: ep.name, span_kind: 'server' }
       const totalRate = (t) => callRateAt(svc, t, epShare, epSeed)
@@ -405,7 +429,7 @@ function buildSeries() {
 
     // Outgoing calls, which is what `group_name` is for.
     for (const target of DEPENDENCIES[svc.id] || []) {
-      const seed = out.length + 1
+      const seed = made + 1
       const slow = svc.id === 'payment-service' && target === 'redis.0'
       add({ [NAME]: 'cube_apm_calls_total', env: ENV, service: svc.id, span_kind: 'client', group_name: target, status_code: 'OK', 'host.name': hosts[0], instance: INSTANCE }, 'counter',
         (t) => callRateAt(svc, t, 0.4, seed) * (slow ? 1 + 0.6 * incidentFactor(t) : 1))
@@ -445,12 +469,36 @@ function buildSeries() {
 
 const meanOf = ({ mu, sigma }) => Math.exp(mu + (sigma * sigma) / 2)
 
+// The two gauges production exports per synthetic monitor. A list of their own
+// after the rest, because the monitors are the viewer's to add, pause and
+// delete while everything above is fixed: those keep the keys and the order
+// they were built with, whatever happens here.
+//
+// 0 is the reading that matters, so what a series has to report is asked of the
+// monitor's own history and not judged by its values being above zero, and a
+// moment with no check is NaN: no point, rather than a failure.
+function buildMonitorSeries(monitors) {
+  const gauge = (name, sample) => monitors.map(m => ({
+    metric: { [NAME]: name, id: String(m.id), name: m.name, group: m.group_name, instance: INSTANCE },
+    kind: 'gauge',
+    rate: t => sample(m, Math.floor(t / 1000)) ?? NaN,
+    hasData: (start, end) => sample(m, start) != null || sample(m, end) != null || monitorFigures(m, start, end).checked > 0,
+    key: `${name}:${m.id}`,
+  }))
+  return [...gauge('cube_synthetic_monitor', upSample), ...gauge('cube_synthetic_monitor_error', errorSample)]
+}
+
+let BUILT = null
 let SERIES = null
 let BY_KEY = null
+let MONITORS_IN = null
 
 function allSeries() {
-  if (!SERIES) {
-    SERIES = buildSeries()
+  const monitors = liveMonitors()
+  if (!SERIES || MONITORS_IN !== monitors) {
+    BUILT ??= buildSeries()
+    MONITORS_IN = monitors
+    SERIES = [...BUILT, ...buildMonitorSeries(monitors)]
     BY_KEY = new Map(SERIES.map(s => [s.key, s]))
   }
   return SERIES
@@ -507,6 +555,7 @@ export function selectSeries(matchers = [], { start, end } = {}) {
 // `default 0` has to be written by hand to get a zero line.
 function hasDataIn(s, start, end) {
   if (!Number.isFinite(start) || !Number.isFinite(end)) return true
+  if (s.hasData) return s.hasData(start, end)
   const mid = ((start + end) / 2) * 1000
   for (const t of [start * 1000, mid, end * 1000]) {
     const v = s.rate(t)

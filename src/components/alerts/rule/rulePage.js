@@ -8,13 +8,15 @@
 // field that arrives as an ISO string (an alert's activeAt, a log row's
 // created_at) goes through `toSec` first.
 
-import { formatValue, formatThreshold, formatElapsed, multipleText } from '@/utils/alerts/describe'
+import { formatValue, formatThreshold, formatElapsed, multipleText, tierWhen } from '@/utils/alerts/describe'
+import { seriesLabelsOf } from '@/utils/alerts/model'
 import { RECEIVER_TYPES } from '@/utils/alerts/catalog'
 import { receiverSummary } from '@/utils/alerts/routing'
 import { statusForAlertState, alertStateKey, ALERT_STATE_LABELS } from '@/utils/status'
 import { incidentWeightOver } from '@/data/timeWindow'
 import { services } from '@/data/services'
 import { formatLocal } from '@/utils/timeRange'
+import { managedSource } from './links'
 
 /** Unix seconds from seconds, milliseconds-free ISO text, or a Date; null otherwise. */
 export function toSec(v) {
@@ -36,18 +38,16 @@ export function clockText(sec, nowSec) {
 
 /* ---- rules other modules manage (D18) ---- */
 
-/** Why "Edit in SLO" waits, in the words the shared Actions menu uses. */
-export const SLO_EDIT_REASON = 'The SLO page comes later'
-
-/** Who manages a rule the editor does not own, in one line; null for the rest. */
+/**
+ * Who manages a rule its author does not own alone, and what that means here:
+ * `managedSource`'s words with `rest`, the sentence after them. Null for the
+ * rest of the rules. A rule whose monitor cannot be named says only that.
+ */
 export function managedNote(view) {
-  const m = view?.managedBy
-  if (m?.kind === 'slo') {
-    const where = [m.service, m.endpoint].filter(Boolean).join(' ')
-    return `From the SLO for ${where || 'this service'}. The SLO configures it, so it is read-only here: snooze it, or read its history.`
-  }
-  if (m?.kind === 'synthetic') return `From monitor ${m.monitorName}. Changes made here apply to this rule only.`
-  return null
+  const source = managedSource(view?.managedBy)
+  if (!source) return null
+  if (view.managedBy.kind === 'slo') return { ...source, rest: '. The SLO configures it, so it is read-only here: snooze it, or read its history.' }
+  return { ...source, rest: source.name ? '. Changes made here apply to this rule only.' : '.' }
 }
 
 /* ---- arriving from a notification (D14) ---- */
@@ -115,6 +115,10 @@ export function rootCauseFor(serviceId) {
  *   "Firing for 16m. 14.8% now, 4.9× the 3% threshold. Likely cause: Redis
  *    connection pool exhaustion (redis.0)."
  *
+ * A reading with no multiple says the condition it met instead ("0 now,
+ * critical when equal to 0."), and a monitor's rule, whose readings are 1 for up
+ * and 0 for down, says what the 0 means: "Docs is failing its checks."
+ *
  * Returns `{ lead, reading, cause, text }`, or null for a rule not firing.
  */
 export function bannerSentence(view, nowSec, cause = null) {
@@ -123,8 +127,11 @@ export function bannerSentence(view, nowSec, cause = null) {
   const lead = elapsed ? `Firing for ${elapsed}.` : 'Firing.'
   const crossed = crossedTier(view)
   const value = formatValue(view, view.value)
+  const monitor = view.metric === 'Monitor up' && view.value === 0 ? view.managedBy?.monitorName : null
   let reading = null
-  if (view.value != null && Number.isFinite(view.value)) {
+  if (monitor) {
+    reading = `${monitor} is failing its checks.`
+  } else if (view.value != null && Number.isFinite(view.value)) {
     if (view.kind === 'anomaly') {
       reading = crossed
         ? `${value} now, outside its expected range by more than ${formatThreshold(view, tierNumber(crossed.tier))}.`
@@ -134,7 +141,7 @@ export function bannerSentence(view, nowSec, cause = null) {
       const multiple = multipleText(view)
       reading = multiple
         ? `${value} now, ${multiple} the ${threshold} threshold.`
-        : `${value} now, against the ${threshold} threshold.`
+        : `${value} now, ${tierWhen(view, crossed.severity, crossed.tier)}.`
     } else {
       reading = `${value} now.`
     }
@@ -144,15 +151,6 @@ export function bannerSentence(view, nowSec, cause = null) {
 }
 
 /* ---- series and instances ---- */
-
-// Labels the evaluator writes onto every alert; they say nothing about which
-// series an alert is (production hides the same set, reference §3).
-const RESERVED_LABELS = new Set(['alertname', 'alertgroup', 'group', 'query', 'rule_id', 'severity'])
-
-/** An alert's own labels: what tells its series apart. */
-export function seriesLabelsOf(labels = {}) {
-  return Object.fromEntries(Object.entries(labels ?? {}).filter(([k]) => !RESERVED_LABELS.has(k)))
-}
 
 /** `service=payment-service, host.name=ip-1` — '' for a series with no labels. */
 export function labelText(labels = {}) {
@@ -195,10 +193,10 @@ const lastValue = points => {
 export function instanceRows(view, series = []) {
   const rows = new Map()
   for (const inst of view?.instances ?? []) {
-    const labels = seriesLabelsOf(inst.labels)
+    const labels = inst.labels ?? {}
     const key = labelText(labels)
     const state = inst.state === 'inactive' ? 'ok' : inst.state
-    const severity = state === 'firing' ? (inst.severity ?? (inst.labels?.severity === 'critical' ? 'critical' : 'warning')) : null
+    const severity = state === 'firing' ? (inst.severity ?? 'warning') : null
     const prev = rows.get(key)
     const value = inst.value == null || inst.value === '' ? null : Number(inst.value)
     const next = {
@@ -223,7 +221,7 @@ export function instanceRows(view, series = []) {
   // The view keeps one alert per series, its worst tier's. A notification can
   // name the other tier's alert, so every raw alert's id joins its series' row.
   for (const a of view?.rule?.alerts ?? []) {
-    const row = rows.get(labelText(seriesLabelsOf(a.labels)))
+    const row = rows.get(labelText(seriesLabelsOf(a)))
     if (row && !row.ids.includes(String(a.id))) row.ids.push(String(a.id))
   }
   for (const s of series) {
@@ -305,6 +303,21 @@ export function stripSegments(intervals = [], win, nowSec, ruleState = null) {
 }
 
 /* ---- counts with a comparison ---- */
+
+/**
+ * The stretches a window's events and incidents are read from, and the instant
+ * they are read to: `{ intervals, to }`. A window that ends now ends on the
+ * minute, so the rule's timeline leaves out a stretch that began with the
+ * minute in progress; it goes back in here, because a page that says Pending or
+ * Firing cannot also say that nothing happened.
+ */
+export function stretchesToNow(intervals = [], view, win, nowSec) {
+  const to = Math.min(win.end, nowSec)
+  const { state, severity, since, sinceOpen } = view ?? {}
+  const began = (state === 'firing' || state === 'pending') && !sinceOpen ? since : null
+  if (began == null || began < to || win.end < nowSec - (nowSec % 60)) return { intervals, to }
+  return { intervals: [...intervals, { start: began, end: null, state, severity: severity ?? null }], to: began + 1 }
+}
 
 /**
  * Incidents begun in [from, to): consecutive firing stretches are one

@@ -1,7 +1,8 @@
 import { Pause, Pencil, Play, ExternalLink, TriangleAlert } from 'lucide-react'
-import { AlertStateChip, SuppressionChip, SnoozeMenu, RuleActionsMenu, snoozeBlockedReason } from '@/components/alerts/shared'
+import { AlertStateChip, SuppressionChip, SnoozeMenu, RuleActionsMenu, ManagedNote, snoozeBlockedReason } from '@/components/alerts/shared'
 import { displayName, ruleDescription } from '@/utils/alerts/describe'
-import { managedNote, SLO_EDIT_REASON } from './rulePage'
+import { managedNote } from './rulePage'
+import { sloHref } from './links'
 
 /**
  * The rule page's head (D5): the state chip and any suppression beside it, the
@@ -11,10 +12,12 @@ import { managedNote, SLO_EDIT_REASON } from './rulePage'
  *
  * An SLO burn-rate rule keeps what does not contradict its SLO (D18): Snooze,
  * which holds notifications rather than changing anything, and its history,
- * in the Actions menu. "Edit in SLO" stands where Edit would, inert, saying
- * why. A synthetic monitor's rule is editable, and says where it came from.
+ * in the Actions menu. "Edit in SLO" stands where Edit would, and opens it
+ * there. A synthetic monitor's rule is editable, and says where it came from.
+ *
+ * `goTo(href)` gives the click handler of a link followed in place.
  */
-export default function RuleHead({ view, nowSec, onSnooze, onPause, onResume, onEdit, onAction, onBlocked }) {
+export default function RuleHead({ view, nowSec, onSnooze, onPause, onResume, onEdit, onAction, onBlocked, goTo }) {
   const slo = view.managedBy?.kind === 'slo'
   const paused = view.status === 'PAUSED'
   const locked = view.readonly ? 'This rule is read-only' : null
@@ -59,9 +62,9 @@ export default function RuleHead({ view, nowSec, onSnooze, onPause, onResume, on
             )
           )}
           {slo ? (
-            <button type="button" className="hbtn small is-inert" {...inert(SLO_EDIT_REASON)}>
+            <a className="hbtn small" href={sloHref(view.managedBy)} onClick={goTo?.(sloHref(view.managedBy))} title="Its target and receivers, on the SLO page">
               <ExternalLink aria-hidden="true" />Edit in SLO
-            </button>
+            </a>
           ) : (
             <button type="button" className="hbtn small" {...(locked ? inert(locked) : { onClick: onEdit, title: 'Open this rule in the editor' })}>
               <Pencil aria-hidden="true" />Edit
@@ -75,7 +78,7 @@ export default function RuleHead({ view, nowSec, onSnooze, onPause, onResume, on
         {/* No group chip after it: the crumbs name the group (the user's
             call, 2026-12-22; D5 revised). */}
       </p>
-      {note && <p className="alr-head-note">{note}</p>}
+      {note && <p className="alr-head-note"><ManagedNote note={note} goTo={goTo} /></p>}
       {view.state === 'error' && view.lastError && (
         <p className="alr-head-error" role="note">
           <TriangleAlert aria-hidden="true" />

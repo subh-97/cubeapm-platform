@@ -6,7 +6,7 @@ import FilterSelect from '@/components/shared/FilterSelect'
 import { shiftWindow } from '@/data/timeWindow'
 import { trapTab, TABBABLE } from '@/utils/focusTrap'
 import {
-  ChartFrameContext, CHART_COMPARE_OPTIONS, DEFAULT_CHART_COMPARE, chartCompareOption,
+  ChartFrameContext, ChartMenuContext, CHART_COMPARE_OPTIONS, DEFAULT_CHART_COMPARE, chartCompareOption,
   COMPARE_PLOT_HEIGHT, EXPAND_PLOT_HEIGHT,
 } from './chartView'
 import './chart-modal.css'
@@ -52,6 +52,7 @@ export default function ChartModal({ mode, onMode, onClose, title, total, view, 
   const titleId = useId()
   const syncId = `chart-modal${useId()}`
   const pageAction = useContext(CardActionContext)
+  const own = useContext(ChartMenuContext)
   const [compare, setCompare] = useState(DEFAULT_CHART_COMPARE)
 
   const { win } = view
@@ -124,9 +125,11 @@ export default function ChartModal({ mode, onMode, onClose, title, total, view, 
   const downOnBackdrop = useRef(false)
 
   // The ⋮ in the modal acts as the card's own: Compare turns an expanded chart
-  // into the comparison, the rest go to the page.
+  // into the comparison, the rest go to the page. What a part of the page opens
+  // for itself opens over it, so this modal gets out of the way.
   const onMenu = (label, t) => {
     if (label === 'Compare') { onMode('compare'); return }
+    if (own?.onAction) { onClose(); own.onAction(label, t); return }
     pageAction?.(label, t)
   }
 
@@ -208,7 +211,7 @@ export default function ChartModal({ mode, onMode, onClose, title, total, view, 
           )}
           <span className="chart-modal-acts">
             {!isCompare && menu && (
-              <CardMenu kind="chart" title={title} total={total} compare={view.comparable !== false} onAction={onMenu} />
+              <CardMenu kind="chart" title={title} total={total} compare={view.comparable !== false} blocked={own?.blocked} onAction={onMenu} />
             )}
             <button ref={closeRef} type="button" className="tw-modal-close" onClick={onClose} aria-label="Close" title="Close">
               <X size={16} aria-hidden="true" />
@@ -223,7 +226,7 @@ export default function ChartModal({ mode, onMode, onClose, title, total, view, 
                 title,
                 value: mainValue,
                 range: win.label,
-                menu: <CardMenu kind="chart" title={title} total={total} compare={false} onAction={onMenu} />,
+                menu: <CardMenu kind="chart" title={title} total={total} compare={false} blocked={own?.blocked} onAction={onMenu} />,
               })}
               {/* The earlier copy carries no ⋮: its Create Alert and Explore
                   would act on the page's window, not on the one drawn here. */}

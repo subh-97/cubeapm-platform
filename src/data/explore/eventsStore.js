@@ -35,6 +35,8 @@
 // are what must agree, and they do.
 
 import { BASE_TIME } from '@/data/observability'
+import { routeMix } from '@/data/endpoints'
+import { hostAt } from '@/data/serviceProcess'
 
 // ---------- Field catalogs ----------
 
@@ -460,8 +462,6 @@ const SERVICE_ERROR_PCT = {
   'order-service': 0.035, 'demo-nodejs-service': 0.025,
 }
 
-const TRACE_HOSTS = ['cubedemo-prod-eks-5b8c9d2e1f-q83rw', 'cubedemo-prod-eks-5b8c9d2e1f-lm42x', 'cubedemo-prod-eks-7a1b3c4d5e-t90kp']
-
 const DB_PEERS = {
   mysql: 'cubedemo.abcdefgh.us-west-2.rds.amazonaws.com',
   redis: 'cubedemo.abcdefgh.us-west-2.cache.amazonaws.com',
@@ -475,13 +475,7 @@ const OTEL_LIB = { mysql: 'io.opentelemetry.jdbc', redis: 'io.opentelemetry.redi
 // which is what makes a "slowest endpoint" callout have something to find.
 // payment-service also carries the RED routes services.js lists for it.
 function endpointsFor(service) {
-  const route = TRACE_ROUTES[service]
-  const eps = [
-    { root: `POST ${route}`, share: 0.46 },
-    { root: `GET ${route}`, share: 0.28 },
-    { root: `PATCH ${route}`, share: 0.13 },
-    { root: `POST ${route}/bulk-sync`, share: 0.013, longTail: true },
-  ]
+  const eps = routeMix(TRACE_ROUTES[service]).map(([root, share]) => ({ root, share, longTail: root.endsWith('/bulk-sync') }))
   if (service === 'payment-service') {
     eps.push({ root: 'POST /v1/payments', share: 0.07 })
     eps.push({ root: 'GET /v1/payments/:id', share: 0.04 })
@@ -572,7 +566,7 @@ function makeSpan(service, op, endpoints, { rnd, tMs, weight, errPos, f }) {
     // ARCH D11: payment-service runs a 20% canary, and the incident is worse
     // on it. Everything else is on the one version tracesExplorer stamps.
     'service.version': service === 'payment-service' && rnd() < 0.2 ? 'v9.11.0' : 'v9.10.1',
-    'host.name': pick(rnd, TRACE_HOSTS),
+    'host.name': hostAt(service, tMs / 1000, rnd()),
   }
   if (op.category) row.category = op.category
   if (op.kind === 'server') {

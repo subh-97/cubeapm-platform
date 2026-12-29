@@ -20,8 +20,6 @@
 .alr-rule-page { display: contents; }
 .alr-muted { color: var(--text-muted); }
 .alr-failed { color: var(--critical-fg); }
-.alr-link { color: var(--brand); text-decoration: none; }
-.alr-link:hover { text-decoration: underline; }
 .alr-linkbtn {
   background: none; border: 0; padding: 0 0 0 6px; cursor: pointer;
   font: inherit; font-size: 11.5px; color: var(--brand);
@@ -33,10 +31,6 @@
   margin: 0 0 12px; padding: 8px 12px; border-radius: var(--radius-sm);
   background: var(--panel); font-size: 12px; color: var(--text-secondary);
 }
-/* A control that is unavailable but still says why when pressed or hovered:
-   aria-disabled rather than disabled, so the title still shows. */
-.hbtn.is-inert, .hbtn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
-.hbtn.is-inert:hover, .hbtn[aria-disabled="true"]:hover { color: var(--text-secondary); border-color: var(--border-subtle); }
 
 /* --- The top: head, banner, tab strip ------------------------------------- */
 .alr-rule-top { padding-top: 10px; }

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { alertsSeed, ruleDefsFor, lastDeliveries, ALERTS_NOW } from '@/data/alerts'
 import { alertsFor } from './store'
 import {
-  usageByContactPoint, usageBySchedule, deliveryHealth, sortContactPoints, scheduleWords, scheduleState,
+  usageByContactPoint, usageBySchedule, usersText, deliveryHealth, sortContactPoints, scheduleWords, scheduleState,
   contactPointIssues, scheduleIssues, contactPointDraft, scheduleDraft, snoozeRows, dayClock,
 } from './configViews'
 import { newDestination, newMuteWindow } from './editorDraft'
@@ -29,6 +29,22 @@ test('usage counts are the rules that name the receiver group or schedule, every
     const expected = defs.filter(d => (d.config?.mute_group_ids ?? []).includes(g.id)).map(d => d.id).sort()
     assert.deepEqual((schedules.get(g.id) ?? []).map(r => r.id).sort(), expected, g.name)
   }
+})
+
+test('an SLO that sends to a receiver group is one user of it, its alerts on or off', () => {
+  // Off: it generates no rules, but keeps its receivers, so the store refuses the delete.
+  const off = { ...state.slos[1], fastBurnGroupIds: [11], slowBurnGroupIds: [11] }
+  const using = slos => usageByContactPoint(alertsFor({ ...state, slos }, null).rules, slos).get(11)
+  const rules = usageByContactPoint(views).get(11)
+  const [user] = using([off]).slice(rules.length)
+  assert.deepEqual(user, { name: 'order-service GET /v1/order', slo: { objective: 'error', service: 'order-service', endpoint: 'GET /v1/order' } })
+  // On: the four rules it generates are its own, and are not counted beside it.
+  assert.equal(alertsFor({ ...state, slos: [{ ...off, alertsEnabled: true }] }, null).rules.filter(v => v.contactPoints.some(c => c.id === 11)).length, rules.length + 4)
+  assert.deepEqual(using([{ ...off, alertsEnabled: true }]), [...rules, user])
+  // An endpoint whose errors are not counted has only its latency table to open.
+  assert.equal(using([{ ...off, errorExcluded: true }]).at(-1).slo.objective, 'latency')
+  assert.equal(usersText([...rules, user]), `${rules.length} rules and 1 SLO`)
+  assert.deepEqual([usersText(rules.slice(0, 1)), usersText([user, user])], ['1 rule', '2 SLOs'])
 })
 
 test('a broken webhook shows on its receiver group before an incident, and its row comes first', () => {

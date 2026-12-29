@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { AreaChart, Area, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts'
-import { GRID_PROPS, NO_ANIM, AREA_PROPS, LINE_PROPS, valueAxisProps, maxOf, niceAxis, formatDecimals } from '@/components/charts/chartDefaults'
+import { GRID_PROPS, NO_ANIM, AREA_PROPS, LINE_PROPS, loneDot, loneStackDot, valueAxisProps, maxOf, niceAxis, formatDecimals } from '@/components/charts/chartDefaults'
 import { withX } from '@/components/charts/timeAxis'
 import { useSeriesHover } from '@/components/charts/useTimeFocus'
 import ChartTooltip from '@/components/charts/ChartTooltip'
@@ -82,6 +82,10 @@ function CardTooltip({ active, payload, series, fmt, nowMs, hoverKey, suppressed
  * @param {string} [value]   a figure beside the title, already formatted — an
  *                           Infra card's reading for the window. Left out, the
  *                           header is the title alone, as on Runtime.
+ * @param {string} [valueTitle] hover text for that figure: what it was one
+ *                           window earlier ("8.67 in the previous hour"). It is
+ *                           the page's, not the window's: a Compare's earlier
+ *                           chart prints its own figure and claims no previous.
  * @param {boolean} [allowDecimals] false for a count, so an axis over 0–10 ticks
  *                           0, 2, 4… rather than at 2.5 steps a whole-number
  *                           formatter would print as 3 and 8
@@ -111,7 +115,7 @@ function CardTooltip({ active, payload, series, fmt, nowMs, hoverKey, suppressed
  *                           may be left out of what it returns. Left out, the
  *                           card can be expanded but offers no Compare.
  */
-export default function CardChart({ title, value, info, series, fmt, tipFmt, area = false, span = 'half', allowDecimals = true, legend = true, tooltipLimit, budgetNoun, syncId, win, onFocus, forWindow }) {
+export default function CardChart({ title, value, valueTitle, info, series, fmt, tipFmt, area = false, span = 'half', allowDecimals = true, legend = true, tooltipLimit, budgetNoun, syncId, win, onFocus, forWindow }) {
   const plot = { fmt, tipFmt, area, allowDecimals, legend, tooltipLimit, budgetNoun, syncId, onFocus }
   // The card over any window: its own props for the page's window, the
   // caller's derivation for any other. Each window's figures are worked out
@@ -136,7 +140,7 @@ export default function CardChart({ title, value, info, series, fmt, tipFmt, are
   return (
     <div className={`runtime-chart-card rt-${span}`}>
       <div className="clbl">
-        <span className="clbl-text">{title}{info}{value != null && <span className="cval">{value}</span>}</span>
+        <span className="clbl-text">{title}{info}{value != null && <span className="cval" title={valueTitle}>{value}</span>}</span>
         <ChartActions title={title} view={view} />
       </div>
       <CardChartBody {...plot} series={series} win={win} />
@@ -164,6 +168,7 @@ function CardChartBody({ series, fmt, tipFmt, area, allowDecimals, legend, toolt
   // them, so "Show 20 more" adds lines without rescaling the ones already drawn.
   const data = useMemo(() => cardRows(series, win), [series, win])
   const keys = useMemo(() => drawn.map(s => s.key), [drawn])
+  const stackDot = useMemo(() => loneStackDot(keys), [keys])
   const fixed = useMemo(
     () => (budgetNoun && fixesAxis(budget.status)
       ? niceAxis(maxOf(data, series.map(s => s.key)), 4, { decimals: formatDecimals(fmt) })
@@ -201,13 +206,13 @@ function CardChartBody({ series, fmt, tipFmt, area, allowDecimals, legend, toolt
               <Area key={s.key} {...AREA_PROPS} dataKey={s.key} stackId="rt"
                 stroke={s.color} fill={s.color}
                 fillOpacity={0.3 * dimFor(s.key)} strokeOpacity={dimFor(s.key)}
-                strokeWidth={1.4} dot={false} activeDot={{ r: 3, strokeWidth: 0 }}
+                strokeWidth={1.4} dot={stackDot} activeDot={{ r: 3, strokeWidth: 0 }}
                 {...hoverProps(s.key)} />
             ) : (
               <Line key={s.key} {...LINE_PROPS} dataKey={s.key} connectNulls={false}
                 stroke={s.color} strokeOpacity={dimFor(s.key)}
                 strokeWidth={s.dash ? 1.2 : 1.5} strokeDasharray={s.dash}
-                dot={false} activeDot={{ r: 3, strokeWidth: 0 }}
+                dot={loneDot} activeDot={{ r: 3, strokeWidth: 0 }}
                 {...hoverProps(s.key)} />
             )))}
             {focus.overlay}

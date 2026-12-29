@@ -22,6 +22,13 @@ import varnishLogo from '@/assets/infra/varnish-cache.svg'
 // deliberate: the source's name is written right beside its icon.
 const logo = src => size => <img src={src} width={size} height={size} alt="" />
 
+// Kafka's mark is one colour with none set in the file, so as an image it is
+// black in both themes. Drawn in the row's own colour instead.
+const monoLogo = (src) => {
+  const mask = `url("${src}") center / contain no-repeat`
+  return size => <span style={{ display: 'block', width: size, height: size, background: 'currentColor', mask, WebkitMask: mask }} />
+}
+
 const ICONS = {
   aws: logo(awsLogo),
   gcp: logo(gcpLogo),
@@ -39,7 +46,7 @@ const ICONS = {
   elastic: logo(elasticsearchLogo),
   haproxy: logo(haproxyLogo),
   iis: logo(iisLogo),
-  kafka: logo(kafkaLogo),
+  kafka: monoLogo(kafkaLogo),
   memcached: logo(memcachedLogo),
   mongo: logo(mongodbLogo),
   // Atlas is MongoDB's own cloud and carries the same leaf.

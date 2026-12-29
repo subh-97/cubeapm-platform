@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, createContext, useContext, lazy, Suspense } from 'react'
+import { useState, useMemo, useCallback, useContext, useLayoutEffect, useRef, lazy, Suspense } from 'react'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts'
 import {
   INFRA_SOURCE_INDEX, infraHostsForWindow, HOST_PROCESSES,
@@ -13,6 +13,7 @@ import SearchCount from '@/components/shared/SearchCount'
 import CardMenu, { CardActionContext } from '@/components/CardMenu'
 import ChartActions from '@/components/charts/ChartActions'
 import { alertPayloadForHostCpu } from '@/utils/alerts/editorPayloads'
+import { rangeOfTime } from '@/utils/urlParams'
 import SearchGlyph from '@/components/shared/SearchGlyph'
 import FilterSelect from '@/components/shared/FilterSelect'
 import { useScrollReveal, revealClass } from '@/hooks/useScrollReveal'
@@ -20,14 +21,16 @@ import { parsePodQuery, matchesPod, highlightsFor, tagHighlightsFor, tagTerms, P
 import { highlightTerms } from '@/utils/highlight'
 import { withX } from '@/components/charts/timeAxis'
 import { TimeChart, SvcTooltip } from '@/components/charts/TimeChart'
-import CardChart from '@/components/charts/CardChart'
-import { TOOLTIP_ROWS } from '@/components/charts/seriesBudget'
 import LegendLineChart from '@/components/charts/LegendLineChart'
-import { GRID_PROPS, NO_ANIM, LINE_PROPS, LIMIT_DASH, valueAxisProps, maxOf, fmtBytes, fmtCount, fmtCompact, fmtPct1, fmtPct2, fmtPctTick } from '@/components/charts/chartDefaults'
+import { GRID_PROPS, NO_ANIM, LINE_PROPS, LIMIT_DASH, loneDot, valueAxisProps, maxOf, fmtBytes, fmtCount, fmtCompact, fmtPct1, fmtPct2, fmtPctTick } from '@/components/charts/chartDefaults'
 import { infraColor, RESOURCE_COLORS } from '@/utils/chartPalette'
 import { SortableTable, CellBar } from '@/components/shared/SortableTable'
 import QueryBuilder, { chipsToString, FIELD_CATALOG } from '@/components/QueryBuilder'
 import PipeToolbar from '@/components/PipeToolbar'
+import InfraCard from '@/components/infra/InfraCard'
+import FleetCards from '@/components/infra/FleetCards'
+import { placeLink } from '@/components/infra/infraPlace'
+import { InfraTime, perWindow, named, rowCard, windowCard, one, metricLabels, fmtFineTick } from '@/components/infra/infraTime'
 import QueryHistoryDrawer from '@/components/explorer/QueryHistoryDrawer'
 import { composeQuery, serializePipes, withImpliedCount, parsePipes } from '@/utils/pipes'
 import { tryParseConditions, splitQuery } from '@/utils/rawQuery'
@@ -37,18 +40,15 @@ import { tryParseConditions, splitQuery } from '@/utils/rawQuery'
 import ScoreFigure from '@/components/shared/ScoreFigure'
 import '@/components/charts/legend-line-chart.css'
 
-// The window every chart on this page draws, the setter a drag commits to, and
-// the syncId that lines the charts of one view up on the same instant.
-//
-// Infrastructure nests deeply - source → node → pod, and each level carries its
-// own charts - so threading three props the whole way down would touch every
-// component on the page to tell them all the same thing. The page publishes
-// them once instead, and a chart asks for them where it is drawn.
-const InfraTime = createContext({ win: null, setTimeRange: () => {}, syncId: undefined })
-
 // PostgreSQL's Query Insights is a page of its own (docs/query-insights/), and
 // loads apart from the main bundle as Alerts and Dashboards do.
 const PostgresView = lazy(() => import('@/pages/PostgresView'))
+
+// So do Kafka and Nginx, which nothing else here shares: a reader of the hosts
+// does not wait for them. Only their body is missing while they come.
+const KafkaView = lazy(() => import('@/components/infra/KafkaView'))
+const NginxView = lazy(() => import('@/components/infra/NginxView'))
+const LOADING_BODY = <div aria-busy="true" />
 
 /* ============ Tables ============ */
 
@@ -101,10 +101,6 @@ const NODE_COLUMNS = [
   { key: 'netOut', label: 'Network Out', sortKey: 'netOutRate', render: n => `${n.netOut.toFixed(2)}${n.unit}` },
   { key: 'pods', label: 'Pods' },
 ]
-
-// The columns a table's ⋮ menu offers an alert and an exploration on: the
-// measured ones, not the name columns a row is identified by.
-const metricLabels = columns => columns.filter(c => c.align !== 'left').map(c => c.label)
 
 const NAMESPACE_COLUMNS = [
   { key: 'namespace', label: 'Namespace', align: 'left', mono: true },
@@ -207,26 +203,6 @@ const emptyColumns = labels => labels.map((label, i) => ({ key: label, label, al
 // rows: the same host, node or pod re-read there by name, as the page resolves
 // its own selection, with the card's colours, order and Filter kept.
 
-/** A CardChart on this page's window, with its drag and crosshair. */
-function InfraCard(props) {
-  const { win, setTimeRange, syncId } = useContext(InfraTime)
-  return <CardChart win={win} onFocus={setTimeRange} syncId={syncId} {...props} />
-}
-
-// One build of a window's rows, however many cards ask for it. While a
-// Compare is open every card of the view asks for the earlier window's rows on
-// each render, and a host fleet is 64 hosts of six series wanted by three
-// cards. Keyed on the window OBJECT, which the page memoises per range and
-// shiftWindow per range and shift, so each window is built once and dropped
-// with it. The page reads its own rows through the same caches, so a card and
-// its Compare cannot be fed by two derivations.
-function perWindow(build) {
-  const built = new WeakMap()
-  return win => {
-    if (!built.has(win)) built.set(win, build(win))
-    return built.get(win)
-  }
-}
 const hostsAt = perWindow(infraHostsForWindow)
 const nodesAt = perWindow(k8sNodesForWindow)
 const podsAt = perWindow(k8sPodsForWindow)
@@ -234,35 +210,6 @@ const allocAt = perWindow(k8sAllocationForWindow)
 const containersAt = perWindow(k8sContainersSeriesForWindow)
 const mysqlAt = perWindow(mysqlSeriesForWindow)
 const redisAt = perWindow(redisSeriesForWindow)
-
-// The row a window holds under a name. A host, a node or a pod is selected by
-// NAME (see InfraView), so another window's copy of it is found the same way.
-const named = (rowsAt, key, name) => w => rowsAt(w).find(r => r[key] === name) ?? null
-
-/**
- * A card drawn from one row (the host, node or pod a page is on), as its
- * props: what `of` makes of the page's row, and the card's `forWindow`, what
- * `of` makes of the row `rowIn(w)` finds in another window. One function for
- * both, so the earlier chart of a Compare cannot drift from the card above it.
- *
- * A row the other window does not hold draws nothing rather than the page's:
- * `none` is the card's empty chart (CardChart reads null as no series).
- */
-const rowCard = (row, rowIn, none = null) => of => ({
-  ...of(row),
-  forWindow: w => {
-    const r = rowIn(w)
-    return r ? of(r) : none
-  },
-})
-
-/** A card drawn from the window alone (a view's own series), as rowCard is from a row. */
-const windowCard = win => of => ({ ...of(win), forWindow: of })
-
-// One reading, labelled with what it was read from: a single-series card has no
-// legend, so its tooltip row names the host, node or pod instead, as the
-// Runtime tab's names the host.
-const one = (label, rows) => [{ key: 'value', label, color: RESOURCE_COLORS.used, rows }]
 
 // Traffic both ways, stacked into what crossed the interface. A host, a node
 // and a pod draw it alike.
@@ -273,9 +220,6 @@ const netSeries = e => [
 
 const fmtCores2 = v => (v == null || Number.isNaN(v) ? '' : `${v.toFixed(2)} cores`)
 const fmtCores3 = v => (v == null || Number.isNaN(v) ? '' : `${v.toFixed(3)} cores`)
-// A cores tick with the figures to tell ticks apart: a system pod's axis steps
-// by 0.00005, which four decimals print as 0.0001 twice.
-const fmtCoresTick = v => (v == null || Number.isNaN(v) ? '' : v === 0 ? '0' : String(+v.toPrecision(3)))
 
 /**
  * The newest value a series actually holds.
@@ -292,76 +236,12 @@ function lastReading(series) {
   return null
 }
 
+// What a host fleet and a node fleet draw: CPU, memory and disk, one card each.
 const FLEET_METRICS = [
-  { title: 'CPU Used %', dataKey: 'cpu', seriesKey: 'cpuSeries' },
-  { title: 'Memory Used %', dataKey: 'mem', seriesKey: 'memSeries' },
-  { title: 'Disk Used %', dataKey: 'disk', seriesKey: 'diskSeries' },
+  { title: 'CPU Used %', dataKey: 'cpu', seriesOf: r => r.cpuSeries, fmt: fmtPctTick, tipFmt: fmtPct2 },
+  { title: 'Memory Used %', dataKey: 'mem', seriesOf: r => r.memSeries, fmt: fmtPctTick, tipFmt: fmtPct2 },
+  { title: 'Disk Used %', dataKey: 'disk', seriesOf: r => r.diskSeries, fmt: fmtPctTick, tipFmt: fmtPct2 },
 ]
-
-/**
- * A fleet's CPU, memory and disk (every host, or every node) as three cards in
- * a row, a line per host on each, with no legend: the tooltip names the lines.
- *
- * A host keeps its colour on all three cards (it is keyed on the host's place
- * in the data's own order). Each card lists its hosts busiest first by the
- * window's mean, the order the tables sort by, and keeps a series budget of
- * its own, as the legend charts did: it draws the busiest its width can make
- * legible and offers the rest under the plot ("Show 20 more · Show all"). Its
- * tooltip lists the busiest TOOLTIP_ROWS of what is drawn, keeps the one under
- * the pointer, and counts the rest.
- *
- * `rowsAt(w)` is where `rows` came from, for a card's Compare. The earlier copy
- * lists the hosts in the page's order rather than re-ranking them by its own
- * means: re-ranked, the hosts at the edge of the budget trade places (an hour
- * back on CPU, a day back on disk), and the two charts would draw different
- * hosts under one title.
- */
-function FleetCards({ rows, rowsAt, nameKey, noun }) {
-  const cards = useMemo(() => FLEET_METRICS.map(m => {
-    const order = busiestFirst(rows, nameKey, m.dataKey)
-    return {
-      ...m,
-      series: fleetLines(rows, nameKey, m.seriesKey, order),
-      forWindow: w => ({ series: fleetLines(rowsAt(w), nameKey, m.seriesKey, order) }),
-    }
-  }), [rows, rowsAt, nameKey])
-  return (
-    <div className="infra-card-grid is-fleet">
-      {cards.map(c => (
-        <InfraCard
-          key={c.dataKey}
-          title={c.title}
-          span="third"
-          legend={false}
-          tooltipLimit={TOOLTIP_ROWS}
-          budgetNoun={noun}
-          fmt={fmtPctTick}
-          tipFmt={fmtPct2}
-          series={c.series}
-          forWindow={c.forWindow}
-        />
-      ))}
-    </div>
-  )
-}
-
-// A fleet's names, busiest first by the window's mean of `dataKey`. Ties keep
-// the data's own order.
-const busiestFirst = (rows, nameKey, dataKey) => rows
-  .map((r, i) => i)
-  .sort((a, b) => rows[b][dataKey] - rows[a][dataKey])
-  .map(i => rows[i][nameKey])
-
-// A fleet card's lines over `rows`, in `order`. A host's colour is keyed on its
-// place in the data, which every window lists in one order, so a host keeps
-// its colour on all three cards and in both charts of a Compare.
-function fleetLines(rows, nameKey, seriesKey, order) {
-  const at = new Map(rows.map((r, i) => [r[nameKey], i]))
-  return order.filter(name => at.has(name)).map(name => {
-    const i = at.get(name)
-    return { key: name, label: name, color: infraColor(i), rows: rows[i][seriesKey] }
-  })
-}
 
 /**
  * A host's CPU or memory over the window, beside the processes that use the
@@ -443,7 +323,7 @@ function ProcessChart({ series, metric, win, onFocus, syncId }) {
               <XAxis {...axis.props} />
               <YAxis {...valueAxisProps({ format: fmtPct1, maxValue: maxOf(data, 'value') })} />
               <Tooltip content={p => <SvcTooltip {...p} color={RESOURCE_COLORS.used} unit="" formatVal={fmtPct1} nowMs={win.end * 1000} suppressed={!focus.hovered} />} {...NO_ANIM} />
-              <Line {...LINE_PROPS} dataKey="value" stroke={RESOURCE_COLORS.used} strokeWidth={1.6} dot={false} activeDot={{ r: 3, strokeWidth: 0 }} />
+              <Line {...LINE_PROPS} dataKey="value" stroke={RESOURCE_COLORS.used} strokeWidth={1.6} dot={loneDot} activeDot={{ r: 3, strokeWidth: 0 }} />
               {focus.overlay}
             </LineChart>
           )}
@@ -861,7 +741,7 @@ function K8sPodDetail({ pod, pods, onSelectPod, reveal }) {
 
       {container ? <K8sContainerDetail pod={pod} container={container} /> : (
         <div className="infra-card-grid">
-          <InfraCard title="CPU Used (cores)" fmt={fmtCoresTick} tipFmt={fmtCores3} {...card(p => ({ series: one(p.name, p.cpuSeries) }))} />
+          <InfraCard title="CPU Used (cores)" fmt={fmtFineTick} tipFmt={fmtCores3} {...card(p => ({ series: one(p.name, p.cpuSeries) }))} />
           <InfraCard title="Memory Used (bytes)" fmt={fmtBytes} {...card(p => ({ series: one(p.name, p.memSeries) }))} />
           <InfraCard title="Disk Used %" span="third" fmt={fmtPct1} {...card(p => ({ series: one(p.name, p.diskSeries) }))} />
           <InfraCard title="Container Restarts" span="third" allowDecimals={false} fmt={fmtCount} {...card(p => ({ series: one(p.name, p.restartsSeries) }))} />
@@ -916,7 +796,7 @@ function K8sContainerDetail({ pod, container }) {
   const card = rowCard(pod, podIn)
   const legendCard = rowCard(pod, podIn, NO_LEGEND_ROWS)
   const charts = [
-    { title: 'CPU Used (cores)', fmtFn: fmtCompact, axisFormat: fmtCoresTick, rows: p => [['Total', p.cpuUsed, p.cpuSeries]] },
+    { title: 'CPU Used (cores)', fmtFn: fmtCompact, axisFormat: fmtFineTick, rows: p => [['Total', p.cpuUsed, p.cpuSeries]] },
     { title: 'Memory Used (bytes)', fmtFn: fmtBytes, axisFormat: fmtBytes, rows: p => [['Total', p.memUsed, p.memSeries]] },
     {
       title: 'Disk Used %', fmtFn: fmtPct2, axisFormat: fmtPctTick, yTop: 100,
@@ -1027,7 +907,7 @@ function K8sNodeView({ nodes, pods, selectedNode, setSelectedNode, selectedPod, 
   }
   return (
     <>
-      <FleetCards rows={nodes} rowsAt={nodesAt} nameKey="name" noun="nodes" />
+      <FleetCards rows={nodes} rowsAt={nodesAt} nameKey="name" noun="nodes" metrics={FLEET_METRICS} />
       <div className="panel">
         <div className="panel-head">
           <div className="panel-head-left">Summary</div>
@@ -1145,7 +1025,7 @@ function K8sPodListView({ pods, selectedPod, setSelectedPod, reveal }) {
         )}
       </div>
       <div className="infra-card-grid">
-        <InfraCard title="CPU Used (cores)" legend={false} fmt={fmtCoresTick} tipFmt={fmtCompact} series={lines.cpu} forWindow={linesFor.cpu} />
+        <InfraCard title="CPU Used (cores)" legend={false} fmt={fmtFineTick} tipFmt={fmtCompact} series={lines.cpu} forWindow={linesFor.cpu} />
         <InfraCard title="Memory Remaining (bytes)" legend={false} fmt={fmtBytes} series={lines.mem} forWindow={linesFor.mem} />
         <InfraCard title="Disk Used %" legend={false} fmt={fmtPct1} series={lines.disk} forWindow={linesFor.disk} />
         <InfraCard title="Pods" allowDecimals={false} fmt={fmtCount} series={lines.pods} forWindow={linesFor.pods} />
@@ -1346,7 +1226,13 @@ const K8S_EMPTY_COLUMNS = {
   'k8s-statefulset': ['StatefulSet', 'Namespace', 'Desired', 'Ready'],
 }
 
-export default function InfraView({ goHome, source, resource, pg, selectedHost, setSelectedHost, timeRange, setTimeRange, settingsOpen, setSettingsOpen, setToast, onOpenLink, onOpenTrace }) {
+/**
+ * `place` and `onPlace` are Kafka's and Nginx's: where in the source the
+ * address points ({ source, section, section2, time }) and how to go somewhere
+ * else in it. Those two are read from the URL alone, so Back works inside
+ * them; the older sources still keep their place in App.
+ */
+export default function InfraView({ goHome, source, resource, pg, selectedHost, setSelectedHost, timeRange, setTimeRange, settingsOpen, setSettingsOpen, setToast, onOpenLink, onOpenTrace, place, onPlace }) {
   const win = useMemo(() => resolveWindow(timeRange), [timeRange])
 
   // Every row on this page is "what the selected window held", so the lists are
@@ -1386,23 +1272,44 @@ export default function InfraView({ goHome, source, resource, pg, selectedHost, 
   // source. A drill-in gets its own id and cannot sync against the charts of
   // the view it replaced.
   const syncId = useMemo(
-    () => ['infra', source, host?.host, k8sNamespace, k8sNodeName, k8sPodName].filter(Boolean).join('~'),
-    [source, host, k8sNamespace, k8sNodeName, k8sPodName],
+    () => ['infra', source, host?.host, k8sNamespace, k8sNodeName, k8sPodName, place?.section, place?.section2].filter(Boolean).join('~'),
+    [source, host, k8sNamespace, k8sNodeName, k8sPodName, place?.section, place?.section2],
   )
   const time = useMemo(() => ({ win, setTimeRange, syncId }), [win, setTimeRange, syncId])
 
+  // A Kafka or Nginx link can carry the range its sender was looking at. It is
+  // the app's range from here on, set before the first paint and before App's
+  // own effect corrects the address, which takes `time` out: so it is applied
+  // once, and a range chosen afterwards stays chosen.
+  const linkedRange = place?.time
+  useLayoutEffect(() => {
+    if (linkedRange) setTimeRange(rangeOfTime(linkedRange))
+  }, [linkedRange, setTimeRange])
+
+  // A cluster and a topic share this scroller, so opening one from the foot of
+  // the other would land halfway down it. A new place starts at its top.
+  const mainRef = useRef(null)
+  const shownPlace = useRef(syncId)
+  useLayoutEffect(() => {
+    if (shownPlace.current === syncId) return
+    shownPlace.current = syncId
+    if (place && mainRef.current) mainRef.current.scrollTop = 0
+  }, [syncId, place])
+
   // The strip slides away and back as the body scrolls, as the service page's
-  // Endpoint strip does. Only a host's, a node's or a pod's page and the Pod
-  // list have the strip, so only theirs is followed: every reveal re-renders
-  // this page, and the fleet views elsewhere draw dozens of series.
+  // Endpoint strip does. Only a host's, a node's or a pod's page, the Pod list
+  // and a place inside Kafka or Nginx have the strip, so only theirs is
+  // followed: every reveal re-renders this page, and the fleet views elsewhere
+  // draw dozens of series.
   const { reveal: stripReveal, onScroll: onStripScroll } = useScrollReveal(syncId)
-  const hasStrip = Boolean(host || k8sNode || k8sPod) || source === 'k8s-pod'
+  const hasStrip = Boolean(host || k8sNode || k8sPod) || source === 'k8s-pod' || Boolean(place?.section)
 
   // The chart cards carry the service page's ⋮ menu, and offer what it offers.
   // A chart's Compare never reaches here: its corner opens the comparison
   // itself (ChartActions). Of the rest, only a host's CPU alert is wired to
   // this page; for every other item the menu says so rather than doing
-  // nothing, as the service page's does for its own gaps.
+  // nothing, as the service page's does for its own gaps. Kafka's and Nginx's
+  // have one reason, which it gives, as Mobile's does.
   const onCardAction = useCallback((action, title) => {
     // A host's CPU chart can be alerted on: Explore's metrics store carries
     // the same CPU per host (docs/alerts/DESIGN.md D13). Other charts wait for
@@ -1411,8 +1318,13 @@ export default function InfraView({ goHome, source, resource, pg, selectedHost, 
       onOpenLink?.({ view: 'alertEditor', ...alertPayloadForHostCpu(host.host) })
       return
     }
-    setToast?.(`${action} · ${title} - that screen is not part of this prototype yet.`)
-  }, [setToast, onOpenLink, host])
+    const said = `${action} · ${title}`
+    if ((source === 'kafka' || source === 'nginx') && /^(Create Alert|Explore)\b/.test(String(action ?? ''))) {
+      setToast?.(`${said} - ${sourceLabel} metrics are not in Explore yet, so this ${title === 'Summary' ? 'table' : 'chart'} cannot be opened or alerted on.`)
+      return
+    }
+    setToast?.(`${said} - that screen is not part of this prototype yet.`)
+  }, [setToast, onOpenLink, host, source, sourceLabel])
 
   let body
   if (host) {
@@ -1420,7 +1332,7 @@ export default function InfraView({ goHome, source, resource, pg, selectedHost, 
   } else if (source === 'host') {
     body = (
       <>
-        <FleetCards rows={hosts} rowsAt={hostsAt} nameKey="host" noun="hosts" />
+        <FleetCards rows={hosts} rowsAt={hostsAt} nameKey="host" noun="hosts" metrics={FLEET_METRICS} />
 
         <HostTable hosts={hosts} onSelect={setSelectedHost} />
       </>
@@ -1429,6 +1341,18 @@ export default function InfraView({ goHome, source, resource, pg, selectedHost, 
     body = <MySQLView />
   } else if (source === 'redis') {
     body = <RedisView />
+  } else if (source === 'kafka') {
+    body = (
+      <Suspense fallback={LOADING_BODY}>
+        <KafkaView place={place} onPlace={onPlace} timeRange={timeRange} reveal={stripReveal} />
+      </Suspense>
+    )
+  } else if (source === 'nginx') {
+    body = (
+      <Suspense fallback={LOADING_BODY}>
+        <NginxView place={place} onPlace={onPlace} timeRange={timeRange} onOpenLink={onOpenLink} reveal={stripReveal} />
+      </Suspense>
+    )
   } else if (source === 'k8s-cluster') {
     body = <K8sClusterView namespace={k8sNamespace} setNamespace={setK8sNamespace} onOpenLink={onOpenLink} />
   } else if (source === 'k8s-node') {
@@ -1548,6 +1472,22 @@ export default function InfraView({ goHome, source, resource, pg, selectedHost, 
                 </>
               )}
             </>
+          ) : place?.section ? (
+            <>
+              <span className="crumb-static">Infrastructure</span>
+              <span className="sep">/</span>
+              <a {...placeLink({ source }, onPlace)}>{sourceLabel}</a>
+              <span className="sep">/</span>
+              {place.section2 ? (
+                <>
+                  <a className="mono" {...placeLink({ source, section: place.section }, onPlace)}>{place.section}</a>
+                  <span className="sep">/</span>
+                  <span className="current mono">{place.section2}</span>
+                </>
+              ) : (
+                <span className="current mono">{place.section}</span>
+              )}
+            </>
           ) : (
             <>
               <span className="crumb-static">Infrastructure</span>
@@ -1562,7 +1502,7 @@ export default function InfraView({ goHome, source, resource, pg, selectedHost, 
             </>
           )}
         </PageBar>
-        <div className="svc-main infra-main" onScroll={hasStrip ? onStripScroll : undefined}>
+        <div ref={mainRef} className="svc-main infra-main" onScroll={hasStrip ? onStripScroll : undefined}>
           {body}
         </div>
       </InfraTime.Provider>

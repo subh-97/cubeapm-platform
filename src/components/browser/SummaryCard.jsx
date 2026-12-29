@@ -3,6 +3,7 @@ import ChartActions from '@/components/charts/ChartActions'
 import InfoTip from '@/components/shared/InfoTip'
 import { splitFigure, figureDelta } from './metricLabels'
 import ScoreFigure from '@/components/shared/ScoreFigure'
+import { isPlainClick } from '@/utils/plainClick'
 import '@/components/errors/errors.css'
 import './browser-metrics.css'
 
@@ -35,6 +36,8 @@ import './browser-metrics.css'
  *                      where the figure has a standard to be rated against
  *   overlays, yTop     drawn behind the chart and the axis floor that keeps
  *                      them in view (thresholdBands / bandAxisTop)
+ *   whole, ceiling     the chart's axis: counts have no gridline at 0.75, and a
+ *                      share that lives near 100% hangs from it (MiniChart)
  *   syncId, win, onFocus   as every chart on the tab
  *   forWindow(w)       the card over another window, by the same derivation
  *                      that gave `value` and `series` for `win`: { value,
@@ -42,13 +45,18 @@ import './browser-metrics.css'
  *                      overlays). It is what the card's Compare draws ("1 day
  *                      ago", ChartModal). Left out, the card can be expanded
  *                      but offers no Compare.
+ *   link               { href, onClick, title }: the page about this figure. The
+ *                      card's name becomes a link to it; a plain click calls
+ *                      `onClick`, a modified one is the browser's
+ *   note               a muted line under the figure, for what qualifies it
+ *                      ('22.7% of failures')
  *
  * Single-series, so the area is the brand colour, as the service page's other
  * single-series charts are: a series colour says which thing a line is, and
  * there is only one thing here.
  */
 export default function SummaryCard({
-  title, info, value, prev, fmt, prevText, series, formatVal, axisFormat, rating, overlays, yTop, syncId, win, onFocus, forWindow,
+  title, info, value, prev, fmt, prevText, series, formatVal, axisFormat, rating, overlays, yTop, syncId, win, onFocus, forWindow, link, note, whole, ceiling,
 }) {
   const figure = splitFigure(fmt(value))
   const delta = value == null ? null : figureDelta(value, prev, prevText, fmt)
@@ -73,6 +81,8 @@ export default function SummaryCard({
       axisFormat={axisFormat}
       overlays={o}
       yTop={y}
+      whole={whole}
+      ceiling={ceiling}
       syncId={syncId}
       win={w}
       onFocus={onFocus}
@@ -88,7 +98,16 @@ export default function SummaryCard({
     <div className="chart-card brw-sum-card">
       <div className="clbl">
         <span className="clbl-text">
-          <span className="brw-sum-title" title={title}>{title}</span>
+          {link ? (
+            <a
+              className="brw-sum-title is-link"
+              href={link.href}
+              title={link.title ?? title}
+              onClick={e => { if (isPlainClick(e)) { e.preventDefault(); link.onClick?.() } }}
+            >
+              {title}
+            </a>
+          ) : <span className="brw-sum-title" title={title}>{title}</span>}
           {info && <InfoTip label={`About ${title}`}>{info}</InfoTip>}
         </span>
         <ChartActions title={title} view={view} />
@@ -102,6 +121,7 @@ export default function SummaryCard({
         {delta && <span className="errp-delta" data-dir={delta.dir} title={delta.title}>{delta.label}</span>}
         {rating && <span className={`kpi-chip ${rating.status}`} title={rating.title}>{rating.label}</span>}
       </div>
+      {note != null && <div className="brw-sum-note">{note}</div>}
       {chart(win, own)}
     </div>
   )

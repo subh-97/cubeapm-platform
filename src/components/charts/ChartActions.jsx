@@ -1,7 +1,7 @@
 import { useCallback, useContext, useState } from 'react'
 import { Maximize2 } from 'lucide-react'
 import CardMenu, { CardActionContext } from '@/components/CardMenu'
-import { ChartFrameContext } from './chartView'
+import { ChartFrameContext, ChartMenuContext } from './chartView'
 import ChartModal from './ChartModal'
 
 /**
@@ -12,8 +12,9 @@ import ChartModal from './ChartModal'
  * Given the card's `view` (chartView.js) it owns the card's modal: Expand opens
  * the chart on its own, larger, and the ⋮'s Compare opens it against an earlier
  * window. Every other item of the ⋮ goes to the page's handler
- * (CardActionContext), as it always has. A card that can only draw the window
- * it has passes `comparable: false`, and its ⋮ offers no Compare.
+ * (CardActionContext), as it always has, or to the part of the page that
+ * answers for its own charts (ChartMenuContext). A card that can only draw the
+ * window it has passes `comparable: false`, and its ⋮ offers no Compare.
  *
  * Without a `view` — a loading skeleton standing in for the card — the Expand
  * button is drawn but disabled, so the header does not shift when the card
@@ -24,13 +25,15 @@ import ChartModal from './ChartModal'
 export default function ChartActions({ title, total, view }) {
   const [mode, setMode] = useState(null)
   const inModal = useContext(ChartFrameContext) != null
-  const pageAction = useContext(CardActionContext)
+  const page = useContext(CardActionContext)
+  const own = useContext(ChartMenuContext)
+  const act = own?.onAction ?? page
   const comparable = view ? view.comparable !== false : true
 
   const onAction = useCallback((label, t) => {
     if (label === 'Compare' && view && comparable) { setMode('compare'); return }
-    pageAction?.(label, t)
-  }, [view, comparable, pageAction])
+    act?.(label, t)
+  }, [view, comparable, act])
   const close = useCallback(() => setMode(null), [])
 
   if (inModal) return null
@@ -48,7 +51,7 @@ export default function ChartActions({ title, total, view }) {
       >
         <Maximize2 aria-hidden="true" />
       </button>
-      <CardMenu kind="chart" title={title} total={total} compare={comparable} onAction={onAction} />
+      <CardMenu kind="chart" title={title} total={total} compare={comparable} blocked={own?.blocked} onAction={onAction} />
       {mode && view && (
         <ChartModal mode={mode} onMode={setMode} onClose={close} title={title} total={total} view={view} />
       )}

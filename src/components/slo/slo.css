@@ -1,0 +1,155 @@
+/* SLO: the page, its two drawers, and the Detail tab's section
+   (docs/slo/DESIGN.md 3). Tokens only. A status hue reaches a figure only
+   through the class status.js picked (CLAUDE.md rule 1). */
+
+/* ── The page ─────────────────────────────────────────────────────────── */
+.slo-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 10px; }
+.slo-toolbar-end { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-left: auto; }
+.slo-toolbar .hbtn svg { width: 13px; height: 13px; }
+@media (max-width: 1100px) { .slo-toolbar-end { margin-left: 0; } }
+/* The Service select on the card, not in a filter strip, so it wears the
+   Endpoint picker's outline there (.endpoint-strip) and its colon. */
+.slo-toolbar .filter-select.slo-service {
+  width: 230px; height: 30px; background: none; border: 1px solid var(--border-panel); justify-content: flex-start; gap: 8px;
+}
+.slo-toolbar .filter-select.slo-service:hover,
+.slo-toolbar .filter-select.slo-service.dd-open { border-color: var(--border-strong); }
+.slo-service .filter-label { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); }
+.slo-service .filter-label::after { content: ':'; }
+.slo-service .filter-value { justify-content: space-between; }
+.slo-service .filter-value > span { font-size: 11.5px; color: var(--text-primary); }
+.slo-last { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
+.ae-input.slo-count { width: 56px; height: 30px; padding: 0 4px 0 9px; font-variant-numeric: tabular-nums; }
+.slo-seg { align-self: flex-start; }
+.slo-seg button.seg { font: inherit; font-size: 11.5px; line-height: 1.45; border: 0; background: none; }
+.slo-seg button.seg.active { background: var(--card); }
+.slo-seg button.seg:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.slo-hint { margin: 0 0 12px; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
+.slo-page .slo-panel { margin-bottom: 12px; }
+.slo-page code { font-family: var(--font-mono); font-size: 13px; }
+.slo-none { display: inline-flex; flex-direction: column; align-items: center; gap: 12px; }
+
+/* ── The table ────────────────────────────────────────────────────────── */
+.slo-table td { vertical-align: top; }
+/* A row opens nothing itself: its name, its target and its days each do. */
+.slo-table tbody tr { cursor: default; }
+/* The name stays while the periods scroll sideways under it. */
+.slo-table :is(th, td):first-child { position: sticky; left: 0; z-index: 1; background: var(--card); }
+.slo-table tbody tr:hover td:first-child { background: var(--panel-2); }
+/* CellLines, set at the top of a row that wraps its notes. */
+.slo-table .cell-lines { gap: 3px; line-height: inherit; vertical-align: baseline; }
+.slo-table td[style*='left'] .cell-lines { align-items: flex-start; }
+.slo-table td:not([style*='left']) .cell-lines { align-items: flex-end; }
+/* One line of height for a figure, a chip or a button, so the second lines of
+   a row all sit on one line too. */
+.slo-table .cell-lines-main { display: inline-flex; align-items: center; min-height: 20px; }
+.slo-table .cell-lines-note { line-height: 1.35; }
+.slo-note { font-size: 11px; font-weight: 400; line-height: 1.35; color: var(--text-muted); }
+.slo-clip { display: block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.slo-name { color: var(--text-primary); font-weight: 500; text-decoration: none; }
+a.slo-name:hover { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
+.slo-table a:focus-visible, .slo-target:focus-visible, .slo-cell-btn:focus-visible, .slo-links a:focus-visible, .slo-rule:focus-visible {
+  outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 2px;
+}
+.slo-share.critical { color: var(--critical-fg); font-weight: 600; }
+.slo-share.warning { color: var(--warning-fg); font-weight: 600; }
+
+.slo-target {
+  display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none;
+  font: inherit; color: inherit; cursor: pointer;
+}
+.slo-target svg { width: 11px; height: 11px; color: var(--text-muted); }
+.slo-target:hover { color: var(--brand); }
+.slo-target:hover svg { color: inherit; }
+/* The whole cell presses, not only the digits in it: the button takes the
+   cell's padding for its own. */
+.slo-cell-btn {
+  display: flex; justify-content: flex-end; width: calc(100% + 32px); margin: -11px -16px; padding: 11px 16px;
+  border: 0; background: none; font: inherit; color: inherit; text-align: right; cursor: pointer;
+}
+.slo-cell-btn:hover .cell-lines-main { text-decoration: underline; text-underline-offset: 2px; }
+.slo-cell-btn:focus-visible { outline-offset: -2px; }
+/* Seven days fit a 1440 window without scrolling. */
+@media (max-width: 1500px) {
+  .slo-table :is(th, td) { padding-left: 10px; padding-right: 10px; }
+  .slo-cell-btn { width: calc(100% + 20px); margin: -11px -10px; padding: 11px 10px; }
+  .slo-clip { max-width: 200px; }
+}
+
+/* ── The drawers ──────────────────────────────────────────────────────── */
+.settings-drawer.cfg-drawer.slo-targets-drawer { width: 680px; }
+.slo-block { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
+.slo-block-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.slo-block-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.slo-lead { display: flex; flex-direction: column; gap: 4px; }
+.slo-lead-service { margin: 0; font-size: 12.5px; color: var(--text-primary); }
+.slo-lead .ae-hint { text-wrap: pretty; }
+.slo-says { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-secondary); }
+.slo-boxes { display: flex; flex-wrap: wrap; gap: 10px 20px; }
+.slo-labelled { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-secondary); }
+.ae-tier-input.slo-number { align-items: stretch; }
+.slo-number .ae-tier-unit { display: inline-flex; align-items: center; }
+.ae-tier-input.slo-number input { width: 72px; box-sizing: border-box; }
+.slo-number input::placeholder { color: var(--text-muted); }
+.slo-number.is-off { opacity: .45; }
+.slo-number.is-off input { cursor: not-allowed; }
+.slo-learn { display: inline-flex; align-items: center; gap: 4px; }
+.slo-learn svg { width: 11px; height: 11px; }
+.slo-receivers { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; padding-top: 12px; border-top: 1px dashed var(--border-subtle); }
+.slo-receivers-title { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
+
+/* The defaults' form is a table to a reader and to a screen reader, without
+   the data tables' rules: it is nothing to scan down, only boxes to fill. */
+/* flex: none, or the drawer's column shrinks it to a scroller of its own. */
+.slo-grid-scroll { flex: none; overflow-x: auto; }
+.slo-grid { width: 100%; border-collapse: collapse; }
+.slo-grid :is(th, td) { padding: 5px 8px; border: 0; text-align: left; font-size: 12.5px; white-space: nowrap; }
+.slo-grid :is(th, td):first-child { padding-left: 0; }
+.slo-grid :is(th, td) + :is(th, td) { border-left: 0; }
+.slo-grid thead th { border-top: 0; font-size: 10.5px; }
+.slo-grid thead tr:first-child th { padding-bottom: 0; color: var(--text-secondary); }
+.slo-grid thead tr:last-child th { padding: 2px 8px 6px; border-bottom: 1px solid var(--border-subtle); }
+.slo-grid thead tr:first-child th[rowspan] { vertical-align: bottom; padding-bottom: 6px; border-bottom: 1px solid var(--border-subtle); }
+.slo-grid tbody th { font-size: 12.5px; font-weight: 500; letter-spacing: normal; text-transform: none; color: var(--text-primary); }
+.slo-grid tbody th.mono { font-size: 12px; }
+.slo-grid tbody tr, .slo-grid tbody tr:hover { cursor: default; background: none; }
+.slo-grid .ae-tier-input.slo-number { align-items: stretch; }
+.slo-number .ae-tier-unit { display: inline-flex; align-items: center; }
+.ae-tier-input.slo-number input { width: 64px; }
+/* What is said of the row above: whose word it is not counted on, or what is
+   wrong with it. */
+.slo-grid-under td { padding-top: 0; padding-bottom: 8px; white-space: normal; }
+.slo-grid-under :is(.ae-hint, .ae-field-problem) { display: block; }
+.slo-tick { width: 14px; height: 14px; margin: 0; vertical-align: middle; accent-color: var(--brand); cursor: pointer; }
+.slo-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.ae-field.slo-downtime { padding-top: 14px; border-top: 1px solid var(--border-subtle); }
+.slo-own { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
+.slo-own-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.slo-own-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--border-head); }
+.slo-own-list li:first-child { border-top: 0; }
+.slo-own-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 12.5px; color: var(--text-primary); }
+.slo-own-name .mono { font-size: 12px; overflow-wrap: anywhere; }
+
+/* ── The Detail tab's section ─────────────────────────────────────────── */
+.slo-section { container: slo / inline-size; }
+.slo-section .slo-edit { padding: 4px 9px; font-weight: 400; }
+.slo-section .slo-edit svg { width: 12px; height: 12px; }
+.slo-halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 14px 16px 0; }
+/* The two charts stand level however much is said above each. */
+.slo-half { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.slo-half > :is(.runtime-chart-card, .slo-skipped) { margin-top: auto; }
+.slo-half-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.slo-half-name { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.slo-half-left { font-size: 13px; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.slo-half-line { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-secondary); }
+.slo-half-rules { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 3px 0 9px; }
+.slo-rule { display: inline-flex; align-items: center; gap: 7px; color: var(--text-secondary); text-decoration: none; }
+.slo-rule:hover { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
+.slo-skipped { display: grid; place-items: center; min-height: 271px; border: 1px dashed var(--border-panel); border-radius: var(--radius-lg); }
+.slo-skipped > div { padding-top: 20px; padding-bottom: 20px; }
+.slo-links { display: flex; flex-wrap: wrap; gap: 6px 22px; padding: 12px 16px 14px; font-size: 12px; }
+.slo-links a { display: inline-flex; align-items: center; gap: 4px; }
+.slo-links svg { width: 12px; height: 12px; }
+@container slo (max-width: 760px) {
+  .slo-halves { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+}

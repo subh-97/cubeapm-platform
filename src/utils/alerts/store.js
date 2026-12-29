@@ -14,21 +14,32 @@
 // a versioned key, inside try/catch: a private window, or storage that throws,
 // keeps edits for the session and nothing breaks. A new seed version discards
 // edits made against the old one rather than mixing them in.
+//
+// Two tabs share what is saved, so neither may write its own copy over the
+// other's: every change is made on top of what is stored at that moment, and
+// what another tab saves arrives here through the `storage` event, as a pin
+// does (pins.js).
+//
+// Monitors and SLOs live here too, because rules are made of them: a monitor
+// paused or an SLO tightened has to change what its rules say in the same
+// breath. The Monitors and SLO pages read and write them through this store.
 
 import {
   alertsSeed, ruleDefsFor, evaluateRules, ruleHistory, ruleTimelineForWindow, notificationLogForWindow,
   alertStatsForWindow, ruleSeriesForWindow, previousWindowOf, lastDeliveries, SEED_VERSION, ALERTS_NOW, HORIZON_SEC,
 } from '@/data/alerts'
+import { clearEngineCache } from '@/data/alertsEngine'
+import { MONITORS_NOW, pausedMonitor, resumedMonitor, revisedMonitor, setLiveMonitors } from '@/data/monitors'
 import { ruleView, sortRules } from './model.js'
 
 const STORAGE_KEY = 'cubeapm.alerts.edits'
-const COLLECTIONS = ['rules', 'receiverGroups', 'muteGroups', 'silences']
+const COLLECTIONS = ['rules', 'receiverGroups', 'muteGroups', 'silences', 'monitors', 'slos', 'sloTargets']
 
 // What evaluation adds to a rule; never stored.
 const EVALUATED = ['state', 'health', 'lastEvaluation', 'lastError', 'alerts', 'seriesCount']
 const definitionOf = rule => Object.fromEntries(Object.entries(rule).filter(([k]) => !EVALUATED.includes(k)))
 
-const emptyOverlay = () => ({ rules: {}, receiverGroups: {}, muteGroups: {}, silences: {} })
+const emptyOverlay = () => Object.fromEntries(COLLECTIONS.map(name => [name, {}]))
 
 /**
  * The seed with an overlay applied: an id mapped to an object replaces (or
@@ -49,15 +60,51 @@ export function applyOverlay(seed, overlay) {
   return out
 }
 
-function readStored(storage) {
+const isRecord = x => typeof x === 'object' && x !== null && !Array.isArray(x)
+
+/**
+ * The edits in a stored text, or null when it holds none this version can read.
+ * Damaged storage costs the entries that are damaged and not the page: an entry
+ * is null (deleted) or the thing its key names, and anything else falls back to
+ * the seed. One saved before a collection was editable has no entry for it.
+ */
+function overlayIn(raw) {
+  let parsed = null
   try {
-    const raw = storage?.getItem(STORAGE_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw)
-    if (parsed?.version !== SEED_VERSION || typeof parsed.overlay !== 'object' || !parsed.overlay) return null
-    return { ...emptyOverlay(), ...parsed.overlay }
+    parsed = JSON.parse(raw)
   } catch {
     return null
+  }
+  if (parsed?.version !== SEED_VERSION || !isRecord(parsed.overlay)) return null
+  const entriesOf = saved => Object.entries(isRecord(saved) ? saved : {})
+    .filter(([id, item]) => item === null || (isRecord(item) && String(item.id) === id))
+  return Object.fromEntries(COLLECTIONS.map(name => [name, Object.fromEntries(entriesOf(parsed.overlay[name]))]))
+}
+
+/**
+ * The state as it stands by this tab's clock. A tab's now is the moment it was
+ * loaded, so one opened later saves a pause or a snooze from a minute that has
+ * not come here yet, and it would read here as one still to start. What is
+ * already done is dated now at the latest; a snooze scheduled for later is not.
+ */
+function doneByNow(monitors, silences, nowSec) {
+  const min = t => (t > MONITORS_NOW ? MONITORS_NOW : t)
+  const late = m => [m.created_at, ...(m.pauses ?? []).flatMap(p => [p.from, p.to]), ...(m.versions ?? []).map(v => v.until)].some(t => t > MONITORS_NOW)
+  const past = text => (Date.parse(text) / 1000 > nowSec ? iso(nowSec) : text)
+  return {
+    monitors: monitors.map(m => (!late(m) ? m : {
+      ...m,
+      ...(m.created_at != null && { created_at: min(m.created_at) }),
+      ...(m.pauses && { pauses: m.pauses.map(p => ({ from: min(p.from), to: min(p.to) })) }),
+      ...(m.versions && { versions: m.versions.map(v => ({ ...v, until: min(v.until) })) }),
+    })),
+    silences: silences.map(s => {
+      const state = s.status?.state
+      if (state !== 'active' && state !== 'expired') return s
+      const startsAt = past(s.startsAt)
+      const endsAt = state === 'expired' ? past(s.endsAt) : s.endsAt
+      return startsAt === s.startsAt && endsAt === s.endsAt ? s : { ...s, startsAt, endsAt }
+    }),
   }
 }
 
@@ -66,20 +113,58 @@ const uuid = () => (globalThis.crypto?.randomUUID?.()
 
 const iso = sec => new Date(sec * 1000).toISOString()
 
+// What a default target says, for telling a changed one from one opened and
+// saved as it was: a service with no row and a row of blanks say the same.
+const targetSays = t => JSON.stringify([
+  ...['errorBudget', 'slowThreshold', 'slowBudget', 'downtimeBudget'].map(k => t?.[k] ?? null), !!t?.errorExcluded, !!t?.slowExcluded,
+])
+
 /**
  * A store over the seed and a viewer's edits.
  *
  * `storage` is anything with getItem/setItem (localStorage by default; tests
- * pass a Map-backed one). `seed` and `now` are injectable for the same reason.
+ * pass a Map-backed one), and `win` is what `storage` events come from. `seed`,
+ * `now` and `clock` (the second it really is) are injectable for the same reason.
  * Every action returns an `undo` function that restores exactly what it
  * changed — the Undo on the toast it raises (D16) — or null when it changed
- * nothing (a rule an SLO owns, a receiver group still in use).
+ * nothing (a rule an SLO owns, a receiver group still in use). An item changed
+ * again since is left as it is, and an undo that finds nothing else to put back
+ * returns false, for the toast to say so (shared/undoNote.js).
  */
-export function createAlertsStore({ storage = null, seed = alertsSeed, now = () => ALERTS_NOW } = {}) {
-  let overlay = readStored(storage) ?? emptyOverlay()
+export function createAlertsStore({ storage = null, win = null, seed = alertsSeed, now = () => ALERTS_NOW, clock = () => Date.now() / 1000 } = {}) {
+  const textNow = () => {
+    try {
+      return storage?.getItem(STORAGE_KEY) ?? null
+    } catch {
+      return null
+    }
+  }
+  // The text in storage when this tab last looked, its own writes included. A
+  // write that failed leaves the old one there, so edits that live only for the
+  // session are not taken for ones another tab undid.
+  let stored = textNow()
+  let overlay = overlayIn(stored) ?? emptyOverlay()
   let base = seed()
-  let state = { ...applyOverlay(base, overlay), refreshedAt: now() }
+  let state = null
   const listeners = new Set()
+
+  // The state the overlay makes of the seed. Explore's metrics and any rule the
+  // engine reads are made from the monitors as they are now, so they are told
+  // here, before a subscriber can ask either; an edit to something else leaves
+  // the list, and with it everything they have worked out, as it was.
+  let monitorsFrom = {}
+  const derive = (refreshedAt) => {
+    const applied = applyOverlay(base, overlay)
+    const next = { ...applied, ...doneByNow(applied.monitors, applied.silences, now()), refreshedAt }
+    if (state && monitorsFrom.base === base && monitorsFrom.edits === overlay.monitors) next.monitors = state.monitors
+    else {
+      monitorsFrom = { base, edits: overlay.monitors }
+      setLiveMonitors(next.monitors)
+      clearEngineCache()
+    }
+    state = next
+  }
+  derive(now())
 
   const persist = () => {
     try {
@@ -87,30 +172,82 @@ export function createAlertsStore({ storage = null, seed = alertsSeed, now = () 
     } catch {
       // Not remembered across reloads; still applied for the session.
     }
+    stored = textNow()
   }
-  const publish = () => {
-    state = { ...applyOverlay(base, overlay), refreshedAt: state.refreshedAt }
-    persist()
+  const publish = ({ save = true } = {}) => {
+    derive(state.refreshedAt)
+    if (save) persist()
     for (const fn of listeners) fn()
   }
 
-  // Sets one overlay entry and returns the undo for it.
-  const commit = (collection, id, value) => {
-    const key = String(id)
-    const had = Object.prototype.hasOwnProperty.call(overlay[collection], key)
-    const prev = overlay[collection][key]
-    overlay = { ...overlay, [collection]: { ...overlay[collection], [key]: value } }
+  // Take in what another tab has saved since, writing nothing. Nothing stored
+  // any more is no edits; a text this version cannot read leaves ours standing.
+  const catchUp = () => {
+    const text = textNow()
+    if (text === stored) return
+    stored = text
+    const saved = text == null ? emptyOverlay() : overlayIn(text)
+    if (!saved) return
+    overlay = saved
+    publish({ save: false })
+  }
+  // `key` is null when another tab cleared all of storage.
+  win?.addEventListener?.('storage', (e) => {
+    if (e.key === STORAGE_KEY || e.key === null) catchUp()
+  })
+
+  // Sets overlay entries, `[{ collection, id, value }]`, as one change with one
+  // undo, which puts back exactly those entries and leaves later edits alone,
+  // this tab's and any other's. An entry is one whole item, so one that no
+  // longer says what this change wrote is somebody's later edit, and stays.
+  const commitMany = (entries) => {
+    const prev = entries.map(({ collection, id, value }) => ({
+      collection, key: String(id), had: Object.hasOwn(overlay[collection], String(id)), value: overlay[collection][String(id)], wrote: JSON.stringify(value),
+    }))
+    const next = { ...overlay }
+    for (const { collection, id, value } of entries) next[collection] = { ...next[collection], [String(id)]: value }
+    overlay = next
     publish()
     return () => {
-      const next = { ...overlay[collection] }
-      if (had) next[key] = prev
-      else delete next[key]
-      overlay = { ...overlay, [collection]: next }
+      catchUp()
+      const back = { ...overlay }
+      let undone = false
+      for (const { collection, key, had, value, wrote } of prev) {
+        if (JSON.stringify(back[collection][key]) !== wrote) continue
+        undone = true
+        back[collection] = { ...back[collection] }
+        if (had) back[collection][key] = value
+        else delete back[collection][key]
+      }
+      if (!undone) return false
+      overlay = back
       publish()
+      return true
     }
   }
+  const commit = (collection, id, value) => commitMany([{ collection, id, value }])
   const find = (collection, id) => state[collection].find(item => String(item.id) === String(id))
+  // As it is stored, for a change that keeps the times on it (doneByNow).
+  const asSaved = (collection, id) => overlay[collection][String(id)] ?? find(collection, id)
   const ruleUses = (field, id) => state.rules.some(r => (r.config?.[field] ?? []).includes(id))
+  const sloUses = id => state.slos.some(s => [...(s.fastBurnGroupIds ?? []), ...(s.slowBurnGroupIds ?? [])].includes(id))
+  const isNew = id => id == null || id === 0 || id === ''
+  // When a change to a monitor takes effect: the minute it is made in, which is
+  // later than this page's now once it has been open for a while. Dated by the
+  // page's, a monitor would come back from a reload checked before it was made,
+  // and one paused or edited would have lost what was checked until then.
+  const thisMinute = () => Math.max(MONITORS_NOW, Math.floor(clock() / 60) * 60)
+
+  // The next id of a collection: past every one there has ever been, the
+  // deleted and the undone included. A rule names its monitor by id, so a new
+  // monitor on an old id would inherit alerts meant for something else.
+  const highest = {}
+  const nextId = (collection) => {
+    const seen = [...base[collection] ?? [], ...state[collection]].map(x => Number(x.id) || 0)
+    const id = Math.max(0, highest[collection] ?? 0, ...seen, ...Object.keys(overlay[collection]).map(k => Number(k) || 0)) + 1
+    highest[collection] = id
+    return id
+  }
 
   const setStatus = (ruleId, status) => {
     const rule = find('rules', ruleId)
@@ -170,14 +307,22 @@ export function createAlertsStore({ storage = null, seed = alertsSeed, now = () 
      * deletions, so a delete's Undo cannot overwrite a newer rule, and what
      * the viewer keyed by the old id (a pin) does not pass to the new one.
      * The saved definition comes back with `undo`, so the editor can go to
-     * its page.
+     * its page. Null for a rule that has gone, as for a monitor: saving it
+     * would bring back what somebody deleted. And as for a monitor, the form has
+     * no say in whether an existing one is paused: it may have been paused or
+     * resumed since the form was opened.
      */
     saveRule(rule) {
       let id = rule?.id
-      if (id == null || id === 0 || id === '') {
+      let status = rule?.status
+      if (isNew(id)) {
         id = Math.max(1000, ...state.rules.map(r => Number(r.id) || 0), ...Object.keys(overlay.rules).map(k => Number(k) || 0)) + 1
+      } else {
+        const now = find('rules', id)
+        if (!now) return null
+        status = now.status
       }
-      const saved = { ...definitionOf(rule), id }
+      const saved = { ...definitionOf(rule), id, status }
       const undo = commit('rules', id, saved)
       return { rule: saved, undo }
     },
@@ -188,9 +333,13 @@ export function createAlertsStore({ storage = null, seed = alertsSeed, now = () 
       const saved = { ...group, id }
       return { group: saved, undo: commit('receiverGroups', id, saved) }
     },
-    /** Refused while any rule still sends to it (D9). */
+    /**
+     * Refused while any rule still sends to it (D9), or an SLO names it for its
+     * burn-rate rules, its alerts on or off: they would come back on with
+     * nobody to tell.
+     */
     removeReceiverGroup(id) {
-      if (!find('receiverGroups', id) || ruleUses('receiver_group_ids', id)) return null
+      if (!find('receiverGroups', id) || ruleUses('receiver_group_ids', id) || sloUses(id)) return null
       return commit('receiverGroups', id, null)
     },
 
@@ -206,6 +355,60 @@ export function createAlertsStore({ storage = null, seed = alertsSeed, now = () 
       return commit('muteGroups', id, null)
     },
 
+    /**
+     * Save a monitor from its form: `{ monitor, undo }`, or null for one that
+     * has gone. One without an id is new: it starts now, active and with no
+     * past, whatever it was copied from. For the rest, what was already checked
+     * stands: `revisedMonitor` keeps the old address and codes for the minutes
+     * they were in force, and neither the form nor its caller gets a say in when.
+     */
+    saveMonitor(monitor) {
+      if (isNew(monitor?.id)) {
+        const { pauses: _p, versions: _v, ...fields } = monitor
+        const saved = { ...fields, id: nextId('monitors'), status: 'ACTIVE', created_at: thisMinute() }
+        return { monitor: saved, undo: commit('monitors', saved.id, saved) }
+      }
+      const before = asSaved('monitors', monitor.id)
+      if (!before) return null
+      const saved = revisedMonitor(before, monitor, thisMinute())
+      return { monitor: saved, undo: commit('monitors', saved.id, saved) }
+    },
+    /** 'PAUSED' or 'ACTIVE', from now on. */
+    setMonitorStatus(id, status) {
+      const m = asSaved('monitors', id)
+      if (!m || m.status === status) return null
+      return commit('monitors', id, (status === 'PAUSED' ? pausedMonitor : resumedMonitor)(m, thisMinute()))
+    },
+    /** Its rules stay, and read No data. */
+    removeMonitor(id) {
+      return find('monitors', id) ? commit('monitors', id, null) : null
+    },
+
+    /**
+     * Save an endpoint's SLO: `{ slo, undo }`. An endpoint has one, so saving a
+     * new one where there is one already replaces it, under its id, and the
+     * rules it generates keep their links.
+     */
+    saveSlo(slo) {
+      const id = isNew(slo?.id) ? state.slos.find(s => s.service === slo.service && s.endpoint === slo.endpoint)?.id ?? nextId('slos') : slo.id
+      const saved = { ...slo, id }
+      return { slo: saved, undo: commit('slos', id, saved) }
+    },
+    removeSlo(id) {
+      return find('slos', id) ? commit('slos', id, null) : null
+    },
+    /**
+     * Save the default targets, all of the form at once: one undo, or null when
+     * none of them changed. `opened` is the list the form was opened with, when
+     * its caller keeps it: a target the viewer did not touch is then left as it
+     * is, whatever another tab has made of it in the meantime.
+     */
+    saveSloTargets(list, opened = null) {
+      const was = new Map((opened ?? state.sloTargets).map(t => [t.id, targetSays(t)]))
+      const changed = list.filter(t => targetSays(t) !== (was.get(t.id) ?? targetSays(null)))
+      return changed.length ? commitMany(changed.map(t => ({ collection: 'sloTargets', id: t.id, value: t }))) : null
+    },
+
     /** Forget every edit and go back to the seed. */
     reset() {
       overlay = emptyOverlay()
@@ -214,37 +417,45 @@ export function createAlertsStore({ storage = null, seed = alertsSeed, now = () 
     },
   }
 
+  // Every action starts from what is stored now, so an id it takes, a use it
+  // checks and the thing it changes are the ones all the tabs have.
+  const current = Object.fromEntries(Object.entries(actions).map(([name, act]) => [name, (...args) => {
+    catchUp()
+    return act(...args)
+  }]))
+
   return {
     getState: () => state,
     subscribe(fn) {
       listeners.add(fn)
       return () => listeners.delete(fn)
     },
-    actions,
+    actions: current,
     /**
      * Read again. The mock's evaluation is fixed at load, so this re-reads
      * the same answer; what it changes is when the page last asked, which is
      * what "Updated 12s ago" says (D16).
      */
     refresh() {
+      catchUp()
       state = { ...state, refreshedAt: Math.floor(Date.now() / 1000) }
       for (const fn of listeners) fn()
     },
   }
 }
 
-function browserStorage() {
+function browser() {
   try {
-    return typeof window !== 'undefined' ? window.localStorage : null
+    return typeof window !== 'undefined' ? { storage: window.localStorage, win: window } : {}
   } catch {
-    return null
+    return {}
   }
 }
 
 let shared = null
 /** The page's one store, made on first use. */
 export function alertsStore() {
-  if (!shared) shared = createAlertsStore({ storage: browserStorage() })
+  if (!shared) shared = createAlertsStore(browser())
   return shared
 }
 
@@ -252,8 +463,8 @@ export function alertsStore() {
  * Everything the Alerts pages read, derived from a store state and a window:
  *
  *   { rules (views, worst first), byId(id), seriesFor(id), timeline, log,
- *     stats, receiverGroups, muteGroups, silences, slos, monitors, lookups,
- *     updatedAt, stale }
+ *     stats, receiverGroups, muteGroups, silences, slos, sloTargets, monitors,
+ *     lookups, updatedAt, stale }
  *
  * `seriesFor(id)` is a rule's query over the window, for its chart and its
  * row's sparkline: `[{ key, labels, points, previousPoints, previous }]`,
@@ -312,6 +523,7 @@ export function alertsFor(state, win, nowSec = ALERTS_NOW) {
     muteGroups: state.muteGroups,
     silences: state.silences,
     slos: state.slos,
+    sloTargets: state.sloTargets,
     monitors: state.monitors,
     lookups: {
       slackChannels: state.slackChannels,

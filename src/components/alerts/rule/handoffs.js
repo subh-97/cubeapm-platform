@@ -31,6 +31,8 @@ export const HANDOFF_HALF_SPAN_SEC = 5 * 60
 
 /** Why "Open in Explore" is unavailable for a query Explore's parser rejects. */
 export const EXPLORE_UNREADABLE = 'Explore can\'t read this query yet'
+/** And for an SLO's rule, whose query parses and would chart nothing. */
+export const EXPLORE_NO_BURN_RATE = 'A burn rate is worked out from the SLO. It is not stored as a metric.'
 
 const KNOWN_SERVICES = new Set(services.map(s => s.id))
 const KNOWN_HOSTS = new Set(infraHosts.map(h => h.host))
@@ -47,6 +49,9 @@ function measureOf(view) {
   if (calc === 'error_percentage') return 'errors'
   if (calc === 'latency_percentile' || calc === 'latency_average') return 'latency'
   if (calc === 'rpm') return 'traffic'
+  // A burn rate is neither: either budget's evidence is all of its endpoint's
+  // traffic, whichever word its name carries.
+  if (view?.managedBy?.kind === 'slo') return 'other'
   const metric = String(view?.metric ?? '').toLowerCase()
   if (/error/.test(metric)) return 'errors'
   if (view?.unit === 'ms' || view?.unit === 's' || /latency|duration/.test(metric)) return 'latency'
@@ -248,8 +253,28 @@ export function exploreHandoff(view) {
 }
 
 /**
+ * What a rule was made for, when something other than its author manages it: its
+ * monitor, or the endpoint whose budget its SLO counts, on the tab that draws
+ * that budget. Null for the rest, and for a monitor deleted since.
+ */
+export function ownerHandoff(view) {
+  const m = view?.managedBy
+  if (m?.kind === 'synthetic' && m.monitorName) {
+    return { id: 'monitor', label: 'Open monitor', title: `The monitor ${m.monitorName}`, link: { view: 'monitor', monitorId: m.monitorId }, range: null }
+  }
+  if (m?.kind === 'slo' && m.service && m.endpoint) {
+    return {
+      id: 'slo', label: 'Open endpoint', title: `${m.endpoint} on ${m.service}, with its budget`,
+      link: { view: 'service', serviceId: m.service, subTab: 'detail', endpoint: m.endpoint }, range: null,
+    }
+  }
+  return null
+}
+
+/**
  * Every way out for the page's banner, in the order D5 lists them, each
- * `{ id, label, title, link, range, disabled? }`; the host comes beside the
+ * `{ id, label, title, link, range, disabled? }`, after what the rule was made
+ * for when it was made for something; the host comes beside the
  * service, since both are the thing itself before its evidence. A destination
  * the rule cannot reach at all (no service, no host) is left out; Explore is
  * always listed, and when its parser cannot read the query it is listed
@@ -261,6 +286,8 @@ export function exploreHandoff(view) {
 export function handoffsFor(view, ctx = {}) {
   const { service } = handoffScope(view, ctx.row)
   const out = []
+  const owner = ownerHandoff(view)
+  if (owner) out.push(owner)
   const svc = serviceHandoff(view, ctx)
   if (svc) out.push({ id: 'service', label: `Open ${svc.serviceId}`, title: `The ${svc.serviceId} service page`, link: svc, range: null })
   const host = hostHandoff(view, ctx)
@@ -288,14 +315,14 @@ export function handoffsFor(view, ctx = {}) {
   }
   const errs = errorsHandoff(view, ctx)
   if (errs) out.push({ id: 'errors', label: 'Errors', title: `${service}'s exceptions on the Errors page`, link: errs, range: null })
-  const readable = exploreCanRead(view)
+  const blocked = view?.managedBy?.kind === 'slo' ? EXPLORE_NO_BURN_RATE : exploreCanRead(view) ? null : EXPLORE_UNREADABLE
   out.push({
     id: 'explore',
     label: 'Open in Explore',
-    title: readable ? 'This rule\'s query, exactly, in Explore' : EXPLORE_UNREADABLE,
+    title: blocked ?? 'This rule\'s query, exactly, in Explore',
     link: exploreHandoff(view),
     range: null,
-    ...(readable ? null : { disabled: true }),
+    ...(blocked ? { disabled: true } : null),
   })
   return out
 }

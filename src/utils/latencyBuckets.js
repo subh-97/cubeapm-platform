@@ -110,6 +110,13 @@ export function edgeTicks(k0, k1, slots) {
 
 // ---------- log-normal latency ----------
 
+/**
+ * The spread of one minute's latencies, in natural-log units: what turns a
+ * minute's p90 into its requests (data/requestLatency.js), its mean
+ * (data/endpoints.js) and its Apdex (data/endpointDetail.js).
+ */
+export const SIGMA = 0.5
+
 // The standard normal CDF, through erf (Abramowitz & Stegun 7.1.26, absolute
 // error under 1.5e-7) — far finer than a percentage printed to one decimal.
 export function normalCdf(z) {

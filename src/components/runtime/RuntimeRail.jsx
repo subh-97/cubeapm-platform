@@ -1,5 +1,6 @@
 import { useRef, useState, Fragment } from 'react'
 import { fmtDur } from '@/data/runtimeHosts'
+import ScopeBar from '@/components/shared/ScopeBar'
 
 // The Runtime tab's host control: a rail flush on the card's left edge, one
 // row per host that reported in the window, each with a lifeline.
@@ -189,16 +190,23 @@ export default function RuntimeRail({ win, roster, selectedId, onSelect, onClear
  * same band the Detail tab's endpoint picker sits in. The rail's default (no
  * host picked) is the only host control on the tab, so it has to read as a
  * choice ("all hosts") and not as nothing selected.
+ *
+ * `action` is a node for the strip's right end: where to go on to from the
+ * service, or from the host picked.
  */
-export function RuntimeScope({ roster, selectedId, onShowAll, win, reveal = 'natural' }) {
+export function RuntimeScope({ roster, selectedId, onShowAll, win, reveal = 'natural', action }) {
   const host = roster.hosts.find(h => h.id === selectedId)
   const strip = (
-    <div className={`rt-scope${reveal === 'hidden' ? ' is-hidden' : ''}${reveal === 'revealed' ? ' is-revealed' : ''}`}>
-      <span>
-        Showing runtime results for{' '}
-        {host ? <>host - <span className="rt-scope-host">{host.name}</span></> : <span className="rt-scope-what">all hosts</span>}
-      </span>
-    </div>
+    <ScopeBar
+      reveal={reveal}
+      action={action}
+      label={(
+        <>
+          Showing runtime results for{' '}
+          {host ? <>host - <span className="rt-scope-host">{host.name}</span></> : <span className="rt-scope-what">all hosts</span>}
+        </>
+      )}
+    />
   )
   if (!host) return strip
 

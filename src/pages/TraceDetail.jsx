@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
+import { lazy, Suspense, useState, useMemo, useCallback, useRef, useEffect } from 'react'
 import PageBar from '@/components/layout/PageBar'
 import { FileText, Database as DatabaseIcon, CircleAlert, Flame, Maximize2, Download, SearchX } from 'lucide-react'
 import { traceSummary, traceDatabase } from '@/data/traceDetail'
@@ -13,6 +13,10 @@ import SpanExceptionModal from '@/components/errors/SpanExceptionModal'
 import BrowserExceptionModal from '@/components/browser/BrowserExceptionModal'
 import { browserExceptionFor } from '@/data/browser'
 import { matchesPod } from '@/utils/tableQuery'
+
+// The profile data is the Profiles section's own bundle; a trace is read for
+// many reasons and most visits never open this tab.
+const TraceProfilesTab = lazy(() => import('@/components/profiles/TraceProfilesTab'))
 
 /* The icon is a second handle on the tab, not decoration: at 12px the four
    labels are one grey word each, and the shape is what the eye comes back to
@@ -192,41 +196,6 @@ function ErrorsTab({ trace, onFocus, onOpenStack }) {
   )
 }
 
-/**
- * Profiles.
- *
- * The control and the count are the product's; the body is empty because
- * nothing in this build is producing profile records yet. That is the same
- * state the playground is in, and it is a truthful one — a tab filled with
- * invented flame data would be read as a measurement of this trace.
- *
- * `traceProfiles` in the data layer already does the rollup this will render:
- * by function, charged to self time, narrowable to one span. Point the body at
- * it when there is a profiler to point at.
- */
-function ProfilesTab({ span, narrow, setNarrow }) {
-  return (
-    <div className="tw-prof">
-      <div className="tw-prof-head">
-        <label className={`tw-prof-narrow${span ? '' : ' is-off'}`}>
-          <input
-            type="checkbox"
-            checked={narrow && !!span}
-            disabled={!span}
-            onChange={e => setNarrow(e.target.checked)}
-          />
-          <span>Narrow to selected span</span>
-          {span
-            ? <span className="mono dim">({span.name})</span>
-            : <span className="dim">— pick a span in the waterfall</span>}
-        </label>
-        <span className="tw-prof-count">0 records</span>
-      </div>
-      <div className="tw-empty">No profile records overlap this trace.</div>
-    </div>
-  )
-}
-
 function SpanDetails({ span, trace }) {
   const [q, setQ] = useState('')
   const needle = q.trim().toLowerCase()
@@ -289,10 +258,14 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
  * alone, and the datasource's view options decide the breadcrumb, which tabs
  * are offered, whether Check Logs is, and the search example (traceResolvers).
  * `goLogs` is optional; without it there is no Check Logs button to press.
+ *
+ * `initialTab` is the tab to open on when this trace offers it, and `onTab` is
+ * told of every change of tab. App keeps the tab in the trace's own history
+ * entry, so Back from a page a tab opened (a profile) lands on that tab again.
  */
 export default function TraceDetail({
   traceId, datasource = 'traces', goHome, goTraces, goLogs, timeRange, setTimeRange, settingsOpen, setSettingsOpen,
-  origin, sourceMaps, onOpenSourceMaps,
+  origin, sourceMaps, onOpenSourceMaps, onOpenLink, initialTab, onTab,
 }) {
   const trace = useMemo(() => resolveTrace(traceId, datasource), [traceId, datasource])
   const viewOpts = traceViewFor(datasource)
@@ -303,7 +276,8 @@ export default function TraceDetail({
   // up for a dataset that is not the backend's, where browser ids do not live.
   const browserEx = useMemo(() => (datasource === 'traces' ? browserExceptionFor(traceId) : null), [traceId, datasource])
   const [selectedId, setSelectedId] = useState(null)
-  const [tab, setTab] = useState('summary')
+  const [tab, setTab] = useState(initialTab ?? 'summary')
+  const pickTab = (id) => { setTab(id); onTab?.(id) }
   // Lives here rather than in the tab so the choice survives a trip to the
   // waterfall to pick a different span — which is the whole point of it.
   const [narrowProfile, setNarrowProfile] = useState(false)
@@ -689,7 +663,7 @@ export default function TraceDetail({
           <div className="tw-tabs" role="tablist">
             {tabs.map(({ id, label, Icon }) => (
               <button key={id} role="tab" aria-selected={activeTab === id}
-                className={`tw-tab${activeTab === id ? ' active' : ''}`} onClick={() => setTab(id)}>
+                className={`tw-tab${activeTab === id ? ' active' : ''}`} onClick={() => pickTab(id)}>
                 <Icon size={13} strokeWidth={2} aria-hidden="true" />
                 {label}
                 {/* The tab is only here when it has errors, so the dot is no
@@ -712,7 +686,15 @@ export default function TraceDetail({
                 <ErrorsTab trace={shown} onFocus={focusSpan} onOpenStack={setStackSpan} />
               )}
               {activeTab === 'profiles' && (
-                <ProfilesTab span={span} narrow={narrowProfile} setNarrow={setNarrowProfile} />
+                <Suspense fallback={<div className="tw-empty" role="status">Loading profiles…</div>}>
+                  <TraceProfilesTab
+                    trace={trace}
+                    span={span}
+                    narrow={narrowProfile}
+                    onNarrow={setNarrowProfile}
+                    onOpenLink={onOpenLink}
+                  />
+                </Suspense>
               )}
             </div>
           </div>

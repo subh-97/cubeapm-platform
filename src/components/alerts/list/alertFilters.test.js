@@ -10,7 +10,7 @@ import { seededAlerts } from './fixtures.js'
 import {
   ALERT_FILTERS, FILTER_BY_KEY, matchSelection, buildFilterValues, tagKeysOf,
   QUICK_CHIPS, filterLabel, keyLabel, ruleNameText, RULE_SEARCH_FIELDS, parseRuleSearch, matchesRuleSearch,
-  RULE_STATE_WORDS, ruleStateWord,
+  RULE_STATE_WORDS, ruleStateWord, searchRow,
 } from './alertFilters.js'
 
 const win = resolveWindow({ kind: 'preset', value: '1h' })
@@ -83,6 +83,27 @@ test('a tag filter matches one of a label\'s values; health and enabled read pau
   // Health and Enabled address rules that State (firing/pending/normal) cannot.
   assert.ok(matching(sel({ health: ['error'] })).every(r => r.health === 'error'))
   assert.ok(matching(sel({ enabled: ['off'] })).every(r => r.status === 'PAUSED'))
+})
+
+test('a label with spaces in it is one value, and a key with several lists each', () => {
+  const alertsOn = labelSets => ({ ...byId(426), instances: labelSets.map((labels, i) => ({ key: String(i), labels })) })
+  const shop = alertsOn([{ id: '20', group: 'Synthetics', name: 'Cubedemo Shop' }])
+  const both = alertsOn([{ id: '20', name: 'Cubedemo Shop' }, { id: '12', name: 'Payment API health' }])
+  const list = [shop, both]
+  // The monitor's own group is not a second Group on the rail.
+  assert.deepEqual(tagKeysOf(list), ['id', 'kind', 'name'])
+  const values = buildFilterValues(list, {}, tagKeysOf(list))
+  assert.deepEqual(values['tag.name'], [{ value: 'Cubedemo Shop', count: 2 }, { value: 'Payment API health', count: 1 }])
+  for (const { value, count } of values['tag.name']) {
+    assert.equal(list.filter(r => matchSelection(r, sel({ 'tag.name': [value] }))).length, count, value)
+  }
+  assert.equal(searchRow(both).labelText, 'id=20 id=12 name=Cubedemo Shop name=Payment API health kind=synthetic')
+  const found = q => list.filter(r => matchesRuleSearch(parseRuleSearch(q), r)).length
+  assert.deepEqual([found('label.name:shop'), found('label.name:Payment'), found('label.id:12')], [2, 1, 1])
+  // Several hosts on one key are several values still.
+  const hosts = values => values['tag.host.name'].map(v => v.value)
+  const cpu = byId(515)
+  assert.deepEqual(hosts(buildFilterValues([cpu], {}, ['host.name'])).sort(), [...new Set(cpu.instances.map(i => i.labels['host.name']))].sort())
 })
 
 test('a seeded-but-absent value stays listed at 0 so it can be unticked', () => {

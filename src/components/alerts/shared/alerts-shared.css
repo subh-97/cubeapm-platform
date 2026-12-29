@@ -43,15 +43,13 @@
 .alr-menu-btn.open { background: var(--panel-2); color: var(--text-primary); border-color: var(--border-strong); }
 .alr-menu-btn:disabled { opacity: .5; cursor: not-allowed; }
 .alr-menu-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
-.alr-menu-panel .card-menu-item.disabled { opacity: .5; cursor: not-allowed; }
-.alr-menu-panel .card-menu-item.disabled:hover { background: none; color: var(--text-secondary); }
 .alr-menu-panel .card-menu-item.danger { color: var(--critical-fg); }
 .alr-menu-panel .card-menu-item.danger svg { color: var(--critical-fg); }
 
 /* --- Dialogs ----------------------------------------------------------------
    The exception modal's overlay and box (.tw-modal-*), narrowed, with a
    neutral title: .tw-modal-type is an exception's red. */
-.alr-dialog { width: min(440px, 100%); }
+.tw-modal.alr-dialog { width: min(440px, 100%); }
 .alr-dialog-head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 14px 16px; border-bottom: 1px solid var(--border-subtle); flex-shrink: 0;
@@ -64,6 +62,9 @@
   display: flex; justify-content: flex-end; gap: 8px;
   padding: 12px 16px; border-top: 1px solid var(--border-subtle); flex-shrink: 0;
 }
+/* Lifts a dialog asked while a drawer is open, by the drawer or by the page
+   under it, over that drawer (index.css, z-index 599). */
+.cfg-dialog-layer { position: relative; z-index: 700; }
 .alr-btn-danger { background: var(--critical); border-color: var(--critical); color: #fff; }
 .alr-btn-danger:hover { background: var(--critical); border-color: var(--critical); color: #fff; filter: brightness(1.08); }
 
@@ -99,3 +100,7 @@
   margin-left: -6px; padding: 0 4px; border: 1px solid var(--border-panel); border-radius: 3px;
   font-family: var(--font-mono); font-size: 10px; color: var(--text-muted);
 }
+
+/* --- A link in a line of text ------------------------------------------------ */
+.alr-link { color: var(--brand); text-decoration: none; }
+.alr-link:hover { text-decoration: underline; }

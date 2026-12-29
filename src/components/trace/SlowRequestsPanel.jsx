@@ -46,8 +46,6 @@ const durationLabel = r => fmtLatency(r.latencyMs)
  *
  *   serviceId, endpoint   whose requests (the page's service: the requests,
  *                         their traces and the Traces link all carry it)
- *   fallback              { rpm, p90 } for an endpoint the RED table does not
- *                         list — the figures the page shows for it
  *   win                   the page's window
  *   onOpenTrace(id), onOpenLink(link), setTimeRange(range)
  *   initialView, initialSelection, initialLimit
@@ -60,10 +58,10 @@ const durationLabel = r => fmtLatency(r.latencyMs)
  * keeps the latency half (it still means something) and drops the time half.
  */
 export default function SlowRequestsPanel({
-  serviceId, endpoint, fallback, win, onOpenTrace, onOpenLink, setTimeRange,
+  serviceId, endpoint, win, onOpenTrace, onOpenLink, setTimeRange,
   initialView = 'histogram', initialSelection = NO_SELECTION, initialLimit = DEFAULT_LIMIT,
 }) {
-  const model = useMemo(() => endpointModel(serviceId, endpoint, fallback), [serviceId, endpoint, fallback])
+  const model = useMemo(() => endpointModel(serviceId, endpoint), [serviceId, endpoint])
   const [view, setView] = useState(initialView)
   const [limit, setLimit] = useState(initialLimit)
   const winKey = `${win.start}-${win.end}`
@@ -198,6 +196,9 @@ export default function SlowRequestsPanel({
     <div className={`srq${showChart ? '' : hasSelection(sel) ? ' is-bare' : ' is-hidden'}`}>
       {(showChart || hasSelection(sel)) && (
         <div className="srq-sub">
+          {/* A request that waited 30 s and failed would be the slowest here,
+              and it is not in the list. */}
+          {showChart && <span className="srq-hint">Failed requests are listed under Requests with Errors.</span>}
           <div className="srq-sub-right">
             {hasSelection(sel) ? selectionLine : (
               <span className="srq-hint">

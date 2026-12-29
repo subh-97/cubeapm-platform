@@ -536,7 +536,9 @@ test('an error\'s samples sit in buckets that hold it, newest first, and an inci
 // would open a stack for a message the row never showed.
 test('the Errors tab\'s sample is the exception its row names, and the Traces tab\'s first row when the group says one thing', () => {
   let mixed = 0
-  for (const v of ['1h', '2h', '6h', '7d', 'today']) {
+  // The pinned now is midnight itself until 00:30: Today then holds nothing yet.
+  const ranges = ['1h', '2h', '6h', '7d', 'today'].filter(v => preset(v).pastMinutes > 0)
+  for (const v of ranges) {
     const win = preset(v)
     for (const app of APPS) {
       for (const kind of KINDS) {
@@ -563,7 +565,7 @@ test('the Errors tab\'s sample is the exception its row names, and the Traces ta
       }
     }
   }
-  assert.ok(mixed >= 5, `a two-message group at every range (${mixed})`)
+  assert.ok(mixed >= ranges.length, `a two-message group at every range (${mixed})`)
   assert.equal(browserGroupSampleTrace(REFERENCE_WINDOW, WEB, null), null)
 })
 

@@ -30,6 +30,7 @@
 .srq-views .seg { border: 0; }
 .srq-views .seg:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 .srq-hint { font-size: 11.5px; color: var(--text-muted); text-align: right; }
+.srq-sub > .srq-hint { text-align: left; }
 .srq-sel {
   font-size: 11.5px; color: var(--text-primary); font-variant-numeric: tabular-nums;
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

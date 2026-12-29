@@ -12,8 +12,10 @@ component reaches both pages.
 | Infra chart | Component | Service page origin |
 |---|---|---|
 | Host list and K8s Node list: CPU, Memory, Disk, one line per host or node, three cards in one row with no legends | `CardChart` (`InfraCard`, `legend={false}`, `tooltipLimit`, `budgetNoun`), via `FleetCards` | Runtime tab's chart card |
+| Kafka and Nginx lists: one line per cluster or host, three cards in one row with no legends | the same `FleetCards`, with cards of their own (`metrics`) and the earlier figures (`before`) | Runtime tab's chart card |
+| A Kafka cluster's and a topic's breakdowns, by consumer group or by topic | `.panel` + `DrilldownPlot` (`KafkaPanel`) | Detail tab's Latency Drilldown |
 | K8s Pod list, per namespace and Filter: CPU Used (cores), Memory Remaining (bytes), Disk Used %, one line per pod (a pod with no memory limit has no Memory Remaining line), and the Pods count, in a 2×2 grid with no legends | `CardChart` (`InfraCard`, `legend={false}`) | Runtime tab's chart card |
-| Every other chart: host disk/network/disk I/O, node and pod charts, cluster allocation and containers, deployment, MySQL, Redis | `CardChart` (`InfraCard`) | Runtime tab's chart card |
+| Every other chart: host disk/network/disk I/O, node and pod charts, cluster allocation and containers, deployment, MySQL, Redis, a Kafka cluster's and topic's counts, an Nginx host | `CardChart` (`InfraCard`) | Runtime tab's chart card |
 | Host CPU and Memory, beside the host's top processes | `.panel` + `.drill2` frame (`ProcessChartPanel`) | Detail tab's Latency Drilldown |
 | A source with no integration (AWS, GCP, empty K8s resources) | `NoDataChart`, in the Runtime card's chrome | — |
 
@@ -23,6 +25,8 @@ checked byte for byte when it moved. It also gained optional props that the
 Runtime tab leaves out:
 
 - `value`: the window's reading beside the title.
+- `valueTitle`: that reading's hover text, for what it was one window earlier
+  (Kafka and Nginx).
 - `span="full"`: a card that spans the whole grid row.
 - `allowDecimals`: lets a count's axis tick at whole numbers only.
 - `legend={false}`: no legend under the plot, for a card whose lines are a
@@ -125,13 +129,71 @@ another window, for its Compare (`docs/decisions/chart-compare-expand.md`).
   other metrics, Explore over host metrics), so they say "not part of this
   prototype yet" rather than doing nothing. `system_cpu_utilization` and
   friends exist in the Explore metrics store (`data/explore/metricsStore.js`),
-  so the Explore item is the obvious next one to wire.
+  so the Explore item is the obvious next one to wire. On Kafka and Nginx the
+  toast gives the reason, as Mobile's do: "Kafka metrics are not in Explore yet,
+  so this chart cannot be opened or alerted on."
 - **No-data cards have no menu and no Expand.** They contain nothing to alert
   on, compare, explore or look at closer. They also carry no drag handlers,
   because there is no tooltip to start the gesture from.
 - **The card grid is the Runtime tab's six tracks** (`.infra-card-grid`): a half
   spans three tracks, a third two, a full card six. It reflows on the Infra
   column's own width through a container query, as the Runtime grid does.
+
+## Kafka and Nginx
+
+The two sources with live data in production that this app left greyed out.
+The study and the design are `docs/infra/DESIGN-kafka-nginx.md` (decisions D1 to
+D12); this is what is worth knowing before changing them.
+
+- **They keep their place in the address, in production's keys.**
+  `/infrastructure?tab=kafka&section=<cluster>&section2=<topic>` and
+  `?tab=nginx&section=<host>`, read by `utils/route.js` and handed down as
+  `place`. Back, reload, a copied link and a new tab all work, and a pasted
+  `/infra?tab=…` is corrected to it. A `time` in a pasted link, a preset or an
+  `<iso>~<iso>` pair, sets the range once and leaves the address. Names that open a place are real links
+  (`placeLink`). The other sources still keep their place in `App`.
+- **Lag leads a Kafka page.** The question a reader brings is whether a
+  consumer group is falling behind, and messages in and messages consumed sit
+  under it to say why. Production opens on the broker count and has lag fourth.
+- **All five breakdowns are stacks with a dashed Total.** The Total is the
+  figure in the cluster's table row, in every bucket, because the row is
+  worked out as the sum. A topic keeps one colour on every panel, and a group
+  takes its topic's. The cost: the upper group does not start from zero, so its
+  name in the legend draws it alone. The stack is given only the buckets that
+  have happened: the plot draws nothing past now by itself, but a Total is
+  summed here, and the sum of no values is a zero.
+- **Kafka is played out minute by minute** (`data/kafkaNginx.js`), so lag is
+  always the last lag, plus what was written, less what was read. Independent
+  noise on three series would not add up. A minute is counted back from now, so
+  Last 1 hour reads 15.00 in and 8.33 of lag whenever the page is opened.
+- **Neither source moves with the incident.** They are two places a reader
+  checks and rules out. Nothing here is coloured by status either: production
+  sets no threshold on lag, and an ⓘ says how to read the sawtooth instead.
+- **A figure says what it was before on hover** ("8.67 in the previous hour"),
+  on the lists, the cards and an Nginx host. A column of small changes on two
+  level sources would read as news. The breakdowns have Compare instead.
+- **Their two views load on their own**, as PostgreSQL's does, so the other
+  sources do not carry them. The page's bar and its scroller stand while one
+  comes, and the scroller is empty until it has.
+- **A new place starts at its top.** `InfraView` keeps one scroller for every
+  place, so opening a topic from the foot of a cluster would land halfway down
+  it.
+
+Different from production, besides the order and the stacks: tables sort by
+size, not by name; an unknown name gets a sentence and a way back, where
+production draws empty axes; dropped connections are per minute as titled, where
+production's query is per second; and an Nginx host opens the same machine's
+Host page.
+
+Known gaps:
+
+- MySQL, Redis, Host and Kubernetes have no address of their own.
+- Create Alert and Explore in the ⋮ only say why they cannot: no Kafka or Nginx
+  metric is in the metrics store.
+- The hover text on a figure reaches a pointer only.
+- Kafka appears nowhere else: no service, trace or profile here has a producer
+  or a consumer. The names are production's test topics for that reason, and a
+  topic such as `payments.authorized` would need all of those first.
 
 ## Not fixed here
 

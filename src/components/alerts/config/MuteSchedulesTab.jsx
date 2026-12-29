@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Copy, Pencil, Plus, Trash2 } from 'lucide-react'
 import UndoMessage from '@/components/alerts/shared/UndoMessage'
+import { undoNote } from '@/components/alerts/shared/undoNote'
 import AlertDialog from '@/components/alerts/shared/AlertDialog'
 import { useFocusHandoff } from '@/components/alerts/shared/useFocusHandoff'
 import WeekGrid from '@/components/alerts/editor/WeekGrid'
@@ -54,7 +55,7 @@ export default function MuteSchedulesTab({ alerts, setToast }) {
   const save = (group) => {
     const { group: saved, undo } = alerts.actions.saveMuteGroup(group)
     setDrawer(null)
-    setToast?.(<UndoMessage text={`Saved ${saved.name}.`} onUndo={() => { undo(); setToast?.(null) }} />)
+    setToast?.(<UndoMessage text={`Saved ${saved.name}.`} onUndo={() => setToast?.(undoNote(undo()))} />)
   }
   const remove = (group) => {
     const undo = alerts.actions.removeMuteGroup(group.id)
@@ -64,7 +65,7 @@ export default function MuteSchedulesTab({ alerts, setToast }) {
       setToast?.(`${group.name} still mutes a rule; nothing was deleted.`)
       return
     }
-    setToast?.(<UndoMessage text={`Deleted ${group.name}.`} onUndo={() => { undo(); setToast?.(null) }} />)
+    setToast?.(<UndoMessage text={`Deleted ${group.name}.`} onUndo={() => setToast?.(undoNote(undo()))} />)
   }
 
   return (

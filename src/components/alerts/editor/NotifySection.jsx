@@ -47,8 +47,14 @@ const CUSTOM = 'custom'
  * the group it saves is chosen for this rule, added as a row, or, from
  * Custom, put in place of Custom only while its cards are untouched, so typed
  * receivers are never dropped (it is then in the select, and said so).
+ *
+ * The SLO drawer asks for receivers twice, for the fast burn and the slow one.
+ * `scope` ('fast-', 'slow-') goes before each field's name, in its id and in
+ * `problems` alike, so the two keep apart; `grouping={false}` leaves out
+ * Notification Grouping, which a burn-rate rule does not have; and without
+ * `onNewGroup` no group is made from here, since that opens a drawer.
  */
-export default function NotifySection({ draft, onDraft, receiverGroups, lookups, problems, onNewGroup }) {
+export default function NotifySection({ draft, onDraft, receiverGroups, lookups, problems, onNewGroup, scope = '', grouping = true }) {
   const rootRef = useRef(null)
   // The receiver just added, whose card takes focus as it appears.
   const added = useRef(null)
@@ -58,7 +64,7 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
     added.current = null
     const sel = handTo.current
     handTo.current = null
-    if (sel) (rootRef.current?.querySelector(sel) ?? rootRef.current?.querySelector('#ae-field-notify button'))?.focus()
+    if (sel) (rootRef.current?.querySelector(sel) ?? rootRef.current?.querySelector(`#ae-field-${scope}notify button`))?.focus()
   })
   const set = patch => onDraft({ ...draft, ...patch })
   const byId = useMemo(() => new Map(receiverGroups.map(g => [g.id, g])), [receiverGroups])
@@ -87,7 +93,7 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
   const custom = ids.length === 0
   const rows = custom ? [CUSTOM] : ids
   const rowSel = i => `[data-ae-row="${i}"] button`
-  const cardSel = i => `#ae-field-destination-${i} button`
+  const cardSel = i => `#ae-field-${scope}destination-${i} button`
 
   const pick = (i, value) => {
     if (value === CUSTOM) {
@@ -144,7 +150,7 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
 
   return (
     <div className="ae-notify" ref={rootRef}>
-      <div className="ae-field" id="ae-field-notify" tabIndex={-1}>
+      <div className="ae-field" id={`ae-field-${scope}notify`} tabIndex={-1}>
         <span className="ae-label" aria-hidden="true">Receivers</span>
         <span className="ae-hint">Choose from pre-defined Receiver Groups or define custom receivers for this alert</span>
         {rows.map((value, i) => {
@@ -152,7 +158,7 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
           const group = custom ? null : byId.get(value)
           const cards = group ? destinationsOf(group.receiver) : []
           const open = !!group && shown.has(group.id)
-          const cardsId = group ? `ae-rgroup-${group.id}-cards` : undefined
+          const cardsId = group ? `ae-rgroup-${scope}${group.id}-cards` : undefined
           const row = (
             <div className="ae-row">
               <ExSelect
@@ -243,7 +249,7 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
             </div>
           )
         })}
-        {problems.notify && <span className="ae-field-problem">{problems.notify}</span>}
+        {problems[`${scope}notify`] && <span className="ae-field-problem">{problems[`${scope}notify`]}</span>}
         <span className="sr-only" role="status">{saidFor.current && draft.destinations === saidFor.current.destinations && draft.receiverGroupIds === saidFor.current.ids ? said : ''}</span>
       </div>
 
@@ -261,10 +267,10 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
           index={i}
           titled
           fill
-          anchor={i}
+          anchor={`${scope}destination-${i}`}
           dest={d}
           lookups={lookups}
-          problem={problems[`destination-${i}`]}
+          problem={problems[`${scope}destination-${i}`]}
           onChange={next => set({ destinations: draft.destinations.map((x, j) => (j === i ? next : x)) })}
           onRemove={() => removeCard(i)}
           autoFocus={added.current === i}
@@ -278,7 +284,7 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
         </div>
       )}
 
-      <fieldset className="ae-field" id="ae-field-grouping">
+      {grouping && <fieldset className="ae-field" id={`ae-field-${scope}grouping`}>
         <legend className="ae-label">Notification Grouping</legend>
         <span className="ae-hint">Whether to attempt to group multiple alerts into a single notification. If disabled, each alert will trigger a separate notification.</span>
         <div className="seg-toggle" role="radiogroup" aria-label="Notification Grouping" onKeyDown={radioGroupKeyDown}>
@@ -299,7 +305,7 @@ export default function NotifySection({ draft, onDraft, receiverGroups, lookups,
         {nameIsTemplated(draft) && !draft.groupingDisable && (
           <span className="ae-field-problem">Notification Grouping should be Off for variables in Alert Name to be replaced properly.</span>
         )}
-      </fieldset>
+      </fieldset>}
       {/* On the body, as the Receiver groups tab's sits on its page: inside
           the steps it would be held by their container's layout containment
           and stacking (on review). */}

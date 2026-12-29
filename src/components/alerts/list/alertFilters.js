@@ -38,21 +38,22 @@ const sourceOf = v => (v.managedBy?.kind === 'synthetic' ? 'synthetic' : v.manag
 const STATE_VALUE = { firing: 'firing', pending: 'pending', ok: 'normal' }
 
 /**
- * The labels a rule carries: what its alerts add (a key with one value per
- * host keeps them all, space joined), then its own tags. `label.host.name:`
- * finds any of the hosts; a tag section lists each value on its own.
+ * The labels a rule carries, `{ key: [values] }`: what its alerts add (a key
+ * with one value per host keeps them all), then its own tags. `label.host.name:`
+ * finds any of the hosts; a tag section lists each value on its own. An alert's
+ * `group` is left out: it is a monitor's, and Group here means the rule's.
  */
 export function ruleLabels(view) {
   const values = new Map()
   for (const inst of view?.instances ?? []) {
     for (const [k, v] of Object.entries(inst?.labels ?? {})) {
-      if (v == null || v === '') continue
+      if (k === 'group' || v == null || v === '') continue
       if (!values.has(k)) values.set(k, new Set())
       values.get(k).add(String(v))
     }
   }
-  const labels = Object.fromEntries([...values].map(([k, set]) => [k, [...set].join(' ')]))
-  for (const [k, v] of Object.entries(view?.tags ?? {})) labels[k] = String(v)
+  const labels = Object.fromEntries([...values].map(([k, set]) => [k, [...set]]))
+  for (const [k, v] of Object.entries(view?.tags ?? {})) labels[k] = [String(v)]
   return labels
 }
 
@@ -62,7 +63,7 @@ export function ruleNameText(view) {
   return [...new Set(names)].join(' ')
 }
 
-const tagValuesOf = (view, key) => String(ruleLabels(view)[key] ?? '').split(' ').filter(Boolean)
+const tagValuesOf = (view, key) => (ruleLabels(view)[key] ?? []).filter(Boolean)
 
 /**
  * The filter catalog, in the rail's top-to-bottom order (the spec's, P0 above,
@@ -232,14 +233,14 @@ export const RULE_SEARCH_FIELDS = [
 
 /** A rule as the search reads it. Its alerts' rendered names are searched with its own. */
 export function searchRow(view) {
-  const labels = ruleLabels(view)
+  const labels = Object.entries(ruleLabels(view))
   return {
     name: ruleNameText(view),
     group: view?.group || DEFAULT_GROUP,
     service: view?.scope?.service ?? '',
     state: ruleStateWord(view) ?? '',
-    labelText: Object.entries(labels).flatMap(([k, v]) => v.split(' ').map(one => `${k}=${one}`)).join(' '),
-    labels,
+    labelText: labels.flatMap(([k, values]) => values.map(v => `${k}=${v}`)).join(' '),
+    labels: Object.fromEntries(labels.map(([k, values]) => [k, values.join(' ')])),
   }
 }
 

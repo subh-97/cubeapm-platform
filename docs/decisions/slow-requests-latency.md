@@ -9,8 +9,7 @@ band, and on the heatmap only those in that time too.
 "View in Traces" then opens the same requests on the Traces page. This is
 production CubeAPM's panel, built from this repo's pieces.
 
-The Overview tab's Slow Requests and the Detail tab's Requests with Errors are
-unchanged.
+The Overview tab's Slow Requests is unchanged.
 
 What follows is what is worth not re-deriving.
 
@@ -44,10 +43,11 @@ endpoint's requests, and every bar, cell and row is a count of them.
 - **Minute by minute.** Minute *s* serves round(rpm at *s*) requests. Their
   latency is log-normal with σ = 0.5, and p90 is the endpoint's p90 profile at
   that minute: the value the p90 chart above draws for it. A heatmap column's
-  slow end therefore moves when the chart's line does. The profiles are the RED
-  table's own (`latencyProfiles('red')` in `services.js`), read from the
-  table's memo. No new `derivedProfile` call is made, because its seeds are
-  handed out in build order.
+  slow end therefore moves when the chart's line does. The profiles are the
+  endpoint catalogue's (`data/endpoints.js`), the ones the cards read:
+  payment-service's are the RED table's own, and another service's endpoint has
+  its service's p90 and its own share of the requests. No new `derivedProfile`
+  call is made, because its seeds are handed out in build order.
 - **As order statistics.** Request *r* of a minute sits at a quantile inside
   its own stratum, (r + 0.1 … r + 0.9) / n, jittered and rounded to the
   microsecond. Without the jitter, every minute's slowest request would sit at
@@ -64,14 +64,11 @@ endpoint's requests, and every bar, cell and row is a count of them.
   are the same integer requests. The empty state appears only where the chart
   is blank.
 
-An endpoint that the RED table does not list, such as one a log record's link
-arrived with, gets a flat profile from the figures the page shows for it
-(`fallback: { rpm, p90 }`). Its jitter is seeded by its name.
-
-The service page draws payment-service's endpoints on every service's page,
-because its tables are not per service. The model takes the page's service as
-given, so the requests, their traces and the Traces link all name the same
-service on whatever page they were made.
+The model belongs to a service and one of its own endpoints: asked for
+order-service's `POST /v1/payments/:id/capture`, or for an endpoint the
+catalogue does not list, it returns nothing. Every catalogue endpoint decodes
+from a trace id without having been drawn first, so a trace link still opens
+after a reload.
 
 ## "Slow" is the window's slowest tenth, not the card's p90
 
@@ -80,6 +77,14 @@ above the window's **request-level** p90. That is exactly the slowest ⌈N/10⌉
 (a few more on a tie). The panel does not print where the cut falls. Its hint
 is production's alone: "Drag on the chart to filter by latency" ("… and time"
 on the heatmap).
+
+Opposite it is one line of ours: "Failed requests are listed under Requests with
+Errors." Every request in the list answered. (The chart's bars are all of the
+endpoint's requests, the few percent that failed among them, so the line speaks
+of the list alone.) A failed one can have
+waited 30 s for Stripe or for a database connection, which is past the end of the
+chart, and the panel below lists it at that. The line goes with the chart, so
+Show preview: None is still the list alone.
 
 That figure is not the p90 card's, and it cannot be. The card is the table's
 p90 of minutes: `windowQuantile` weights each minute's p90 by its rate, as if
@@ -101,9 +106,15 @@ endpoint):
 `requestLatency.test.js` pins the bands (5m 0.85–1.15, 1h 0.55–0.8, 24h and 7d
 0.88–1.12), so a change that moves either side gets noticed. The bands are
 wide because `BASE_TIME` is the moment the suite runs and the jitter is keyed
-on the clock. The alternative was to calibrate the minutes so the 1-hour
-figures match. That would have put 5 minutes about 40% off, and moved a
-number the rest of the product is calibrated against. The panel claims to
+on the clock. The other services part by less, because their incident is
+smaller. Measured once over every endpoint: order- and shipment-service read
+0.76 to 0.79 at an hour, their bulk-sync and the services with no incident 0.96
+to 1.01, and all of them 0.96 to 0.98 at 24h and 7d. At five minutes the range
+is 0.91 (the cart's eighteen requests a minute) to 1.02.
+
+The alternative was to calibrate the minutes so the 1-hour figures match. That
+would have put 5 minutes about 40% off, and moved a number the rest of the
+product is calibrated against. The panel claims to
 agree with p90 only. The Avg card already reads above p90 at 5m and 15m (a
 calibration defect in `services.js` that predates this panel), so no
 distribution could agree with it.
@@ -141,14 +152,16 @@ trace is borrowed, like any unknown id's. Nine hex digits of ms reach about
 back shows as empty rather than listing rows whose ids could not be decoded.
 
 `requestTraceRows(id)` is a new step in `buildTrace`'s lookup, after the
-Browser's and before the borrow. It returns a fixed set of spans:
+Browser's and before the borrow:
 
 - **Root:** the endpoint's server span.
 - **Under the root:** the controller.
-- **In sequence:** a Redis GET, then a MySQL SELECT, with the controller's own
-  work as the time left around them. All are sized by the Latency Drilldown's
-  layers at that instant (Redis carries the incident).
-- **Alongside them:** a Twilio send, awaited before the response.
+- **In sequence:** the calls Hits per request lists, with the controller's own
+  work as the time left around them (`serviceCalls.js`,
+  service-detail-endpoint.md). Each is sized by what it takes at that instant.
+  A call made by a share of the requests is in that share of them. For
+  payment-service that is about 7 to 25 spans, and the first Redis call carries the
+  wait for a connection, so an incident's request shows where its time went.
 
 Every child ends inside the root. Ids are `req_<traceId>_<seq>`, and the random
 stream is seeded from the id, never the explorer's.
@@ -214,7 +227,7 @@ buckets and whole columns.
 - **A heatmap drag** sets both halves.
 - **Switching views** keeps the selection. A histogram band shows on the
   heatmap as a full-width band of rows.
-- **Show preview: None** hides the chart and its hint. A selection in force
+- **Show preview: None** hides the chart and the two lines over it. A selection in force
   still filters the list, so its line stays alone (what it is, Clear, View in
   Traces); the list is never narrowed by something the reader cannot see.
   With nothing selected, nothing sits between the head and the list. Clear
@@ -389,26 +402,23 @@ query-builder-phase8.md has the grammar in full.
 - **Rows:** a sample spread across the scope, not the latest N. The meta line
   is `time · trace <id>`. Production repeats the endpoint as the second line
   and puts the time under the duration.
-- **Requests with Errors**, directly below, is left service-wide with no
-  "N results" picker. Production gives it the same head. Scoping it to the
-  endpoint needs an errors-by-endpoint request model this panel does not
-  build.
+- **Failed requests:** a line over the chart says they are listed in the panel
+  below, and not here.
+- **Requests with Errors**, directly below, has no "N results" picker.
+  Production gives it the same head.
 - **Back from a trace** (or from Traces) starts the panel clear. The
   selection, view and count are component state and are not in the URL. This
   is the gap query-builder-phase8.md records for queries and
   time-range-windowing.md records for the range.
-- **Every service's Detail tab** lists payment-service's endpoints. This was
-  true before the panel; the panel's requests carry the page's service, so
-  the link and the trace agree with the page.
 
 ## Tests
 
 | File | What it pins |
 |---|---|
 | `utils/latencyBuckets.test.js` | Edges and labels against production's (`6 ms`, `8.8 ms`, `12.92 ms`, `681.3 ms`, `1.47 s`), bucket membership (a whole-ns latency on any edge in the bucket above), log-normal helpers |
-| `data/requestLatency.test.js` | Grid sums, rate × minutes, every bar holds exactly what its band lists, every non-empty cell yields rows, nested spread, the same request in two windows, slow = slowest tenth, the p90 gap, a sub-µs bound admits everything, nothing older than an id can name, id round trip and foreign ids, trace root = row latency with children inside, unlisted endpoints |
-| `utils/tracesHandoff.test.js` | A duration under an OR narrows nothing, `duration:>0` admits every request, and every named service is asked |
+| `data/requestLatency.test.js` | Grid sums, rate × minutes, every bar holds exactly what its band lists, every non-empty cell yields rows, nested spread, the same request in two windows, slow = slowest tenth, the p90 gap, a sub-µs bound admits everything, nothing older than an id can name, id round trip and foreign ids, trace root = row latency with children inside, unlisted endpoints; for every endpoint, a trace on its service's host with only its own calls; for the other services, rate and p90 against the cards; the Redis wait in a payment-service request during the incident and not before, and statements and keys a database would take |
+| `utils/tracesHandoff.test.js` | A duration under an OR narrows nothing, `duration:>0` admits every request, and every named service is asked for its own endpoints |
 | `data/timeWindow.test.js` | An absolute range ends at its raw end and carries `exactMs` |
-| `components/trace/slowRequests.test.js` | The pure model, the Traces landing above, and the panel's markup in five states: on mount, a latency selection, the heatmap with a selection, Show preview None (alone, and under a selection's line), and an empty range |
+| `components/trace/slowRequests.test.js` | The pure model, the Traces landing above (for three other services too), and the panel's markup in five states, the line on failed requests among it: on mount, a latency selection, the heatmap with a selection, Show preview None (alone, and under a selection's line), and an empty range |
 | `components/trace/RequestTraceSplit.test.js` | The `above` slot sits between the head and the split and stays when the list empties. The old markup is unchanged |
 | `components/charts/ChartTooltip.test.js` | The `heading` prop |

@@ -17,6 +17,8 @@ import {
   MOBILE_SERVICE, MOBILE_EVENT_TYPES, MOBILE_CATEGORIES, MOBILE_EVENT_DOMAINS, MOBILE_FACET_FIELDS,
   MOBILE_BAND_KEYS, mobileRowsForWindow, mobileVolumeForWindow, buildMobileFacets, mobileReferenceRows,
   mobileRecordForTraceId,
+  MOBILE_SCENARIO, MOBILE_CRASHES, MOBILE_ANRS, MOBILE_TARGETS,
+  mobileWord, mobileIdentity, buildMobileSession, mobileRecordAt,
 } from './mobileTracesExplorer.js'
 import { spanRows } from './tracesExplorer.js'
 import { errorSpanRowsForWindow } from './errors.js'
@@ -198,7 +200,12 @@ test('every record of a session ran on one device, build, country and connection
 test('a crash carries the trail its session left, and its stack, as JSON strings', () => {
   for (const k of LONG) {
     for (const crash of ROWS[k].filter(r => eventType(r) === 'MobileCrash')) {
-      assert.equal(crash.tags.platform, 'ios')
+      // Swift crashes on an iPhone and Kotlin on an Android phone: the file and
+      // the device can never say two different things.
+      const swift = /^\w+\.swift line \d+ in Cubedemo\./.test(crash.tags.crash_location)
+      const kotlin = /^\w+\.kt line \d+ in com\.cubedemo\.shop\./.test(crash.tags.crash_location)
+      assert.ok(swift || kotlin, crash.tags.crash_location)
+      assert.equal(crash.tags.platform, swift ? 'ios' : 'android')
       const trail = JSON.parse(crash.tags.analytics_events)
       assert.ok(Array.isArray(trail) && trail.length > 0 && trail.length <= 8)
       for (const e of trail) assert.ok(e.timestamp < crash.time.getTime(), 'trail entries precede the crash')
@@ -216,6 +223,146 @@ test('a crash carries the trail its session left, and its stack, as JSON strings
       assert.ok(anr.tags.thread_dump.includes('"main"'))
     }
   }
+})
+
+/* ---- the app's crashes and freezes, over every identity that is forced into one ---- */
+
+const DAY_AGO = BASE_TIME.getTime() - 26 * 3600000 // clear of the incident
+const forced = scenario => Array.from({ length: 4096 }, (_, slot) => buildMobileSession(mobileWord(scenario, slot), DAY_AGO))
+const share = (list, key) => {
+  const n = new Map()
+  for (const v of list) n.set(key(v), (n.get(key(v)) ?? 0) + 1)
+  return k => (n.get(k) ?? 0) / list.length
+}
+
+test('every crash the app has happens, as often as its weight, and always reaches its record', () => {
+  assert.equal(MOBILE_CRASHES.length, 7)
+  assert.equal(new Set(MOBILE_CRASHES.map(c => c.location)).size, 7)
+  const sessions = forced(MOBILE_SCENARIO.crash)
+  const total = MOBILE_CRASHES.reduce((a, c) => a + c.weight, 0)
+  const got = share(sessions, s => s.crash.location)
+  for (const c of MOBILE_CRASHES) {
+    assert.ok(Math.abs(got(c.location) - c.weight / total) < 0.04, `${c.location}: ${got(c.location)}`)
+    assert.ok(MOBILE_TARGETS[c.trigger], c.trigger)
+    assert.ok(c.firstSeenDays > 0 && /^4\.\d\.\d$/.test(c.firstSeenIn))
+    assert.equal(c.platform, c.location.includes('.swift') ? 'ios' : 'android')
+    // The stack says the same place the location does.
+    const [top] = c.frames
+    assert.ok(c.location.startsWith(`${top.fileName} line ${top.lineNumber} in `), c.location)
+    assert.ok(c.platform === 'ios' || c.frames.length === 6, `${c.location}: ${c.frames.length} frames`)
+  }
+  for (const s of sessions) {
+    const last = s.events[s.events.length - 1]
+    assert.equal(last.kind, 'crash', `${s.word}: ends on ${last.kind}`)
+    assert.equal(s.platform, s.crash.platform)
+    // What the phone's own error says is in its own platform's words.
+    const trigger = s.events[s.events.length - 2]
+    assert.equal(trigger.key, s.crash.trigger)
+    assert.match(trigger.network.message, s.platform === 'ios' ? /^NSURLError/ : /^java/)
+  }
+})
+
+test('the crash the newest build brought happens on no other build', () => {
+  const sessions = forced(MOBILE_SCENARIO.crash)
+  const imageCache = sessions.filter(s => s.crash.location.startsWith('ImageCache.swift'))
+  assert.ok(imageCache.length > 1000)
+  assert.deepEqual([...new Set(imageCache.map(s => s.appBuild))], ['4.2.8'])
+  assert.ok(imageCache.every(s => s.common.app_build === '4.2.8' && s.common['service.version'] === '4.2.8'))
+  assert.ok(new Set(sessions.filter(s => !s.crash.build).map(s => s.appBuild)).size > 1, 'the others happen on several')
+})
+
+test('every freeze the app has happens, reaches its record, and waits exactly five seconds', () => {
+  assert.equal(MOBILE_ANRS.length, 3)
+  const sessions = forced(MOBILE_SCENARIO.anr)
+  const got = share(sessions, s => s.anr.description)
+  for (const a of MOBILE_ANRS) assert.ok(Math.abs(got(a.description) - a.weight / 21) < 0.04, a.description)
+  for (const s of sessions) {
+    const idx = s.events.length - 1
+    assert.equal(s.events[idx].kind, 'anr')
+    assert.equal(s.platform, 'android')
+  }
+  for (const a of MOBILE_ANRS) {
+    const s = sessions.find(x => x.anr === a)
+    const { tags } = mobileRecordAt(s, s.events.length - 1)
+    assert.equal(tags.description, a.description)
+    assert.equal(tags.importance, a.importance)
+    assert.equal(tags.app_state, a.app_state)
+    assert.equal(tags.thread_dump, a.dump)
+    assert.match(a.dump, /^"main" /)
+    assert.equal(a.dump.split('\n\n').length, 2, 'the main thread and the one it waits on')
+  }
+  // Only the tap names a lock, and both ends of it are in its dump.
+  const [tap, ...others] = MOBILE_ANRS
+  assert.match(tap.description, /Waited 5000ms/)
+  const lock = tap.dump.match(/waiting to lock (<0x[0-9a-f]+>).* held by thread (\d+)/)
+  assert.ok(tap.dump.includes(`tid=${lock[2]} `) && tap.dump.includes(`- locked ${lock[1]}`))
+  for (const a of others) assert.ok(!a.dump.includes('held by'), a.description)
+})
+
+test('a phone, its maker and its Android version go together', () => {
+  const seen = new Map()
+  for (let slot = 0; slot < 4096; slot++) {
+    const { common } = mobileIdentity(mobileWord(MOBILE_SCENARIO.natural, slot), DAY_AGO)
+    const key = common.device_model
+    if (!seen.has(key)) seen.set(key, new Set())
+    seen.get(key).add(`${common.device_manufacturer} ${common.os_name} ${common.os_version}`)
+    assert.equal(common.os_major_version, common.os_version.split('.')[0])
+  }
+  assert.deepEqual([...seen.get('Galaxy S23')], ['Samsung Android 13'])
+  assert.deepEqual([...seen.get('Redmi Note 12')], ['Xiaomi Android 12'])
+  assert.deepEqual([...seen.get('Pixel 8')], ['Google Android 14'])
+  assert.equal(seen.size, 7)
+})
+
+test('in a session that ends in a crash or a freeze, a request starts after what came before it', () => {
+  let longest = 0
+  for (const scenario of [MOBILE_SCENARIO.crash, MOBILE_SCENARIO.anr]) {
+    for (let slot = 0; slot < 4096; slot += 3) {
+      const word = mobileWord(scenario, slot)
+      const { events } = buildMobileSession(word, DAY_AGO)
+      events.forEach((ev, i) => {
+        if (ev.kind !== 'request') return
+        // Recorded at `at`, so it was sent its own duration before that.
+        assert.ok(ev.at - ev.durMs >= events[i - 1].at, `${word}, event ${i}: ${ev.at} less ${ev.durMs} against ${events[i - 1].at}`)
+        longest = Math.max(longest, ev.durMs)
+      })
+      // And the same wherever it is put, the outage included.
+      const now = buildMobileSession(word, BASE_TIME.getTime() - 5 * 60000).events
+      assert.deepEqual(now.map(ev => [ev.kind, ev.at, ev.code]), events.map(ev => [ev.kind, ev.at, ev.code]))
+    }
+  }
+  assert.ok(longest > 30000, 'none of them waited long enough to prove it')
+})
+
+test('a session with the outage settled is itself wherever it is put', () => {
+  const [quiet, inside] = [DAY_AGO, BASE_TIME.getTime() - 10 * 60000]
+  const of = (scenario, slot, at) => buildMobileSession(mobileWord(scenario, slot), at).events.map(ev => [ev.kind, ev.at, ev.code])
+  for (let slot = 0; slot < 4096; slot += 7) {
+    assert.deepEqual(of(MOBILE_SCENARIO.calm, slot, inside), of(MOBILE_SCENARIO.natural, slot, quiet))
+    assert.deepEqual(of(MOBILE_SCENARIO.outage, slot, quiet), of(MOBILE_SCENARIO.natural, slot, inside))
+  }
+})
+
+test('a session lasts to its last event and then as long as the last screen is read', () => {
+  const lengths = []
+  for (let slot = 0; slot < 4096; slot++) {
+    const s = buildMobileSession(mobileWord(MOBILE_SCENARIO.natural, slot), DAY_AGO)
+    const idx = s.events.findIndex(ev => ev.kind === 'session')
+    const { timeSinceLoad } = mobileRecordAt(s, idx).tags
+    assert.equal(typeof timeSinceLoad, 'string')
+    assert.match(timeSinceLoad, /^\d+\.\d{3}$/)
+    assert.equal(timeSinceLoad, s.lengthSec.toFixed(3))
+    const last = s.events[s.events.length - 1]
+    const after = s.lengthSec - last.at / 1000
+    if (last.kind === 'crash' || last.kind === 'anr') assert.equal(after, 0)
+    else assert.ok(after >= 25 && after < 1000, `${slot}: ${after}s after the last event`)
+    lengths.push(s.lengthSec)
+  }
+  lengths.sort((a, b) => a - b)
+  const mean = lengths.reduce((a, b) => a + b, 0) / lengths.length
+  assert.ok(Math.abs(mean - 295.7) < 1, `mean ${mean}`)
+  assert.ok(Math.abs(lengths[2048] - 193) < 2, `median ${lengths[2048]}`)
+  assert.ok(lengths[4095] < 1100, `longest ${lengths[4095]}`)
 })
 
 test('row level follows the record severity', () => {

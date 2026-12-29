@@ -24,6 +24,10 @@ const ICONS = {
 // divider, as production's is (docs/alerts/reference/production.md §15.3).
 // `compare: false` leaves it out: the chart inside the Compare modal, which is
 // already being compared, and a chart that owns a comparison of its own.
+//
+// `blocked` names items this card cannot offer, `{ [label]: why not }`. They
+// stay in the menu, drawn disabled with the reason as their title, as the
+// Alerts menus' do (MenuButton): gone, they would read as forgotten.
 function itemsFor({ kind, columns, total, compare = true }) {
   if (kind === 'metric') {
     return [
@@ -61,7 +65,7 @@ function itemsFor({ kind, columns, total, compare = true }) {
   ]
 }
 
-export default function CardMenu({ kind = 'chart', title, columns, total, compare = true, onAction }) {
+export default function CardMenu({ kind = 'chart', title, columns, total, compare = true, blocked, onAction }) {
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState(null)
   const [hl, setHl] = useState(-1)
@@ -71,7 +75,8 @@ export default function CardMenu({ kind = 'chart', title, columns, total, compar
   const act = onAction ?? fromContext
 
   const items = itemsFor({ kind, columns, total, compare })
-  const options = items.filter(i => !i.sep)
+  const why = item => blocked?.[item.label]
+  const options = items.filter(i => !i.sep && !why(i))
 
   const close = useCallback(({ refocus } = {}) => {
     setOpen(false)
@@ -119,6 +124,7 @@ export default function CardMenu({ kind = 'chart', title, columns, total, compar
   }, [open, close])
 
   const choose = (item) => {
+    if (why(item)) return
     close({ refocus: true })
     act?.(item.label, title)
   }
@@ -170,7 +176,9 @@ export default function CardMenu({ kind = 'chart', title, columns, total, compar
                 key={item.label}
                 role="menuitem"
                 tabIndex={-1}
-                className={`card-menu-item${options.indexOf(item) === hl ? ' hl' : ''}`}
+                aria-disabled={why(item) ? true : undefined}
+                title={why(item)}
+                className={`card-menu-item${why(item) ? ' disabled' : options.indexOf(item) === hl ? ' hl' : ''}`}
                 onMouseEnter={() => setHl(options.indexOf(item))}
                 onClick={() => choose(item)}
               >

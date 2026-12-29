@@ -21,8 +21,12 @@ function lastNotified(row, log) {
   return best
 }
 
+// When the row came to be as it is: a firing one since it fired, as the banner
+// counts it, and not since its condition was first met.
+const sinceOf = row => (row.state === 'firing' ? row.firingAt ?? row.activeAt : row.activeAt)
+
 function sinceFor(row, nowSec) {
-  if (row.state === 'firing') return `Firing ${formatElapsed(nowSec - (row.firingAt ?? row.activeAt))}`
+  if (row.state === 'firing') return `Firing ${formatElapsed(nowSec - sinceOf(row))}`
   if (row.state === 'pending') return `Pending ${formatElapsed(nowSec - row.activeAt)}`
   return 'OK'
 }
@@ -119,7 +123,7 @@ export default function RuleInstances({ view, rows, log, nowSec, selected, onSel
                 <td className="alr-spark-cell">
                   {points.length > 1 && <span className="alr-spark"><Sparkline data={points} color={browserColor(i)} height={24} /></span>}
                 </td>
-                <td>{sinceFor(row, nowSec)}{row.activeAt != null && <span className="alr-muted"> · {clockText(row.activeAt, nowSec)}</span>}</td>
+                <td>{sinceFor(row, nowSec)}{sinceOf(row) != null && <span className="alr-muted"> · {clockText(sinceOf(row), nowSec)}</span>}</td>
                 <td>
                   {notified
                     ? <span className={notified.failed ? 'alr-failed' : undefined}>{clockText(notified.t, nowSec)}{notified.failed ? ' · failed' : ''}</span>

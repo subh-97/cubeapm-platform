@@ -4,8 +4,8 @@
 // Nothing else in the mock layer holds requests. The RED table, the p90 chart
 // and the Latency Drilldown are aggregates; the Traces stream is a few hundred
 // seeded spans named after other routes. So this module models the requests
-// themselves, from the endpoint's own calibrated profiles (services.js
-// latencyProfiles), and every figure the panel shows is a count of them:
+// themselves, from the endpoint's own calibrated profiles (endpoints.js, the
+// ones its cards read), and every figure the panel shows is a count of them:
 //
 //   - Minute by minute. Minute s serves n_s = round(rpm at s) requests, and
 //     their latency is log-normal with σ = SIGMA and p90 = the endpoint's p90
@@ -37,14 +37,14 @@
 // latency.md, and requestLatency.test.js, which pins the gap.
 
 import { BASE_TIME, minuteInstant, sampleAt, noiseAt, bucketIndexOf } from './timeWindow'
-import { latencyProfiles, services } from './services'
+import { services } from './services'
 import { makeSpan, httpServerTags, dbTags, DOMAIN_TAGS } from './tracesExplorer'
-import { RUNTIME_HOSTS } from './runtimeHosts'
-import { lognormalFromP90, lognormalQuantile, normalCdf, edgeMs, bucketOf } from '@/utils/latencyBuckets'
+import { hostAt } from './serviceProcess'
+import { SIGMA, lognormalFromP90, lognormalQuantile, normalCdf, edgeMs, bucketOf } from '@/utils/latencyBuckets'
+import { endpointsOf, findEndpoint } from './endpoints'
+import { redisKey } from './errors'
+import { APP_LAYER, callMsAt, callsOf, handlerOf, hostOf, layerMsAt, poolWaitMsAt } from './serviceCalls'
 import { formatLocal } from '@/utils/timeRange'
-
-/** The spread of one minute's latencies, in natural-log units. */
-export const SIGMA = 0.5
 
 const BASE_MS = BASE_TIME.getTime()
 const MIN_SEC = 60
@@ -67,55 +67,38 @@ function hashStr(s) {
 }
 
 // A service is named in an id by its place in the service list, which is
-// static. An endpoint is named by a 16-bit hash of its name, so an endpoint the
-// RED table does not list (one a log record's link arrived with) is addressable
-// too, as long as this session has modelled it.
+// static, and an endpoint by a 16-bit hash of its name.
 const SERVICE_IDS = services.map(s => s.id)
 const epHash = name => hashStr(`ep:${name}`) & 0xffff
 const ENDPOINTS = new Map()
 const MODELS = new Map()
-let redRegistered = false
-// The RED endpoints decode without having been modelled: a trace link from the
-// panel reopened after a reload has to find its endpoint before any page has
-// drawn it.
-function registerRed() {
-  if (redRegistered) return
-  redRegistered = true
-  for (const e of latencyProfiles('red')) ENDPOINTS.set(epHash(e.endpoint), e.endpoint)
+let catalogued = false
+// The catalogue's endpoints decode without having been modelled: a trace link
+// from the panel reopened after a reload has to find its endpoint before any
+// page has drawn it.
+function registerCatalogue() {
+  if (catalogued) return
+  catalogued = true
+  for (const id of SERVICE_IDS) for (const e of endpointsOf(id)) ENDPOINTS.set(epHash(e.endpoint), e.endpoint)
 }
 
 /**
- * The model of one endpoint's requests on one service's page.
- *
- * The service page draws payment-service's endpoints whichever service it is
- * on (its tables are not per service), so the model takes the page's service
- * as given: the requests, their traces and the Traces link all carry it, and
- * the three agree on whatever page they were made on.
- *
- * An endpoint the RED table does not list gets a flat profile from the figures
- * the page shows for it (`fallback`: `{ rpm, p90 }`), with its jitter seeded by
- * its name — never through derivedProfile, whose seeds are handed out in build
- * order and would shift every table built after it.
+ * The model of one endpoint's requests, from the profiles its cards read: the
+ * catalogue's (endpoints.js), its share of its service's requests with them. So
+ * another service's endpoint is not one of this service's, and has no model.
  */
-export function endpointModel(serviceId, endpoint, fallback = null) {
+export function endpointModel(serviceId, endpoint) {
   const key = `${serviceId}|${endpoint}`
   if (MODELS.has(key)) return MODELS.get(key)
   const svcIdx = SERVICE_IDS.indexOf(serviceId)
   if (svcIdx < 0) return null
-  const red = latencyProfiles('red').find(e => e.endpoint === endpoint)
-  let rpm = red?.rpm
-  let p90 = red?.p90
-  if (!red) {
-    if (!(fallback?.rpm > 0) || !(fallback?.p90 > 0)) return null
-    const seed = hashStr(`fallback:${endpoint}`) % 100000
-    rpm = { baseline: fallback.rpm, peak: 1, noise: 0.06, seed, diurnal: true }
-    p90 = { baseline: fallback.p90, peak: 1, noise: 0.06, seed: seed + 1 }
-  }
+  const entry = findEndpoint(serviceId, endpoint)
+  if (!entry) return null
   ENDPOINTS.set(epHash(endpoint), endpoint)
   const model = {
     key, serviceId, endpoint, svcIdx, ep: epHash(endpoint),
     seed: hashStr(key) % 1000003,
-    rpm, p90, minutes: new Map(),
+    rpm: entry.rpm, share: entry.rpmShare ?? 1, p90: entry.p90, minutes: new Map(),
   }
   MODELS.set(key, model)
   return model
@@ -128,7 +111,7 @@ function minuteOf(model, t) {
   let m = model.minutes.get(t)
   if (!m) {
     const at = minuteInstant(t, BASE_MS)
-    const n = Math.min(MAX_PER_MINUTE, Math.max(1, Math.round(sampleAt(model.rpm, at))))
+    const n = Math.min(MAX_PER_MINUTE, Math.max(1, Math.round(sampleAt(model.rpm, at) * model.share)))
     m = { t, n, seed: model.seed, dist: lognormalFromP90(sampleAt(model.p90, at), SIGMA) }
     model.minutes.set(t, m)
   }
@@ -422,9 +405,9 @@ export function encodeRequestId({ offsetMs, svcIdx, ep, rank, us }) {
 
 /**
  * A request id's contents, or null for any id that is not one: `{ timeMs,
- * serviceId, endpoint, rank, durationNs }`. An endpoint this session has never
- * modelled (a link to a log-record endpoint, reopened after a reload) decodes
- * to null too, and its trace is borrowed like any unknown id's.
+ * serviceId, endpoint, rank, durationNs }`. An endpoint the catalogue does not
+ * list and this session has never modelled decodes to null too, and its trace is
+ * borrowed like any unknown id's.
  */
 export function decodeRequestId(id) {
   if (typeof id !== 'string' || !/^[0-9a-f]{32}$/.test(id)) return null
@@ -433,7 +416,7 @@ export function decodeRequestId(id) {
   if (digest(payload, CHECK_SALTS, CHECK_HEX) !== check) return null
   const read = (from, len) => parseInt(payload.slice(from, from + len), 16)
   const serviceId = SERVICE_IDS[read(9, 2)]
-  registerRed()
+  registerCatalogue()
   const endpoint = ENDPOINTS.get(read(11, 4))
   if (!serviceId || !endpoint) return null
   return { timeMs: BASE_MS - read(0, 9), serviceId, endpoint, rank: read(15, 3), durationNs: read(18, 7) * 1000 }
@@ -451,19 +434,64 @@ function rndFrom(seed) {
 }
 const hexOf = (rnd, len) => Array.from({ length: len }, () => Math.floor(rnd() * 16).toString(16)).join('')
 
-// Where a payment request's time goes, per the Latency Drilldown's layers:
-// quiet, and at the incident's worst, as time on the request's critical path.
-// Redis is the one that carries the incident — the pool that ran dry — which
-// is why a slow request's waterfall is mostly its GET.
-const LAYERS = [
-  { key: 'redis', quiet: 8, peak: 210 },
-  { key: 'mysql', quiet: 22, peak: 35 },
-  { key: 'twilio', quiet: 30, peak: 55 },
-  { key: 'app', quiet: 18, peak: 40 },
-]
-const REDIS = { system: 'redis', op: 'GET', name: '0', key: 'payments:session', peer: 'payments-cache.us-east-1.cache.amazonaws.com', port: '6379' }
-const MYSQL = { system: 'mysql', op: 'SELECT', name: 'payments', table: 'payments', peer: 'payments-primary.us-east-1.rds.amazonaws.com', port: '3306', user: 'payments' }
-const TWILIO = 'POST api.twilio.com/2010-04-01/Messages.json'
+const requestRnd = traceId => rndFrom(hashStr(traceId))
+// Only a service with several hosts takes a draw.
+const hostFor = (service, timeMs, rnd) => hostOf(service) ?? hostAt(service, timeMs / 1000, rnd())
+
+/**
+ * The host a request ran on, or null for an id that is not a request's. It is
+ * the first draw of the request's trace, so it can be asked for thousands of
+ * ids (Profiles looks for the requests one host served) without building any
+ * of their spans, and still names the host those spans carry.
+ */
+export function requestHost(traceId) {
+  const ref = decodeRequestId(traceId)
+  return ref ? hostFor(ref.serviceId, ref.timeMs, requestRnd(traceId)) : null
+}
+
+// Which of an endpoint's calls one request makes, in order: a call made once or
+// more, that many times; one made by a share of the requests, by the slowest
+// that share of its minute, since the call is what made them slow. So the
+// requests order-service's incident slowed are the ones that waited on
+// payment-service.
+function callsMade(ref) {
+  const model = endpointModel(ref.serviceId, ref.endpoint)
+  const n = model ? minuteOf(model, floorMin(Math.floor(ref.timeMs / 1000))).n : 1
+  const place = (ref.rank + 0.5) / n
+  return callsOf(ref.serviceId, ref.endpoint)
+    .flatMap(c => (c.hits >= 1 ? Array(Math.round(c.hits)).fill(c) : place > 1 - c.hits ? [c] : []))
+}
+
+// A write's statement; a read's is dbTags' own.
+const WRITES = {
+  INSERT: table => `INSERT INTO ${table} VALUES (?)`,
+  UPDATE: table => `UPDATE ${table} SET status = ? WHERE id = ?`,
+  DELETE: table => `DELETE FROM ${table} WHERE id = ?`,
+}
+
+// `INSERT orders`, `find cubedemo.search` or `GET redis.session:*`, as a client
+// span's attributes. A Redis command names a real key, not the pattern.
+function callTags(call, rnd) {
+  const [verb, target] = call.name.split(' ')
+  if (call.db) {
+    const table = target.slice(target.indexOf('.') + 1)
+    const on = call.db.system === 'redis' ? { key: redisKey(target, hexOf(rnd, 7)) }
+      : call.db.system === 'mongodb' ? { collection: table } : { table }
+    const tags = dbTags({ ...call.db, op: verb, ...on })
+    return on.table && WRITES[verb] ? { ...tags, 'db.statement': WRITES[verb](table) } : tags
+  }
+  return {
+    category: 'http',
+    'http.method': verb,
+    'http.url': call.url,
+    'http.status_code': '200',
+    'net.peer.name': call.url.split('/')[2],
+    'net.peer.port': '443',
+    'net.transport': 'ip_tcp',
+    'otel.library.name': 'io.opentelemetry.apache-httpclient-4.0',
+    'otel.library.version': '1.22.1-alpha',
+  }
+}
 
 /**
  * The span rows of the trace a request id stands for — the same rows every
@@ -471,93 +499,77 @@ const TWILIO = 'POST api.twilio.com/2010-04-01/Messages.json'
  * buildTrace's lookup.
  *
  * The root is the endpoint's server span, exactly as long as the listed
- * request. Under it the controller, and in it the request's time apportioned
- * by the drilldown's layers at that instant: a Redis GET, a MySQL SELECT and
- * the app's own work in sequence, and the Twilio send dispatched alongside them
- * and awaited before the response, so it overlaps them as the drilldown says.
- * Every child ends inside the root.
+ * request. Under it the controller, and in it the calls the drilldown's layers
+ * are made of (serviceCalls.js), one after another, with the service's own work
+ * as the time left. The first command that needs a connection from Redis's pool
+ * is the one that waited for it. A call into another of our services has that
+ * service's server span inside it. Every child ends inside the root.
  */
 export function requestTraceRows(traceId) {
   const ref = decodeRequestId(traceId)
   if (!ref) return null
   const { serviceId, endpoint, durationNs } = ref
-  const rnd = rndFrom(hashStr(traceId))
+  const rnd = requestRnd(traceId)
   const tagRnd = rndFrom(hashStr(`tags:${traceId}`))
-  const host = RUNTIME_HOSTS[Math.floor(rnd() * RUNTIME_HOSTS.length)].id
+  // Where the service has several hosts this is the first draw, and requestHost
+  // makes the same one: the two must stay in step.
+  const host = hostFor(serviceId, ref.timeMs, rnd)
   const version = 'v9.10.1'
+  const handler = handlerOf(serviceId, endpoint)
+  const [method, route] = endpoint.split(' ')
+  const made = callsMade(ref)
   let seq = 0
-  const nextId = () => `req_${traceId}_${seq++}`
-  const newSpanId = () => hexOf(rnd, 16)
-  const at = offNs => new Date(ref.timeMs + Math.floor(offNs / 1e6))
-  const [method, route] = (() => {
-    const i = endpoint.indexOf(' ')
-    return i > 0 ? [endpoint.slice(0, i), endpoint.slice(i + 1)] : ['GET', endpoint]
-  })()
-
-  // The incident's weight at this request's minute.
-  const w = minuteInstant(floorMin(Math.floor(ref.timeMs / 1000)), BASE_MS).w
-  const weights = LAYERS.map(l => l.quiet + (l.peak - l.quiet) * w * (0.85 + 0.3 * rnd()))
-  const total = weights.reduce((a, b) => a + b, 0)
-  // A microsecond of headroom at each end for the dispatch and the response.
-  const lead = Math.min(200000, durationNs * 0.02)
-  const body = Math.max(1000, durationNs - 2 * lead)
-  const share = key => body * weights[LAYERS.findIndex(l => l.key === key)] / total
-
   const rows = []
-  const rootId = newSpanId()
-  rows.push(makeSpan({
-    id: nextId(), time: at(0), service: serviceId, spanName: endpoint, spanKind: 'server',
-    durationNs, statusCode: 'UNSET', traceId, spanId: rootId, parentId: '', rootName: endpoint, host,
-    extra: {
-      ...httpServerTags(tagRnd, { method, route, status: method === 'POST' ? '201' : '200', host }),
-      ...(DOMAIN_TAGS['payment-service']?.(tagRnd) ?? {}),
-      'service.version': version,
-      num_events: '0',
-    },
-  }))
-  const ctrlId = newSpanId()
-  rows.push(makeSpan({
-    id: nextId(), time: at(lead / 2), service: serviceId, spanName: `PaymentController.${method.toLowerCase()}`, spanKind: 'internal',
-    durationNs: durationNs - lead, statusCode: 'UNSET', traceId, spanId: ctrlId, parentId: rootId, rootName: endpoint, host,
-    extra: {
-      category: 'internal',
-      'code.function': method.toLowerCase(),
-      'code.namespace': 'com.cubedemo.payment.PaymentController',
-      'otel.library.name': 'io.opentelemetry.spring-webmvc-5.3',
-      'otel.library.version': '1.22.1-alpha',
-      'service.version': version,
-    },
-  }))
-  let cursor = lead
-  const call = (spanName, dur, extra) => {
+  const add = (service, onHost, offNs, durNs, parentId, spanName, spanKind, extra) => {
+    const spanId = hexOf(rnd, 16)
     rows.push(makeSpan({
-      id: nextId(), time: at(cursor), service: serviceId, spanName, spanKind: 'client',
-      durationNs: Math.round(dur), statusCode: 'UNSET', traceId, spanId: newSpanId(), parentId: ctrlId, rootName: endpoint, host,
+      id: `req_${traceId}_${seq++}`, time: new Date(ref.timeMs + Math.floor(offNs / 1e6)), service, spanName, spanKind,
+      durationNs: Math.round(durNs), statusCode: 'UNSET', traceId, spanId, parentId, rootName: endpoint, host: onHost,
       extra: { ...extra, 'service.version': version },
     }))
+    return spanId
+  }
+  // A request that charged a card at Stripe went through Stripe, whichever
+  // processor the draw gives it.
+  const charged = made.some(c => c.name.includes('api.stripe.com'))
+  const serverTags = (service, onHost, verb, path) => ({
+    ...httpServerTags(tagRnd, { method: verb, route: path, status: '200', host: onHost }),
+    ...(DOMAIN_TAGS[service]?.(tagRnd) ?? {}),
+    ...(charged ? { 'payment.processor': 'stripe' } : null),
+    num_events: '0',
+  })
+
+  const w = minuteInstant(floorMin(Math.floor(ref.timeMs / 1000)), BASE_MS).w
+  const avg = findEndpoint(serviceId, endpoint)?.avg ?? { baseline: 1 }
+  const calls = callsOf(serviceId, endpoint)
+  const own = layerMsAt(calls, avg, w).get(APP_LAYER)
+  const waits = made.findIndex(c => c.pooled)
+  const wait = poolWaitMsAt(calls, avg, w)
+  const parts = made.map((call, i) => ({ call, ms: (callMsAt(call, w) + (i === waits ? wait : 0)) * (0.85 + 0.3 * rnd()) }))
+  const whole = parts.reduce((a, p) => a + p.ms, Math.max(0, own))
+  const lead = Math.min(200000, durationNs * 0.02)
+  const body = Math.max(1000, durationNs - 2 * lead)
+
+  const root = add(serviceId, host, 0, durationNs, '', endpoint, 'server', serverTags(serviceId, host, method, route))
+  const controller = add(serviceId, host, lead / 2, durationNs - lead, root, handler.span, 'internal', {
+    category: 'internal',
+    'code.function': handler.op,
+    'code.namespace': handler.namespace,
+    'otel.library.name': 'io.opentelemetry.spring-webmvc-5.3',
+    'otel.library.version': '1.22.1-alpha',
+  })
+  let cursor = lead
+  for (const { call, ms } of parts) {
+    const dur = (body * ms) / whole
+    const id = add(serviceId, host, cursor, dur, controller, call.name, 'client', callTags(call, tagRnd))
+    if (call.callee) {
+      const [verb, path] = call.callee.endpoint.split(' ')
+      const farHost = hostFor(call.callee.service, ref.timeMs, rnd)
+      const hop = Math.min(500000, dur * 0.05)
+      add(call.callee.service, farHost, cursor + hop, dur - 2 * hop, id, call.callee.endpoint, 'server', serverTags(call.callee.service, farHost, verb, path))
+    }
     cursor += dur
   }
-  // The Twilio send starts with the request and is awaited at the end; of its
-  // time, its own share is on the critical path and the rest overlaps the rest.
-  const twilioStart = cursor
-  call('GET', share('redis'), dbTags(REDIS))
-  call('SELECT payments.payments', share('mysql'), dbTags(MYSQL))
-  rows.push(makeSpan({
-    id: nextId(), time: at(twilioStart), service: serviceId, spanName: TWILIO, spanKind: 'client',
-    durationNs: Math.round(Math.min(body, share('twilio') * 1.8 + share('redis') * 0.1)), statusCode: 'UNSET',
-    traceId, spanId: newSpanId(), parentId: ctrlId, rootName: endpoint, host,
-    extra: {
-      category: 'http',
-      'http.method': 'POST',
-      'http.url': 'https://api.twilio.com/2010-04-01/Messages.json',
-      'http.status_code': '201',
-      'net.peer.name': 'api.twilio.com',
-      'net.peer.port': '443',
-      'otel.library.name': 'io.opentelemetry.okhttp-3.0',
-      'otel.library.version': '1.22.1-alpha',
-      'service.version': version,
-    },
-  }))
   return rows
 }
 

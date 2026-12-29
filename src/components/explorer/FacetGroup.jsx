@@ -3,6 +3,8 @@ import { useState, useEffect, useId } from 'react'
 // Rows visible before the facet list starts scrolling.
 const FACET_VISIBLE_ROWS = 6
 
+const NONE = new Set()
+
 /**
  * One collapsible facet: a searchable, checkable list of a field's values.
  *
@@ -19,12 +21,16 @@ const FACET_VISIBLE_ROWS = 6
  * matters (Errors' exception classes). Search, selection and the tooltip still
  * work on the value itself.
  *
+ * `formatCount` prints a row's figure where it is not a count of rows ('1.25 s'
+ * of CPU); a plain number is the default. `readOnly` is a breakdown and not a
+ * filter: the same rows with nothing to tick, so nothing is selected either.
+ *
  * The title is the button that folds the group, so a keyboard or screen reader
  * gets the same control a mouse does. Its hit area stretches over the whole head
  * (index.css), and "N selected" and Clear stay buttons of their own beside it:
  * a button can't hold another.
  */
-export default function FacetGroup({ title, options = [], selected, onToggle, renderLabel }) {
+export default function FacetGroup({ title, options = [], selected = NONE, onToggle, renderLabel, formatCount = n => n.toLocaleString(), readOnly = false }) {
   const [open, setOpen] = useState(true)
   const [q, setQ] = useState('')
   const [onlySelected, setOnlySelected] = useState(false)
@@ -59,8 +65,8 @@ export default function FacetGroup({ title, options = [], selected, onToggle, re
           </div>
           <div className="facet-meta">
             <div className="facet-meta-left">
-              <span>{options.length} total ·</span>
-              {selectedCount === 0 ? (
+              <span>{options.length} total{readOnly ? '' : ' ·'}</span>
+              {readOnly ? null : selectedCount === 0 ? (
                 <span>{selectedCount} selected</span>
               ) : (
                 <button
@@ -81,7 +87,7 @@ export default function FacetGroup({ title, options = [], selected, onToggle, re
                 </button>
               )}
             </div>
-            {selectedCount > 0 && (
+            {!readOnly && selectedCount > 0 && (
               <button
                 type="button"
                 className="facet-clear-btn-meta"
@@ -105,13 +111,16 @@ export default function FacetGroup({ title, options = [], selected, onToggle, re
             </div>
             <div className={`facet-list${scrollable ? ' scrollable' : ''}`}>
               {shown.length === 0 && <div className="facet-none">No values match</div>}
-              {shown.map(o => (
-                <label key={o.value} className="facet-opt">
-                  <input type="checkbox" checked={selected.has(o.value)} onChange={() => onToggle(title, o.value)} />
-                  <span className="facet-opt-label" title={o.value}>{renderLabel ? renderLabel(o.value) : o.value}</span>
-                  <span className="facet-opt-count">{o.count.toLocaleString()}</span>
-                </label>
-              ))}
+              {shown.map(o => {
+                const Row = readOnly ? 'div' : 'label'
+                return (
+                  <Row key={o.value} className={`facet-opt${readOnly ? ' is-static' : ''}`}>
+                    {!readOnly && <input type="checkbox" checked={selected.has(o.value)} onChange={() => onToggle(title, o.value)} />}
+                    <span className="facet-opt-label" title={o.value}>{renderLabel ? renderLabel(o.value) : o.value}</span>
+                    <span className="facet-opt-count">{formatCount(o.count)}</span>
+                  </Row>
+                )
+              })}
             </div>
           </>
         )}

@@ -10,6 +10,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BASE_TIME } from '@/data/observability'
+import { hostOf } from '@/data/serviceCalls'
 import {
   eventsFor, getField, incidentFactor, rumExploreQuery, RUM_LOG_SERVICES,
   LOG_FIELDS, TRACE_FIELDS, LOG_STREAM_FIELDS, TRACE_STREAM_FIELDS,
@@ -246,7 +247,9 @@ test('the value spaces are the ones our Logs and Traces pages already use', () =
   const spanServices = new Set(spans.map(r => r.service))
   assert.ok(['payment-service', 'order-service', 'shipment-service', 'cubedemo-web'].every(s => spanServices.has(s)))
   assert.ok(spans.every(r => typeof r.root_name === 'string' && r.root_name.includes(' /')))
-  assert.ok(spans.some(r => r['host.name'].startsWith('cubedemo-prod-eks-')))
+  // The host each service has on every other page; only the browser app's spans name pods.
+  assert.deepEqual([...new Set(spans.filter(r => r.service === 'order-service').map(r => r['host.name']))], [hostOf('order-service')])
+  assert.ok(spans.every(r => r['host.name'].startsWith('cubedemo-prod-eks-') === (r.service === 'cubedemo-web')))
 })
 
 test('an error span records the exception only where the process boundary is', () => {

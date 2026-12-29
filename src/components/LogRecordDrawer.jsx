@@ -15,6 +15,7 @@ import {
   recordType, recordTitle, TYPE_LABELS, durationGloss, conceptOf,
 } from '@/utils/logFields'
 import { highlightTerms } from '@/utils/highlight'
+import { recordClock, recordIso } from '@/utils/recordTime'
 
 // Fields that lead somewhere else in the product. The destination is described
 // here rather than at each render site, so the marker beside the value and the
@@ -299,7 +300,7 @@ function relativeDayLabel(date, now = new Date()) {
 // Fields view had just listed.
 function toRecord(log) {
   const out = {
-    _time: `${log.dateStr}T${log.timeStr}Z`,
+    _time: recordIso(log),
     _msg: log.message,
   }
   for (const [k, v] of Object.entries(log.tags)) out[k] = v ?? ''
@@ -517,7 +518,7 @@ export function LogRecordDrawer({
               {title.title && <span className="log-detail-built-title">{title.title}</span>}
             </div>
             <div className="log-detail-sub mono">
-              {record.dateStr}T{record.timeStr}Z
+              {recordClock(record)}
               <span className="log-detail-age">({relativeDayLabel(record.time)})</span>
             </div>
           </div>

@@ -1,5 +1,6 @@
 import { isNoiseField } from '@/utils/logFields'
 import { isIdentityValue, isNumericValue } from './observability'
+import { PROCESS_ID, containerIdOf, hostAt, runtimeTagsOf } from './serviceProcess'
 import { REFERENCE_WINDOW, sampleAt, sampleCount, spreadTimes, windowCount } from './timeWindow'
 
 /* ============ TRACES / SPANS ============ */
@@ -73,7 +74,6 @@ const EXTERNALS = [
 ]
 
 const USER_AGENTS = ['curl/5.0', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'okhttp/4.11.0']
-const HOSTS = ['cubedemo-prod-eks-5b8c9d2e1f-q83rw', 'cubedemo-prod-eks-5b8c9d2e1f-lm42x', 'cubedemo-prod-eks-7a1b3c4d5e-t90kp']
 
 const STACKTRACE = `java.lang.RuntimeException: Downstream call failed
 \tat com.cubedemo.service.RequestHandler.handle(RequestHandler.java:57)
@@ -92,24 +92,15 @@ const DOWNSTREAM_FAILURE = {
 // The SDK stamps the same resource block on every span it exports. Kept on the
 // record because the drawer's JSON view is the raw span, and collapsed out of
 // the field list by isNoiseField — it is identical on every row of its kind.
-function resourceTags(service, host) {
+function resourceTags(service, host, time) {
   return {
-    '_resource.container.id': hexId(seededRnd(service.length * 97 + 13), 64),
+    '_resource.container.id': containerIdOf(service, host, time.getTime() / 1000),
     '_resource.cube.environment': 'UNSET',
     '_resource.host.arch': 'amd64',
     '_resource.os.description': 'Linux 5.10.220-209.869.amzn2.x86_64',
     '_resource.os.type': 'linux',
-    '_resource.process.command_line': '/usr/lib/jvm/java-17-openjdk:bin/java',
-    '_resource.process.executable.name': 'java',
-    '_resource.process.executable.path': '/usr/lib/jvm/java-17-openjdk/bin/java',
-    '_resource.process.pid': '1',
-    '_resource.process.runtime.description': 'Eclipse Adoptium OpenJDK 64-Bit Server VM 17.0.11+9',
-    '_resource.process.runtime.name': 'OpenJDK Runtime Environment',
-    '_resource.process.runtime.version': '17.0.11+9',
-    '_resource.telemetry.auto.version': '1.22.1-alpha',
-    '_resource.telemetry.sdk.language': 'java',
-    '_resource.telemetry.sdk.name': 'opentelemetry',
-    '_resource.telemetry.sdk.version': '1.22.0',
+    '_resource.process.pid': PROCESS_ID,
+    ...runtimeTagsOf(service),
     'host.name': host,
   }
 }
@@ -135,7 +126,7 @@ let rowSeq = 0
 export function makeSpan({ time, service, spanName, spanKind, durationNs, statusCode, traceId, spanId, parentId, rootName, host, extra, id, exception = DOWNSTREAM_FAILURE }) {
   const isError = statusCode === 'ERROR'
   const tags = {
-    ...resourceTags(service, host),
+    ...resourceTags(service, host, time),
     service,
     span_name: spanName,
     span_kind: spanKind,
@@ -191,7 +182,7 @@ export function makeSpan({ time, service, spanName, spanKind, durationNs, status
 export function makeSpanEvent({ time, service, traceId, spanId, eventName, rootName, host, extra, id }) {
   const ms = time.getMilliseconds()
   const tags = {
-    ...resourceTags(service, host),
+    ...resourceTags(service, host, time),
     service,
     span_name: '',
     span_kind: '',
@@ -337,7 +328,7 @@ const ms = n => Math.round(n * 1e6)
  */
 function buildTrace(rnd, startTime, entryService, i) {
   const traceId = hexId(rnd, 32)
-  const host = pick(rnd, HOSTS)
+  const host = hostAt(entryService, startTime.getTime() / 1000, rnd())
   const route = ROUTES[entryService]
   const method = rnd() < 0.65 ? 'POST' : 'GET'
   const rootName = `${method} ${route}`
@@ -349,7 +340,7 @@ function buildTrace(rnd, startTime, entryService, i) {
   const calleeService = pick(rnd, downstream)
   const calleeRoute = ROUTES[calleeService]
   const calleeCtrl = CONTROLLERS[calleeService]
-  const calleeHost = pick(rnd, HOSTS)
+  const calleeHost = hostAt(calleeService, startTime.getTime() / 1000, rnd())
   const calleePeer = calleeService.replace('-service', '')
 
   const at = offMs => new Date(startTime.getTime() + Math.round(offMs))
@@ -574,7 +565,7 @@ function buildTrace(rnd, startTime, entryService, i) {
 function buildWideTrace(rnd, startTime) {
   const entryService = 'order-service'
   const traceId = hexId(rnd, 32)
-  const host = pick(rnd, HOSTS)
+  const host = hostAt(entryService, startTime.getTime() / 1000, rnd())
   const route = ROUTES[entryService]
   const rootName = `POST ${route}`
   const rows = []
@@ -611,7 +602,7 @@ function buildWideTrace(rnd, startTime) {
     const calleeRoute = ROUTES[callee]
     const calleeCtrl = CONTROLLERS[callee]
     const peer = callee.replace('-service', '')
-    const calleeHost = pick(rnd, HOSTS)
+    const calleeHost = hostAt(callee, startTime.getTime() / 1000, rnd())
     const base = 8 + i * slice
     const callMs = slice * 0.92
 
@@ -696,7 +687,9 @@ export function spanRowsForWindow(win) {
     // facet value and a missing column of business attributes.
     out.push(...buildTrace(rnd, new Date(times[i]), TRACE_SERVICES[i % TRACE_SERVICES.length], i))
   }
-  out.push(...buildWideTrace(rnd, new Date(win.end * 1000 - 47 * 1000)))
+  // Today's window runs on to midnight, and nothing has run after now.
+  const newest = Math.max(win.start, Math.min(win.end, win.nowSec) - 47)
+  out.push(...buildWideTrace(rnd, new Date(newest * 1000)))
   return out.sort((a, b) => b.time - a.time)
 }
 

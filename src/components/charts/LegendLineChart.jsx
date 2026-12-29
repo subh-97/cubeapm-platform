@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef, useLayoutEffect } from 'react'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts'
 import {
-  GRID_PROPS, NO_ANIM, LINE_PROPS, valueAxisProps, maxOf, niceAxis, formatDecimals, labelMatches, scrollTopToReveal,
+  GRID_PROPS, NO_ANIM, LINE_PROPS, loneDot, valueAxisProps, maxOf, niceAxis, formatDecimals, labelMatches, scrollTopToReveal,
 } from '@/components/charts/chartDefaults'
 import { withX } from '@/components/charts/timeAxis'
 import ChartTooltip from '@/components/charts/ChartTooltip'
@@ -105,6 +105,8 @@ function orderByLabels(eps, labels, labelKey, fallback) {
  *   height            the plot's height in px (260)
  *   legendScroll      the legend scrolls beside the chart instead of growing
  *                     the row, for a long list of rows
+ *   legendSearch      false for a legend of two or three fixed rows, which has
+ *                     nothing to search
  *   hideLegend        the card draws the plot alone, full width, with no
  *                     legend beside it (the rule editor's preview); its
  *                     Expand still draws the legend, where there is room
@@ -184,6 +186,7 @@ function LegendLineBody({
   height = 260,
   legendScroll = false,
   hideLegend = false,
+  legendSearch = true,
   axisFormat,
   ownSelected,
   setOwnSelected,
@@ -333,7 +336,7 @@ function LegendLineBody({
                 {chartIdxs.map(ei => (
                   <Line key={ei} {...LINE_PROPS} dataKey={`ep${ei}`} stroke={colorFor(ei)}
                     strokeOpacity={dimOpacityFor(`ep${ei}`)}
-                    strokeWidth={1.5} dot={false} activeDot={{ r: 3, strokeWidth: 0 }}
+                    strokeWidth={1.5} dot={loneDot} activeDot={{ r: 3, strokeWidth: 0 }}
                     onMouseEnter={() => setHoverKey(`ep${ei}`)}
                     onMouseLeave={() => setHoverKey(null)} />
                 ))}
@@ -344,6 +347,7 @@ function LegendLineBody({
         </div>
         {!hideLegend && (
         <div ref={legendRef} className={`drill2-legend${legendScroll ? ' is-scroll' : ''}`}>
+          {legendSearch && (
           <div className="drill2-search">
             <SearchGlyph />
             <input
@@ -354,6 +358,7 @@ function LegendLineBody({
               onChange={e => setSearch(e.target.value)}
             />
           </div>
+          )}
           {legendIdxs.map(ei => {
             const dimmed = sel != null && sel !== ei
             const full = labelOf(ei)

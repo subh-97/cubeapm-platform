@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 
 import { services } from '@/data/services'
 import { BASE_TIME } from '@/data/observability'
+import { MONITORS, liveMonitors, setLiveMonitors } from '@/data/monitors'
+import { hostOf } from '@/data/serviceCalls'
 import {
   METRICS, LATENCY_BUCKETS, listMetricNames, selectSeries, sampleSeries, labelNames, labelValues,
 } from '@/data/explore/metricsStore'
@@ -183,6 +185,19 @@ test('hosts are ones the app can drill into', () => {
   assert.deepEqual(hosts, ['ip-10-0-142-133', 'ip-10-0-142-2'])
 })
 
+test('a service is on the host every other page puts it on', () => {
+  for (const { id } of services) {
+    if (hostOf(id)) assert.deepEqual(labelValues('host.name', [`{service="${id}"}`]), [hostOf(id)], id)
+  }
+  // order-service's two pods share theirs: one series for the two of them, at
+  // the rate the service is published at.
+  const labels = selectSeries().map(s => JSON.stringify(s.metric))
+  assert.equal(new Set(labels).size, labels.length, 'no two series carry the same labels')
+  const order = services.find(s => s.id === 'order-service')
+  const rpm = totalOver(calls(eq('service', order.id), eq('host.name', hostOf(order.id)))) / 60
+  assert.ok(Math.abs(rpm / order.rpm - 1) < 0.08, `${rpm} a minute on it, ${order.rpm} published`)
+})
+
 test('a rollup name answers under the name it was asked for', () => {
   const found = selectSeries([eq('__name__', 'cube_apm_calls_total:increase15m'), eq('service', 'order-service')], HOUR)
   assert.ok(found.length, 'the rollup resolves to the raw series')
@@ -203,4 +218,36 @@ test('a seven-day window stays inside its budget', () => {
   const elapsed = performance.now() - started
   assert.ok(found.length > 20, `a 7-day select finds the fleet, got ${found.length}`)
   assert.ok(elapsed < 300, `7d/900s over ${found.length} series took ${elapsed.toFixed(0)}ms`)
+})
+
+test('every monitor has its two gauges: a failure is drawn as 0s, a pause as nothing', () => {
+  const up = eq('__name__', 'cube_synthetic_monitor')
+  const found = selectSeries([up], HOUR)
+  // The one paused for days has nothing to report in the hour, so it is absent.
+  assert.deepEqual(found.map(s => s.metric.id).sort(), MONITORS.filter(m => m.status === 'ACTIVE').map(m => String(m.id)).sort())
+  assert.deepEqual(found.find(s => s.metric.id === '20').metric, {
+    __name__: 'cube_synthetic_monitor', id: '20', name: 'Payment API health', group: 'Cubedemo Shop', instance: 'cubeapm-0',
+  })
+  const read = (name, id, span = HOUR) => sampleSeries(`${name}:${id}`, marks(span))
+  const payment = read('cube_synthetic_monitor', 20)
+  assert.ok(payment.includes(1) && payment.at(-1) === 0, 'up, then failing')
+  assert.ok(payment.every(v => v === 0 || v === 1))
+  assert.ok(read('cube_synthetic_monitor_error', 20).every(v => v === 0), 'it answered every time')
+  assert.ok(read('cube_synthetic_monitor', 24).every(Number.isNaN), 'no checks, no points')
+  // A window in which it only ever failed still has a series.
+  assert.equal(selectSeries([up, eq('id', '20')], { start: NOW - 600, end: NOW }).length, 1)
+})
+
+test('the monitors\' gauges follow the monitors; every other series keeps its key and its place', () => {
+  const fixed = () => selectSeries().filter(s => !s.metric.__name__.startsWith('cube_synthetic_monitor')).map(s => s.key)
+  const before = fixed()
+  assert.deepEqual(before, before.map((_, i) => `k${i}`))
+  assert.equal(selectSeries().length, before.length + 2 * liveMonitors().length, 'the monitors come after')
+  try {
+    setLiveMonitors([{ ...MONITORS[0], name: 'Handbook' }])
+    assert.deepEqual(labelValues('name', ['cube_synthetic_monitor']), ['Handbook'])
+    assert.deepEqual(fixed(), before)
+  } finally {
+    setLiveMonitors(MONITORS)
+  }
 })

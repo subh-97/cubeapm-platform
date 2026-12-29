@@ -201,6 +201,30 @@ test('a header sort orders the roots; children stay under their parent, in their
   assert.deepEqual(names(html(<SortableTable {...treeProps([], { defaultSort: 'rpm' })} />)), ['beta', 'gamma', 'delta', 'alpha'])
 })
 
+test('sortChildren has a header order the children under each parent too, at every depth', () => {
+  const deep = [
+    { id: 'g', name: 'Shop', rpm: null, children: [
+      { id: 'g1', name: 'search', rpm: 4 },
+      { id: 'g2', name: 'pay', rpm: null },
+      { id: 'g3', name: 'order', rpm: 12, children: [{ id: 'g3a', name: 'slow', rpm: 1 }, { id: 'g3b', name: 'fast', rpm: 8 }] },
+    ] },
+    { id: 'h', name: 'Admin', rpm: null, children: [{ id: 'h1', name: 'login', rpm: 2 }, { id: 'h2', name: 'audit', rpm: 3 }] },
+  ]
+  const tree = { childrenOf, expanded: new Set(['g', 'g3', 'h']), onToggle: noop, sortChildren: true }
+  const table = (extra, over) => names(html(<SortableTable columns={TREE_COLUMNS} rows={deep} rowKey={byId} tree={{ ...tree, ...over }} {...extra} />))
+
+  // Groups with nothing in the column stay as they were given; their rows turn
+  // round with the arrow, and a row with no figure is last both ways.
+  assert.deepEqual(table({ defaultSort: 'rpm' }), ['Shop', 'order', 'fast', 'slow', 'search', 'pay', 'Admin', 'audit', 'login'])
+  assert.deepEqual(table({ defaultSort: 'rpm', defaultDir: 'asc' }), ['Shop', 'search', 'order', 'slow', 'fast', 'pay', 'Admin', 'login', 'audit'])
+  assert.deepEqual(table({ defaultSort: 'name', defaultDir: 'asc' }), ['Admin', 'audit', 'login', 'Shop', 'order', 'fast', 'slow', 'pay', 'search'])
+  // With no header pressed, and without the option, the order is the caller's.
+  const given = ['Shop', 'search', 'pay', 'order', 'slow', 'fast', 'Admin', 'login', 'audit']
+  assert.deepEqual(table({}), given)
+  assert.deepEqual(table({ defaultSort: 'rpm' }, { sortChildren: undefined }), given)
+  assert.deepEqual(deep[0].children.map(r => r.id), ['g1', 'g2', 'g3'], 'the caller\'s own rows are not moved')
+})
+
 test('tree mode is a treegrid: levels, open state, guides, chevrons and their labels', () => {
   const out = html(<SortableTable {...treeProps(['a', 'a2'])} />)
   assert.match(out, /^<div class="table-scroll"><table role="treegrid"><thead>/)

@@ -1,6 +1,7 @@
 // The list of saved queries — the user's own alongside the seeded examples.
 
 import { useState } from 'react'
+import { Bookmark } from 'lucide-react'
 import { chipsToString } from '@/components/QueryBuilder'
 import { composeQuery, withImpliedCount } from '@/utils/pipes'
 

@@ -25,6 +25,7 @@ import { useHeaderScrollSync } from '@/hooks/useHeaderScrollSync'
 import { Sigma, Network, ArrowUpDown, Hash, Calculator, AlertCircle, Bookmark, BookmarkPlus, BookmarkCheck, List } from 'lucide-react'
 import { ALIASES, isNoiseField } from '@/utils/logFields'
 import { escapeRegex, highlightTerms } from '@/utils/highlight'
+import { recordIso } from '@/utils/recordTime'
 import { LogRecordDrawer } from '@/components/LogRecordDrawer'
 import FacetGroup from '@/components/explorer/FacetGroup'
 import FieldsDropdown from '@/components/explorer/FieldsDropdown'
@@ -328,20 +329,25 @@ function computeDistribution(rows, field, k = 12) {
 }
 
 
-function downloadCSV(rows) {
+// eslint-disable-next-line react-refresh/only-export-components
+export function logsCsv(rows) {
   const cols = ['time', 'level', 'service', 'message', 'k8s.namespace.name', 'k8s.pod.name', 'env']
   const escape = v => `"${String(v ?? '').replace(/"/g, '""')}"`
   const lines = [
     cols.map(escape).join(','),
     ...rows.map(r => cols.map(c => {
-      if (c === 'time') return escape(`${r.dateStr}T${r.timeStr}Z`)
+      if (c === 'time') return escape(recordIso(r))
       if (c === 'level') return escape(r.level)
       if (c === 'service') return escape(r.service)
       if (c === 'message') return escape(r.message)
       return escape(r.tags[c] ?? '')
     }).join(','))
   ]
-  const blob = new Blob([lines.join('\n')], { type: 'text/csv' })
+  return lines.join('\n')
+}
+
+function downloadCSV(rows) {
+  const blob = new Blob([logsCsv(rows)], { type: 'text/csv' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url; a.download = `logs-${Date.now()}.csv`; a.click()

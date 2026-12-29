@@ -44,24 +44,24 @@ const NAV_GROUPS = [
     { id: 'rum', label: 'Browser', title: 'Browser (RUM)', icon: 'appWindow', enabled: true },
     { id: 'traces', label: 'Traces', icon: 'textSearch', enabled: true },
     { id: 'mtraces', label: 'MTraces', title: 'Mobile Traces', icon: 'phoneCode', enabled: true },
-    { id: 'profiles', label: 'Profiles', icon: 'flame' },
+    { id: 'profiles', label: 'Profiles', icon: 'flame', enabled: true },
     { id: 'errors', label: 'Errors', icon: 'bug', enabled: true },
-    { id: 'mobile', label: 'Mobile', icon: 'phone' },
+    { id: 'mobile', label: 'Mobile', icon: 'phone', enabled: true },
     { id: 'dash', label: 'Dashboard', title: 'Dashboards', icon: 'dashboard', enabled: true },
   ]},
   { label: 'Analyze', items: [
     { id: 'explore', label: 'Explore', icon: 'compass', enabled: true },
-    { id: 'slo', label: 'SLO', title: 'SLOs', icon: 'target' },
+    { id: 'slo', label: 'SLO', title: 'SLOs', icon: 'target', enabled: true },
     { id: 'alerts', label: 'Alerts', icon: 'bell', enabled: true },
-    { id: 'monitors', label: 'Monitors', title: 'Synthetic Monitors', icon: 'bot' },
+    { id: 'monitors', label: 'Monitors', title: 'Synthetic Monitors', icon: 'bot', enabled: true },
     { id: 'investigation', label: 'Investigation', icon: 'scanSearch' },
   ]},
 ]
 
 // The view each enabled item opens. Home is the exception: it goes through
 // goHome, which also closes the settings drawer. APM & Services opens the service
-// page, on the service and tab it was last left on, and Browser reopens the
-// screen it was left on - its app, tab and filters.
+// page, on the service and tab it was last left on, and Browser and Mobile each
+// reopen the screen they were left on - its app, tab and filters.
 const NAV_VIEWS = {
   services: 'service',
   logs: 'logs',
@@ -73,6 +73,10 @@ const NAV_VIEWS = {
   explore: 'explore',
   alerts: 'alerts',
   dash: 'dashboards',
+  profiles: 'profiles',
+  mobile: 'mobile',
+  slo: 'slo',
+  monitors: 'monitors',
 }
 
 // `trace` and `mtrace` are the one trace view seen from its two datasets: App
@@ -87,6 +91,11 @@ const ACTIVE_ITEM = {
   alerts: 'alerts', alertRule: 'alerts', alertEditor: 'alerts', alertTemplates: 'alerts',
   // A dashboard and its builder belong to Dashboards.
   dashboards: 'dash', dashboard: 'dash', dashboardEditor: 'dash',
+  // One profile and a comparison belong to Profiles; a monitor and its form to
+  // Monitors.
+  profiles: 'profiles', profile: 'profiles', profileDiff: 'profiles',
+  mobile: 'mobile', slo: 'slo',
+  monitors: 'monitors', monitor: 'monitors', monitorEditor: 'monitors',
 }
 
 export default function Sidebar({ navCollapsed, setNavCollapsed, view, goHome, setView, onOpenHelp, onLogout, theme, setTheme }) {

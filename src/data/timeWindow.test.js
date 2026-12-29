@@ -9,8 +9,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  BASE_TIME, REFERENCE_WINDOW, resolveWindow, incidentWeight, incidentWeightOver,
-  windowMean, windowSeries, INCIDENT_START_MIN,
+  BASE_TIME, REFERENCE_WINDOW, resolveWindow, incidentWeight, incidentWeightOver, minuteInstant,
+  shiftWindow, windowMean, windowSeries, INCIDENT_START_MIN,
 } from './timeWindow.js'
 import {
   servicesForWindow, redEndpointsForWindow, externalEndpointsForWindow, dbEndpointsForWindow,
@@ -18,9 +18,10 @@ import {
   latencyDrilldownTotalForWindow, slowRequestsForWindow, errorRequestsForWindow, healthHistoryForWindow,
   externalEndpointSeriesForWindow, dbEndpointSeriesForWindow, externalEndpointCallers, dbEndpointCallers,
   redEndpoints, externalEndpoints, dbEndpoints, infraCorrelation, latencyDrilldown,
-  slowRequests, errorRequests,
+  slowRequests, errorRequests, versionBandsForWindow,
 } from './services.js'
 import { logVolumeForWindow, logTotalsForWindow, infraHostsForWindow } from './observability.js'
+import { mobileVolumeForWindow } from './mobileTracesExplorer.js'
 import { resolveRange } from '@/utils/timeRange'
 
 const preset = v => resolveWindow({ kind: 'preset', value: v })
@@ -79,7 +80,8 @@ test('a service that broke in the window stays critical however wide it is', () 
   }
   // And the figures beside it stay honest rather than being floored to match.
   assert.equal(payment(preset('1h')).aggregateStatus, 'critical')
-  assert.equal(payment(preset('7d')).aggregateStatus, 'healthy')
+  // A week's p90 is 142 to 150 ms by the time of day, and 150 is the warning line.
+  assert.notEqual(payment(preset('7d')).aggregateStatus, 'critical')
   assert.ok(payment(preset('7d')).latencyP90 < 200, 'the published p90 is still the window average')
 })
 
@@ -144,18 +146,34 @@ test('the incident is averaged across a bucket, not sampled at its edge', () => 
   assert.ok(wide > 0.1 && wide < 0.13, `a three-hour bucket is ~11% incident, got ${wide}`)
 })
 
+// The budgets count the minute in progress whole, and one load in sixty happens
+// in its first second.
+test('the minute in progress is as bad as the moment, from its first second', () => {
+  const t = Math.floor(BASE_TIME.getTime() / 60000) * 60
+  for (const sec of [0, 0.3, 1, 30, 59.9]) assert.equal(minuteInstant(t, (t + sec) * 1000).w, 1, `${sec} s into it`)
+  assert.equal(minuteInstant(t + 60, t * 1000).w, 0, 'and one still to come is nothing')
+  // Every minute that is over is read as Last 1 hour's chart reads it.
+  for (const m of [1, 5, 18, 20, 22, 23]) assert.equal(minuteInstant(t - m * 60, t * 1000).w, incidentWeightOver(m, 1), `${m} minutes ago`)
+})
+
 test('every bucket in a window carries a distinct label', () => {
   // The volume chart's drag-to-zoom looks buckets up by label, so a collision
   // silently zooms to the wrong place.
   for (const v of ['5m', '15m', '30m', '1h', '6h', '24h', '2d', '7d', 'today']) {
-    const win = preset(v)
-    const labels = new Set(win.buckets.map(b => b.label))
-    assert.equal(labels.size, win.buckets.length, `${v} has duplicate bucket labels`)
+    const seen = new Map()
+    for (const b of preset(v).buckets) {
+      const twin = seen.get(b.label)
+      // The hour the clocks go back over happens twice, and is labelled twice.
+      const clocksWentBack = twin && new Date(b.ms).getTimezoneOffset() > new Date(twin.ms).getTimezoneOffset()
+      assert.ok(!twin || clocksWentBack, `${v} has duplicate bucket labels: ${b.label}`)
+      seen.set(b.label, b)
+    }
   }
 })
 
 test('Today starts at local midnight and leaves the rest of the day empty', () => {
-  const win = preset('today')
+  // Read at noon: in the day's last half hour there is no rest of it.
+  const win = resolveWindow({ kind: 'preset', value: 'today' }, new Date(BASE_TIME).setHours(12, 0, 0, 0))
   const first = new Date(win.buckets[0].ms)
   assert.equal(first.getHours(), 0)
   assert.equal(first.getMinutes(), 0)
@@ -374,4 +392,79 @@ test('an absolute range keeps the end it was given', () => {
   assert.ok(w.end > resolveRange(r, now, 15).end, 'past the query step it would have floored to')
   assert.deepEqual(w.exactMs, [r.from, r.to])
   assert.equal(resolveWindow({ kind: 'preset', value: '3d' }).exactMs, null)
+})
+
+// The day the demo was opened, at a wall-clock time of the test's choosing.
+const clock = (h, mi, s = 0) => new Date(BASE_TIME.getFullYear(), BASE_TIME.getMonth(), BASE_TIME.getDate(), h, mi, s).getTime()
+
+// Counted as a whole half hour, the bucket holding now gave Today three times
+// the failures of the hour that holds the entire outage.
+test('the bucket holding now counts only the minutes that have passed', () => {
+  for (const [name, now] of [['00:00:20', clock(0, 0, 20)], ['00:07', clock(0, 7)], ['09:25', clock(9, 25)], ['12:00:01', clock(12, 0, 1)], ['12:05', clock(12, 5)], ['15:50', clock(15, 50)], ['23:59:30', clock(23, 59, 30)]]) {
+    const today = resolveWindow({ kind: 'preset', value: 'today' }, now)
+    const hour = resolveWindow({ kind: 'preset', value: '1h' }, now)
+    const [current] = today.pastBuckets.slice(-1)
+    // Today ends on its 5-minute query step, so at 23:59:30 it is all past.
+    const end = Math.min(now / 1000, today.end)
+    assert.equal(current.durMin, (end - current.t) / 60, `${name}: the current bucket`)
+    assert.ok(Math.abs(today.pastMinutes - (end - today.start) / 60) < 1e-6, `${name}: ${today.pastMinutes} minutes have passed`)
+    for (const b of today.buckets) if (b.future) assert.equal(b.durMin, Math.min(today.step, today.end - b.t) / 60, `${name}: one still to come`)
+
+    // The incident is in both, whole, unless the day is younger than it is.
+    const failed = win => mobileVolumeForWindow(win).reduce((a, b) => a + b.fail, 0)
+    const incident = failed(hour) - failed(shiftWindow(hour, 86400))
+    const quiet = failed(shiftWindow(today, 86400)) * (today.pastMinutes / shiftWindow(today, 86400).pastMinutes)
+    assert.ok(failed(today) < quiet * 1.15 + incident * 1.15 + 2, `${name}: ${failed(today)} failures today, ${failed(hour)} in the last hour`)
+    assert.ok(hour.buckets.every(b => b.durMin === 1), 'the hour is sixty whole minutes, as calibrated')
+  }
+})
+
+test('the day before is measured whole where today has only started', () => {
+  const today = resolveWindow({ kind: 'preset', value: 'today' }, clock(12, 5))
+  const before = shiftWindow(today, 86400)
+  assert.equal(before.buckets.length, today.buckets.length)
+  assert.equal(before.pastMinutes, before.spanMin, 'all of yesterday has happened')
+  assert.ok(before.buckets.slice(0, -1).every(b => b.durMin === today.step / 60))
+  // An hour earlier, the bucket holding now is still the one holding now.
+  const earlier = shiftWindow(today, 600)
+  const current = earlier.pastBuckets.at(-1)
+  assert.equal(current.durMin, (earlier.nowSec - current.t) / 60)
+})
+
+test('no band of a chart by version is drawn after now', () => {
+  const today = resolveWindow({ kind: 'preset', value: 'today' }, new Date(2026, 11, 28, 12, 5).getTime())
+  for (const [metric, bands] of Object.entries(versionBandsForWindow(today))) {
+    for (const { label, series } of bands) {
+      for (const [i, b] of today.buckets.entries()) {
+        if (b.future) assert.equal(series[i].value, null, `${metric} ${label} at ${b.label}`)
+      }
+    }
+    for (const [i, b] of today.buckets.entries()) {
+      if (!b.future) assert.ok(bands.some(v => v.series[i].value > 0), `${metric} at ${b.label}`)
+    }
+  }
+})
+
+// A step wider than an hour used to start on the wrong side of the hour
+// anywhere but UTC: November in India began at 23:00 on Oct 31.
+test('a wide window opens on the local clock, in any zone', () => {
+  const zone = process.env.TZ
+  const wall = sec => new Date(sec * 1000).toString().slice(4, 21)
+  try {
+    for (const tz of ['Asia/Kolkata', 'Asia/Kathmandu', 'UTC', 'America/New_York', 'America/St_Johns']) {
+      process.env.TZ = tz
+      const now = new Date(2026, 11, 28, 15, 50, 40).getTime()
+      const november = resolveWindow({ kind: 'absolute', from: new Date(2026, 10, 1).getTime(), to: new Date(2026, 11, 1).getTime() }, now)
+      assert.equal(wall(november.start), 'Nov 01 2026 00:00', `${tz}: November`)
+      assert.equal(wall(november.end), 'Dec 01 2026 00:00', `${tz}: November`)
+      for (const v of ['3d', '7d']) {
+        const win = resolveWindow({ kind: 'preset', value: v }, now)
+        const first = new Date(win.start * 1000)
+        assert.equal((first.getHours() * 3600 + first.getMinutes() * 60) % win.step, 0, `${tz}: ${v} opens at ${wall(win.start)} on a ${win.step / 3600} hour step`)
+      }
+    }
+  } finally {
+    if (zone == null) delete process.env.TZ
+    else process.env.TZ = zone
+  }
 })

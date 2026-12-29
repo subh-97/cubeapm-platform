@@ -1,13 +1,14 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import { CalendarClock, ChevronDown, ChevronUp, FileText, HardDrive, Server, Waypoints } from 'lucide-react'
-import { AlertStateChip, SuppressionChip } from '@/components/alerts/shared'
+import { AlertStateChip, ManagedNote, SuppressionChip } from '@/components/alerts/shared'
 import Sparkline from '@/components/charts/Sparkline'
 import { ALERT_STATE_LABELS, alertStateKey } from '@/utils/status'
 import { ruleDescription, formatValue, formatDuration, formatElapsed, displayName, templateOf } from './adapters'
 import { ruleSource, SOURCE_LABELS } from './rulesQuery'
 import { tracesLink, logsLink, hostLink } from './handoffs'
+import { managedSource } from '@/components/alerts/rule/links'
 import {
-  integrationIcon, destinationItems, receiversOf, oneOffReceivers, valueTone, tierFor, tierCondition, managedText,
+  integrationIcon, destinationItems, receiversOf, oneOffReceivers, valueTone, tierFor, tierCondition,
   instanceLabels, lastEvaluatedText, snoozesOf, seriesTrend, scopeChips, cappedHeight,
 } from './ruleDisplay'
 
@@ -95,7 +96,7 @@ function AlertList({ view, instances, listId, nowSec, seriesFor, onOpenLink }) {
 export default function RuleDetails({ view, panelId, nowSec, seriesFor, handlers }) {
   const name = displayName(view)
   const source = ruleSource(view)
-  const managed = managedText(view)
+  const managed = managedSource(view.managedBy)
   const cps = (view.contactPoints ?? []).filter(c => c?.name)
   const oneOff = oneOffReceivers(view)
   const tags = [...(view.group ? [['group', view.group]] : []), ...Object.entries(view.tags ?? {})]
@@ -116,7 +117,7 @@ export default function RuleDetails({ view, panelId, nowSec, seriesFor, handlers
         <dt>Source</dt>
         <dd>
           {SOURCE_LABELS[source] ?? source} · {view.kind === 'anomaly' ? 'Anomaly' : 'Static'}
-          {managed && <span className="rtab-d-muted"> · {managed}</span>}
+          {managed && <span className="rtab-d-muted"> · <ManagedNote note={managed} goTo={handlers.goTo} /></span>}
         </dd>
 
         {/* What it watches, each under its own label: moved here from the row

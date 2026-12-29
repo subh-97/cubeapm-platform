@@ -12,6 +12,7 @@
 // where `history` is that rule's history (data/alerts.js ruleHistory), read for
 // how long it has been in its state. Times are unix seconds throughout.
 
+import { monitorIdOfQuery } from '@/data/monitors'
 import { alertStateKey, statusForAlertState } from '@/utils/status'
 import { tiersOf } from './condition.js'
 import { datasourceId, DEFAULT_GROUP, RESERVED_TAG_KEYS } from './catalog.js'
@@ -101,7 +102,10 @@ export function ruleMetric(rule) {
   const ms = /\*\s*1000\b/.test(q)
   const pq = /histogram_quantile\(\s*([\d.]+)/.exec(q)
   if (/cube_synthetic_monitor\b/.test(q)) return { metric: 'Monitor up', unit: null }
-  if (/slo_error_budget_burn_rate\b/.test(q)) return { metric: 'Burn rate', unit: 'x' }
+  if (/cube_synthetic_monitor_error\b/.test(q)) return { metric: 'Monitor unreachable', unit: null }
+  // An endpoint can have both, so each says whose budget it burns.
+  const budget = /slo_(error|latency)_budget_burn_rate\b/.exec(q)?.[1]
+  if (budget) return { metric: `${budget === 'error' ? 'Error' : 'Latency'} budget burn rate`, unit: 'x' }
   if (/cube_apm_errors_total\b/.test(q)) {
     // "JedisPoolException rate" when the rule watches one exception class.
     const exception = /exception\s*=\s*"([^"]+)"/.exec(q)?.[1]
@@ -148,7 +152,9 @@ export function ruleMetric(rule) {
 
 /**
  * Who manages a rule other than its author (D18): a synthetic monitor or an
- * SLO, or null.
+ * SLO, or null. A monitor's rule keeps the id its query names after that
+ * monitor is deleted, with no name to go with it; one that names no single
+ * monitor (a whole group, a pattern) has neither.
  */
 export function ruleManagedBy(rule, { monitors = [], slos = [] } = {}) {
   const l = rule?.labels ?? {}
@@ -157,18 +163,27 @@ export function ruleManagedBy(rule, { monitors = [], slos = [] } = {}) {
     return { kind: 'slo', sloId: Number(l.slo_id), service: slo?.service ?? null, endpoint: slo?.endpoint ?? null, objective: l.objective ?? 'error', speed: l.speed ?? null }
   }
   if (l.kind === 'synthetic') {
-    const id = Number(/cube_synthetic_monitor\{id="(\d+)"\}/.exec(rule?.query ?? '')?.[1])
-    const m = monitors.find(x => x.id === id)
-    return { kind: 'synthetic', monitorId: Number.isFinite(id) ? id : null, monitorName: m?.name ?? null }
+    const monitorId = monitorIdOfQuery(rule?.query)
+    return { kind: 'synthetic', monitorId, monitorName: monitors.find(x => x.id === monitorId)?.name ?? null }
   }
   return null
 }
 
-// The labels that tell a rule's series apart: everything an alert carries that
-// the rule itself put there, removed.
+// What a rule itself writes onto its alerts. `group` is among them, and is also
+// what a monitor's series calls the monitor's group.
 const RULE_LABELS = new Set(['alertname', 'group', 'query', 'rule_id', 'severity', 'alertgroup'])
-const seriesLabels = labels => Object.fromEntries(Object.entries(labels ?? {}).filter(([k]) => !RULE_LABELS.has(k)))
-const seriesKey = labels => JSON.stringify(Object.entries(labels).sort(([a], [b]) => a.localeCompare(b)))
+
+/**
+ * The labels that tell an alert's series apart: the ones its query gave it, as
+ * the evaluator says (`seriesLabels`, data/alerts.js), so an alert is known by
+ * the same labels as the line it is about. An alert that does not say, as
+ * production's do not, is read by leaving out what the rule put there.
+ */
+export const seriesLabelsOf = alert => alert?.seriesLabels
+  ?? Object.fromEntries(Object.entries(alert?.labels ?? {}).filter(([k]) => !RULE_LABELS.has(k)))
+
+/** A label set as one string, whatever order it is written in: an instance's `key`. */
+export const seriesKey = labels => JSON.stringify(Object.entries(labels ?? {}).sort(([a], [b]) => a.localeCompare(b)))
 const secOf = isoText => {
   const t = Date.parse(isoText)
   return Number.isFinite(t) && !String(isoText).startsWith('0001') ? Math.floor(t / 1000) : null
@@ -182,7 +197,7 @@ const earliest = (a, b) => (a == null ? b ?? null : b == null ? a : Math.min(a, 
 function instancesOf(rule) {
   const bySeries = new Map()
   for (const a of rule?.alerts ?? []) {
-    const labels = seriesLabels(a.labels)
+    const labels = seriesLabelsOf(a)
     const key = seriesKey(labels)
     const severity = a.state === 'firing' ? (a.labels?.severity === 'critical' ? 'critical' : 'warning') : null
     const inst = {

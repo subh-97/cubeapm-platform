@@ -1,0 +1,183 @@
+/* The Profiles section: the list's own parts, a profile, two compared, and the
+   trace page's Profiles tab. The flame graph has its own file
+   (components/shared/flame-graph.css). */
+
+/* ---- marks ---- */
+
+/* A kind's colour beside its name: a profile type, a category of code. */
+.prof-hue {
+  display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 2px;
+  flex-shrink: 0; vertical-align: 0;
+}
+.prof-none { color: var(--text-muted); }
+
+/* ---- the list ---- */
+
+.prof-total { color: var(--text-primary); }
+
+/* A range that goes back further than profiles are kept. */
+.prof-kept { margin: 0; padding: 8px 14px 0; font-size: 12px; color: var(--text-secondary); }
+
+/* ---- a profile ---- */
+
+.prof-page { display: contents; }
+.prof-page .mono { font-family: var(--font-mono); }
+
+.prof-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 10px 24px; margin-bottom: 14px; }
+.prof-head-main { flex: 1 1 520px; min-width: 0; }
+.prof-head-side { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; max-width: 100%; }
+.prof-head-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.prof-head h1 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.2px; color: var(--text-primary); }
+.prof-type {
+  display: inline-flex; align-items: center; padding: 3px 9px; border-radius: var(--radius-sm);
+  background: var(--panel); font-size: 12px; font-weight: 500; color: var(--text-primary); white-space: nowrap;
+}
+.prof-type .mono { margin-left: 7px; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+
+/* The figure, then what it is out of and how it moved. */
+.prof-total-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 14px; margin-top: 8px; font-size: 13px; color: var(--text-secondary); }
+.prof-total-row .score-fig { flex: 0 1 auto; width: auto; }
+.prof-change { font-variant-numeric: tabular-nums; }
+.prof-move { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; margin: 6px 0 0; font-size: 12.5px; color: var(--text-secondary); }
+.prof-move .mono { font-size: 12px; color: var(--text-primary); }
+
+/* The strips of what it is cut down to: under the head and scrolling with it,
+   so neither the stickiness nor the margins of ScopeBar's own page. */
+.prof-page .rt-scope { --rt-pad-top: 0px; position: static; margin-top: 0; border-top: 1px solid var(--border-head); }
+.prof-page .rt-scope + .rt-scope { border-top: 0; }
+.prof-page .rt-scope:not(:has(+ .rt-scope)) { margin-bottom: 14px; }
+
+/* ---- the facts ---- */
+
+.prof-facts {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 20px; margin: 0;
+  padding: 12px 16px 14px; border: 1px solid var(--card-border); border-radius: var(--radius-lg);
+}
+.prof-facts > div { min-width: 0; }
+.prof-facts > .is-wide { grid-column: span 2; }
+.prof-facts dt { display: flex; align-items: center; gap: 4px; min-height: 17px; font-size: 11px; color: var(--text-muted); }
+.prof-facts dd { display: flex; align-items: center; gap: 7px; min-width: 0; margin: 2px 0 0; font-size: 12.5px; color: var(--text-primary); white-space: nowrap; }
+.prof-facts dd > :first-child { overflow: hidden; text-overflow: ellipsis; }
+.prof-facts .mono { font-size: 12px; }
+.prof-fact-more { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; color: var(--text-secondary); }
+.prof-copy {
+  display: inline-flex; padding: 3px; background: none; border: 0; border-radius: 3px; cursor: pointer; color: var(--text-muted);
+}
+.prof-copy:hover { color: var(--text-primary); background: var(--panel-2); }
+.prof-copy:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.prof-copy svg { width: 12px; height: 12px; }
+
+/* A row of ways out: what they lead to, then the links. */
+.prof-links { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; color: var(--text-muted); }
+.prof-links ul { display: flex; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; }
+.prof-links li:not(:last-child)::after { content: "·"; margin: 0 8px; color: var(--text-muted); }
+.prof-facts + .prof-links { margin-top: 12px; }
+
+/* ---- the trend ---- */
+
+.prof-trend { margin-top: 18px; }
+.prof-trend-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; min-height: 26px; margin-bottom: 6px; }
+.prof-trend-head h2 { display: inline-flex; align-items: center; gap: 5px; margin: 0; font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
+.prof-beside { display: inline-flex; gap: 6px; }
+.prof-beside [aria-disabled="true"] { opacity: .45; cursor: default; }
+.prof-beside [aria-disabled="true"]:hover { color: var(--text-secondary); border-color: var(--border-panel); }
+/* Why the line breaks, under the plot. */
+.prof-trend-why { margin: 4px 0 0; font-size: 12px; color: var(--text-secondary); }
+.prof-trend-none { margin: 0; padding: 18px 0; font-size: 12px; color: var(--text-muted); }
+.prof-mark { font-size: 10.5px; font-weight: 500; fill: var(--text-primary); }
+
+/* ---- the tabs and their controls ---- */
+
+.prof-tabs { margin: 12px -16px 0; padding: 0 16px; border-bottom: 1px solid var(--border-subtle); }
+.prof-body { padding-top: 14px; }
+.prof-controls { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.svc-search.prof-search { width: 300px; height: 28px; padding: 0 9px; }
+.svc-search.prof-search.is-invalid { border-color: var(--border-strong); border-style: dashed; }
+.prof-search-found { flex-shrink: 0; font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.filter-select.prof-select { width: auto; max-width: 100%; height: 28px; gap: 8px; }
+.filter-select.prof-select .filter-value > span { font-size: 11.5px; color: var(--text-primary); }
+.filter-select.prof-select.is-function { max-width: 520px; }
+.filter-select.prof-select.is-function .filter-value > span { font-family: var(--font-mono); }
+.prof-caption { margin: 0 0 8px; font-size: 12px; color: var(--text-secondary); }
+
+/* ---- the flame graph's tab ---- */
+
+.prof-flame { display: flex; align-items: flex-start; gap: 16px; }
+.prof-side { flex: 0 0 248px; min-width: 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); overflow: hidden; }
+.prof-side-note { margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--border-subtle); font-size: 11.5px; color: var(--text-muted); }
+.prof-graph { flex: 1; min-width: 0; }
+/* What the graph is of, or what it is zoomed to: one or the other, at one
+   height, so a zoom does not move the frame that was pressed. */
+.prof-graph-head { display: flex; align-items: center; min-height: 36px; margin-bottom: 8px; }
+.prof-graph-head .prof-caption { margin: 0; }
+.prof-zoom {
+  display: flex; flex: 1; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-width: 0; padding: 5px 6px 5px 12px;
+  border-radius: var(--radius-sm); background: var(--panel); font-size: 12px; color: var(--text-secondary);
+}
+.prof-zoom-name { min-width: 0; overflow-wrap: anywhere; font-family: var(--font-mono); font-weight: 600; color: var(--text-primary); }
+.prof-zoom-end { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.fg-tip-note { margin-top: 4px; color: var(--text-muted); }
+
+/* ---- top functions, sandwich ---- */
+
+.prof-table .prof-fn { color: inherit; text-decoration: none; }
+.prof-table .prof-fn:hover, .prof-table tr:hover .prof-fn { color: var(--brand); }
+.prof-table .prof-fn:hover { text-decoration: underline; }
+.prof-table .prof-fn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 2px; }
+.prof-kind { display: inline-flex; align-items: center; white-space: nowrap; }
+.prof-figure { margin: 0 0 14px; font-size: 13px; color: var(--text-primary); }
+.prof-half { margin-bottom: 18px; }
+.prof-half h3 { margin: 0 0 2px; font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
+.prof-pick { padding: 28px 0; font-size: 13px; color: var(--text-secondary); text-align: center; }
+.prof-pick p { margin: 0 0 12px; }
+.prof-pick-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.prof-pick-list .hbtn { font-family: var(--font-mono); }
+
+/* ---- Compare with ---- */
+
+.card-menu-item:has(> .prof-menu-when) { justify-content: space-between; gap: 28px; }
+.prof-menu-when { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+/* As tall as the bar's other buttons. */
+.prof-compare.alr-menu-btn { padding: 7px 11px; font-size: 12px; }
+
+@media (max-width: 1000px) {
+  .prof-head-side { flex: 1 0 100%; flex-flow: row wrap; align-items: center; gap: 6px 18px; }
+}
+@media (max-width: 1100px) {
+  .prof-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .prof-side { flex-basis: 208px; }
+}
+
+/* ---- two compared ---- */
+
+.prof-sides { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.filter-select.prof-side-pick { min-width: 210px; }
+.prof-swap svg { width: 12px; height: 12px; }
+.prof-sample-type { margin-left: auto; }
+.prof-head-side .prof-sample-type { margin-left: 0; }
+.prof-verdict { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; }
+.prof-totals { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 14px; margin: 0; font-size: 20px; font-weight: 600; color: var(--text-primary); }
+.prof-totals :is(.prof-change, .prof-context) { font-size: 13px; font-weight: 400; color: var(--text-secondary); }
+.prof-per { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--text-secondary); }
+.prof-per fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.prof-per fieldset:disabled { opacity: .5; }
+.prof-per fieldset:disabled button { cursor: default; }
+.prof-trend-head > .prof-none { font-size: 11.5px; }
+.prof-diff-controls { margin: 16px 0 6px; }
+.prof-changes { margin-top: 18px; }
+.prof-table button.prof-fn { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; background: none; border: 0; font: inherit; cursor: pointer; }
+/* The clip is set for a wide page; on a narrow one it would push the figures
+   beside a long name out of sight. */
+@media (max-width: 1100px) { .prof-table .cell-clip { max-width: 270px !important; } }
+
+/* ---- the trace page's Profiles tab ---- */
+
+.prof-trace { padding-bottom: 14px; }
+.prof-trace-head { display: flex; align-items: center; justify-content: space-between; gap: 6px 20px; flex-wrap: wrap; padding: 2px 10px 8px; font-size: 12px; color: var(--text-secondary); }
+.prof-trace-head label { display: inline-flex; align-items: center; gap: 7px; min-width: 0; cursor: pointer; white-space: nowrap; }
+.prof-trace-head input { margin: 0; accent-color: var(--brand); }
+.prof-trace-span { display: inline-block; max-width: 320px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; font-family: var(--font-mono); font-size: 11.5px; }
+.prof-trace .tw-table .prof-fn { color: var(--brand); text-decoration: none; }
+.prof-trace .tw-table .prof-fn:hover { text-decoration: underline; }
+.prof-trace .tw-table .prof-fn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 2px; }
+.prof-trace-notes p { margin: 0; padding: 10px 10px 0; font-size: 12.5px; color: var(--text-secondary); }

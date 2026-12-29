@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts'
-import { GRID_PROPS, NO_ANIM, AREA_PROPS, valueAxisProps, maxOf, niceAxis } from '@/components/charts/chartDefaults'
+import { GRID_PROPS, NO_ANIM, AREA_PROPS, loneDot, valueAxisProps, maxOf, niceAxis, niceAxisBelow } from '@/components/charts/chartDefaults'
 import { withX } from '@/components/charts/timeAxis'
 import { TimeChart, SvcTooltip } from '@/components/charts/TimeChart'
 
@@ -27,13 +27,20 @@ import { TimeChart, SvcTooltip } from '@/components/charts/TimeChart'
  *     its axis "1.4k" under a headline that reads "1.27 s". It is handed the
  *     axis's top too, so a load-time axis keeps one unit from 0 up
  *     (fmtLoadTimeTick).
+ *   - `whole`: the series counts things, so no gridline stands at 0.75 of one.
+ *   - `ceiling`: the axis hangs from this value and reaches as far down as the
+ *     data does, for a share that lives near its top (niceAxisBelow).
  */
-export default function MiniChart({ series, color, unit = '', formatVal, height = 182, syncId, win, onFocus, overlays, yTop, className, axisFormat }) {
+export default function MiniChart({ series, color, unit = '', formatVal, height = 182, syncId, win, onFocus, overlays, yTop, className, axisFormat, whole = false, ceiling }) {
   const data = useMemo(() => withX(series, win), [series, win])
   // Ticks come from the axis's own formatter (fmtCompact, as without a yTop,
   // or the card's axisFormat), and both print every round step niceAxis can
   // pick, so no precision limit is passed.
-  const y = useMemo(() => (yTop == null ? null : niceAxis(Math.max(maxOf(data, 'value') ?? 0, yTop))), [data, yTop])
+  const y = useMemo(() => {
+    if (ceiling != null) return niceAxisBelow(ceiling, data.reduce((min, d) => (d.value == null ? min : Math.min(min, d.value)), ceiling))
+    if (yTop == null && !whole) return null
+    return niceAxis(Math.max(maxOf(data, 'value') ?? 0, yTop ?? 0), 4, whole ? { decimals: 0 } : undefined)
+  }, [data, yTop, whole, ceiling])
   const top = y?.top ?? maxOf(data, 'value')
   const tickFmt = useMemo(() => (axisFormat ? v => axisFormat(v, top ?? v) : undefined), [axisFormat, top])
   return (
@@ -43,9 +50,9 @@ export default function MiniChart({ series, color, unit = '', formatVal, height 
           <CartesianGrid {...GRID_PROPS} />
           {overlays}
           <XAxis {...axis.props} />
-          <YAxis {...valueAxisProps({ format: tickFmt, maxValue: top, domain: y ? [0, y.top] : undefined })} ticks={y?.ticks} />
+          <YAxis {...valueAxisProps({ format: tickFmt, maxValue: top, domain: y ? [y.bottom ?? 0, y.top] : undefined })} ticks={y?.ticks} />
           <Tooltip content={p => <SvcTooltip {...p} color={color} unit={unit} formatVal={formatVal} nowMs={win.end * 1000} suppressed={!focus.hovered} />} {...NO_ANIM} />
-          <Area {...AREA_PROPS} dataKey="value" stroke={color} strokeWidth={1.6} fill={color} dot={false} activeDot={{ r: 3 }} />
+          <Area {...AREA_PROPS} dataKey="value" stroke={color} strokeWidth={1.6} fill={color} dot={loneDot} activeDot={{ r: 3 }} />
           {focus.overlay}
         </AreaChart>
       )}

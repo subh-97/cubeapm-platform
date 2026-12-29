@@ -3,6 +3,9 @@ import { X } from 'lucide-react'
 import { trapTab } from '@/utils/focusTrap'
 import './alerts-shared.css'
 
+// The dialog showing, `{ cancel, opener }`: there is one at a time.
+let showing = null
+
 /**
  * The small modal the alert controls share: a custom snooze, a delete. Built on
  * the platform's existing dialog (the trace exception modal's overlay and box,
@@ -12,16 +15,30 @@ import './alerts-shared.css'
  *
  * `initialFocus` names the control that takes focus first. A destructive dialog
  * points it at Cancel, so an Enter pressed out of habit does not delete.
+ *
+ * One asked while another is open (the browser's Back, over a drawer that is
+ * already asking) takes its place: the first is cancelled, which keeps things
+ * as they are, and focus goes back in the end to what opened that one.
  */
 export default function AlertDialog({ title, onCancel, children, footer, initialFocus, describedBy }) {
   const boxRef = useRef(null)
   const titleId = useId()
+  const cancel = useRef(onCancel)
+  useEffect(() => { cancel.current = onCancel })
 
   useEffect(() => {
-    const opener = document.activeElement
+    const before = showing
+    const opener = before?.opener ?? document.activeElement
+    const mine = { cancel: () => cancel.current?.(), opener }
+    showing = mine
+    before?.cancel()
     const target = initialFocus?.current ?? boxRef.current
     target?.focus()
-    return () => { if (opener && typeof opener.focus === 'function') opener.focus() }
+    return () => {
+      if (showing !== mine) return
+      showing = null
+      if (opener && typeof opener.focus === 'function') opener.focus()
+    }
   }, [initialFocus])
 
   return (

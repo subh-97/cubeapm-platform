@@ -7,9 +7,12 @@ export { default as SnoozeMenu } from './SnoozeMenu'
 export { default as RuleActionsMenu } from './RuleActionsMenu'
 export { default as DeleteRuleDialog } from './DeleteRuleDialog'
 export { default as UndoMessage } from './UndoMessage'
+export { undoNote } from './undoNote'
+export { default as ManagedNote } from './ManagedNote'
 export { default as MenuButton } from './MenuButton'
 export { default as AlertDialog } from './AlertDialog'
+export { default as LeaveDialog } from './LeaveDialog'
 export {
-  SNOOZE_PRESETS, suppressionText, customSnoozeSpec,
+  SNOOZE_PRESETS, alertStateWord, suppressionText, customSnoozeSpec,
   ruleActionItems, snoozeBlockedReason, nextMenuIndex, radioGroupKeyDown,
 } from './alertShared'

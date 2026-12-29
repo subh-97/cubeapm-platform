@@ -17,7 +17,7 @@ import { newStatsPipe, newStatsFunction, newMathPipe } from '@/utils/pipes'
 import { getFieldValue } from '@/components/QueryBuilder'
 import ChartModal from '@/components/charts/ChartModal'
 import { ChartFrameContext, EXPAND_PLOT_HEIGHT } from '@/components/charts/chartView'
-import LogsView, { LogVolumeStrip, expandableGraph } from './LogsView.jsx'
+import LogsView, { LogVolumeStrip, expandableGraph, logsCsv } from './LogsView.jsx'
 
 const EXPECTED = /width\(\d+\) and height\(\d+\) of chart|useLayoutEffect does nothing on the server/
 function quietly(fn) {
@@ -133,4 +133,27 @@ test('a frame\'s height in pixels is a pixel height, and a zoomed strip offers R
   assert.match(html, /<div class="logs-volume-chart" style="height:300px">/)
   assert.match(html, /class="volume-reset-btn"[^>]*>.*?Reset zoom<\/button>/)
   assert.doesNotMatch(html, /volume-brush-hint/)
+})
+
+/* ---- the CSV ---- */
+
+test('the CSV writes the moment of each record, in UTC as its Z says', () => {
+  const lines = logsCsv(rows).split('\n')
+  assert.match(lines[0], /^"time","level",/)
+  const times = lines.map(l => /^"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)"/.exec(l)?.[1]).filter(Boolean)
+  assert.equal(times.length, rows.length)
+  rows.forEach((r, i) => {
+    assert.ok(Math.abs(Date.parse(times[i]) - r.time.getTime()) < 1000, `${times[i]} for ${r.time.toISOString()}`)
+    assert.equal(times[i].slice(20, 23), r.timeStr.slice(-3), 'the millisecond the list shows')
+  })
+  // A quarter past two in the morning in India is still the evening before in UTC.
+  const early = { ...rows[0], time: new Date('2026-12-28T20:45:12.300Z'), dateStr: '2026-12-29', timeStr: '02:15:12.777' }
+  assert.match(logsCsv([early]), /\n"2026-12-28T20:45:12\.777Z",/)
+})
+
+test('no record prints a value it does not have', () => {
+  const warn = rows.filter(r => r.message.startsWith('received HTTP 400 from '))
+  assert.ok(warn.some(r => !r.tags.endpoint), 'one from a service that has no endpoint')
+  for (const r of warn) assert.match(r.message, /^received HTTP 400 from https:\/\/notify\.cubedemo\.com\/v1\/[a-z-]+$/)
+  for (const r of rows) assert.doesNotMatch(r.message, /undefined/)
 })

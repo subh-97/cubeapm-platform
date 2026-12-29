@@ -41,6 +41,9 @@
 // one of them searched by a bare word; a set built from a record's fifty
 // attributes does not — free text would then match opaque ids and hashes, and
 // a search for "500" would return rows whose container id merely contains it.
+//
+// `address: true` says the field holds web addresses, and lets one be pasted
+// whole: `https:` is otherwise a field nobody has. See `addressAt`.
 export const POD_FIELDS = [
   { name: 'pod', key: 'name', tags: 'labels' },
   { name: 'namespace', key: 'namespace' },
@@ -51,6 +54,9 @@ export const HOST_FIELDS = [
   { name: 'host', key: 'host' },
   { name: 'service', key: 'service' },
 ]
+// Infra's Kafka and Nginx lists: one name column each, the rest are figures.
+export const KAFKA_FIELDS = [{ name: 'cluster', key: 'cluster' }]
+export const NGINX_FIELDS = [{ name: 'host', key: 'host' }]
 
 // One column, which is what makes this the simpler variant: nothing to
 // disambiguate between, so the field prefix is optional in practice and most
@@ -132,13 +138,27 @@ export class PodQueryError extends Error {
 
 const isWordChar = (c) => c && !/[\s():]/.test(c)
 
-function tokenize(input) {
+// A pasted address is one word, its colons included. It is searched for without
+// its scheme and the slash a browser puts after a bare host, so it finds the
+// address however either was written. One typed no further than its scheme is
+// on its way to being an address, and is no more a mistake than half a word.
+const ADDRESS = /https?:\/{0,2}([^\s()]*)/iy
+function addressAt(s, at) {
+  ADDRESS.lastIndex = at
+  const m = ADDRESS.exec(s)
+  return m && { t: 'word', value: m[1].replace(/\/+$/, '') || m[0], at, length: m[0].length }
+}
+
+function tokenize(input, fields) {
   const out = []
   let i = 0
   const s = input ?? ''
+  const addresses = fields.some(f => f.address)
   while (i < s.length) {
     const c = s[i]
     if (/\s/.test(c)) { i++; continue }
+    const address = addresses && addressAt(s, i)
+    if (address) { out.push(address); i += address.length; continue }
     if (c === '(' || c === ')' || c === ':') { out.push({ t: c, at: i }); i++; continue }
     let start = i
     while (i < s.length && isWordChar(s[i])) i++
@@ -155,7 +175,7 @@ function tokenize(input) {
 
 // Every error points at the token it is about, so the field can squiggle those
 // characters and nothing else.
-const spanOf = (tok) => [tok.at, tok.at + String(tok.value ?? tok.t).length]
+const spanOf = (tok) => [tok.at, tok.at + (tok.length ?? String(tok.value ?? tok.t).length)]
 
 // `pod.` and `namespace.team` fail for different reasons than `foo` does, and
 // being told "unknown field" for a column that exists but carries no tags
@@ -285,7 +305,7 @@ function textSpan(s) {
 // everything — an empty search box is not a filter.
 export function parsePodQuery(input, fields = POD_FIELDS) {
   const ok = (node) => ({ ok: true, node, error: null, span: null, incomplete: false })
-  const tokens = tokenize(input)
+  const tokens = tokenize(input, fields)
   if (tokens.length === 0) return ok(null)
   try {
     return ok(parseTokens(tokens, fields))

@@ -4,7 +4,7 @@ import { ArrowLeft, ChartLine, FileCode, History, Layers } from 'lucide-react'
 import PageBar from '@/components/layout/PageBar'
 import ViewTabs from '@/components/shared/ViewTabs'
 import { viewTabId, viewTabPanelId } from '@/components/shared/viewTabIds'
-import { DeleteRuleDialog, UndoMessage } from '@/components/alerts/shared'
+import { DeleteRuleDialog, UndoMessage, undoNote } from '@/components/alerts/shared'
 import { resolveWindow } from '@/data/timeWindow'
 import { parseAlertsSearch } from '@/utils/alertsUrl'
 import { displayName, durationWords } from '@/utils/alerts/describe'
@@ -17,7 +17,7 @@ import {
 import { handoffsFor, tracesHandoff, handoffScope, handoffRange, logsHandoff, hostHandoff } from '@/components/alerts/rule/handoffs'
 import { failingExceptions } from '@/components/alerts/rule/evidence'
 import {
-  alertsHref, ruleHref, ruleEditHref, newRuleHref, groupHref, ruleNotificationsHref, ruleIdFromPath, ALERTS_PATH,
+  alertsHref, isAlertsHub, ruleHref, ruleEditHref, newRuleHref, groupHref, ruleNotificationsHref, ruleIdFromPath, sloHref, ALERTS_PATH,
 } from '@/components/alerts/rule/links'
 import RuleHead from '@/components/alerts/rule/RuleHead'
 import RuleBanner from '@/components/alerts/rule/RuleBanner'
@@ -63,10 +63,14 @@ export default function AlertRuleView({ goHome, timeRange, setTimeRange, setToas
   const navigate = useNavigate()
   const url = useMemo(() => parseAlertsSearch(location.search), [location.search])
   const id = ruleId ?? ruleIdFromPath(location.pathname)
+  const arrivedFrom = location.state?.from
 
   const win = useMemo(() => resolveWindow(timeRange), [timeRange])
   const nowSec = win.nowSec
-  const data = useRuleData(win, id)
+  // The rule just deleted here, drawn until the page behind this one is showing.
+  const [gone, setGone] = useState(null)
+  const live = useRuleData(win, id)
+  const data = live.view ? live : gone ?? live
   const { view, series, prevSeries, timeline, log, prev, lookups, actions } = data
 
   const [tab, setTab] = useState('overview')
@@ -155,7 +159,7 @@ export default function AlertRuleView({ goHome, timeRange, setTimeRange, setToas
   // ---- what can be done to it: each confirms, the reversible ones with Undo ----
   const report = useCallback((undo, done, failed) => {
     if (!undo) { toast(failed); return }
-    toast(<UndoMessage text={done} onUndo={() => { undo(); toast(null) }} />)
+    toast(<UndoMessage text={done} onUndo={() => toast(undoNote(undo()))} />)
   }, [toast])
   const pause = useCallback(() => report(actions.pause(view.id), `Paused ${name}. It stops evaluating until it is resumed.`, `${name} was not paused.`), [report, actions, view, name])
   const resume = useCallback(() => report(actions.resume(view.id), `Resumed ${name}.`, `${name} was not resumed.`), [report, actions, view, name])
@@ -166,20 +170,27 @@ export default function AlertRuleView({ goHome, timeRange, setTimeRange, setToas
   const unsnooze = useCallback((s) => {
     report(actions.unsnooze(s.silenceId), s.scheduled ? 'Scheduled snooze cancelled.' : `Snooze ended. ${name} notifies again.`, 'That snooze has already ended.')
   }, [report, actions, name])
-  const edit = useCallback(() => navigate(ruleEditHref(view.id)), [navigate, view])
+  // `from` lets the editor come back to this page rather than on to a second one.
+  const edit = useCallback(() => navigate(ruleEditHref(view.id), { state: { from: ruleHref(view.id) } }), [navigate, view])
   const remove = useCallback(() => {
     const undo = actions.remove(view.id)
     setDeleting(false)
     if (!undo) { toast(`${name} was not deleted.`); return }
     // A deleted rule takes its pin on the Rules list with it; Undo brings both back.
     const repin = pinStore().drop(view.id)
-    navigate(alertsHref())
-    toast(<UndoMessage text={`Deleted ${name}. Its notification history is kept.`} onUndo={() => { undo(); repin?.(); toast(null) }} />)
-  }, [actions, view, name, navigate, toast])
+    // Back to the list this was opened from, or the list in this page's place:
+    // Back should not lead to a rule that is gone.
+    if (isAlertsHub(arrivedFrom)) {
+      setGone(data)
+      navigate(-1)
+    } else navigate(alertsHref(), { replace: true })
+    toast(<UndoMessage text={`Deleted ${name}. Its notification history is kept.`} onUndo={() => { const undone = undo(); if (undone !== false) repin?.(); toast(undoNote(undone)) }} />)
+  }, [actions, data, view, name, arrivedFrom, navigate, toast])
   const onAction = useCallback((action) => {
     if (action === 'pause') pause()
     else if (action === 'resume') resume()
     else if (action === 'edit') edit()
+    else if (action === 'editInSlo') navigate(sloHref(view.managedBy))
     // The editor (P4) reads what to clone from the history entry's state.
     else if (action === 'clone') navigate(newRuleHref(), { state: { cloneOf: view.id } })
     else if (action === 'history') setTab('notifications')
@@ -257,6 +268,7 @@ export default function AlertRuleView({ goHome, timeRange, setTimeRange, setToas
           onEdit={edit}
           onAction={onAction}
           onBlocked={toast}
+          goTo={goTo}
         />
         {/* The strip is one Tab stop; the arrows, Home and End move along it,
             and Enter or Space opens the tab (ViewTabs). */}
@@ -295,7 +307,7 @@ export default function AlertRuleView({ goHome, timeRange, setTimeRange, setToas
         {tab === 'definition' && (
           <RuleDefinition
             view={view} nowSec={nowSec} muteGroups={data.muteGroups} lookups={lookups}
-            onEdit={edit} onUnsnooze={unsnooze} onBlocked={toast}
+            onEdit={edit} onUnsnooze={unsnooze} onBlocked={toast} goTo={goTo}
           />
         )}
       </div>

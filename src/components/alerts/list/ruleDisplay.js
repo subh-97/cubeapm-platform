@@ -8,6 +8,7 @@ import { statusForAlertState, STATUS } from '@/utils/status'
 import { RECEIVER_TYPES } from '@/utils/alerts/catalog'
 import { formatDelta } from '@/utils/explore/format'
 import { alertsSearch } from '@/utils/alertsUrl'
+import { managedSource } from '@/components/alerts/rule/links'
 import { formatValue, formatThreshold, formatElapsed, multipleText } from './adapters'
 
 /** An integration's icon, so a receiver group reads as icon + name (D3, D9). */
@@ -157,21 +158,17 @@ export function scopeChips(view) {
 
 /**
  * Who else owns a rule (D18): "From monitor Docs", "From the SLO for
- * payment-service POST /v1/payments". Null for an ordinary rule.
+ * payment-service POST /v1/payments". Null for an ordinary rule. As text, for a
+ * row and its hover; RuleDetails draws the same words with the name a link.
  */
 export function managedText(view) {
-  const m = view?.managedBy
-  if (!m) return null
-  if (m.kind === 'synthetic') return m.monitorName || m.monitorId != null ? `From monitor ${m.monitorName ?? m.monitorId}` : 'From a synthetic monitor'
-  if (m.kind === 'slo') {
-    const what = [m.service, m.endpoint].filter(Boolean).join(' ')
-    return what ? `From the SLO for ${what}` : 'From an SLO'
-  }
-  return null
+  const source = managedSource(view?.managedBy)
+  return source && `${source.lead}${source.name ?? ''}`
 }
 
-// Production's reserved labels name the rule, not the series.
-const RESERVED = new Set(['alertname', 'alertgroup', 'group', 'rule_id', 'query'])
+// Production's reserved labels name the rule, not the series. The model has
+// already left the rule's own `group` out, so one still here is the series'.
+const RESERVED = new Set(['alertname', 'alertgroup', 'rule_id', 'query'])
 
 /**
  * The labels that tell an alert apart: not the reserved ones, not the rule's

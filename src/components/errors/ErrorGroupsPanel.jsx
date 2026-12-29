@@ -57,6 +57,18 @@ function BreakAtDots({ text }) {
  *                          than the text (default: whereOf's text)
  *   sparkHeight            each row's chart height (ErrorSpark's 132 by
  *                          default); the row's CSS must agree with it
+ *   openTitle, openVerb    what following a row does, where it is not the APM
+ *                          pages' "View these errors in Traces": the arrow's
+ *                          title, and how the Endpoint button's name begins
+ *                          ("See traces for")
+ *   search, onSearch       the search text, for a page that keeps it in its URL
+ *   whereTitle             the first column's head, where a row is not about an
+ *                          endpoint ("Kind of call")
+ *   renderUnder(group)     what stands under the Endpoint button, outside it: a
+ *                          link of its own cannot live inside a button
+ *   textOf(group)          what the search reads, where that is more than the
+ *                          three things the row prints
+ *   emptyText              what an empty list says ("No failed requests in ...")
  *
  * Twenty rows draw, then twenty more as the list's end scrolls near
  * (useRevealRows).
@@ -78,20 +90,25 @@ export default function ErrorGroupsPanel({
   prevText, win, onFocus, syncId, headRight,
   searchPlaceholder = 'Search endpoints or exceptions…',
   noun = 'error groups', renderWhere, sparkHeight,
+  openTitle = 'View these errors in Traces', openVerb = 'See traces for', search, onSearch,
+  whereTitle = 'Endpoint', renderUnder, textOf, emptyText,
 }) {
   const [ownSide, setOwnSide] = useState(sides[0]?.id)
   const side = sideProp ?? ownSide
   const setSide = onSide ?? setOwnSide
   const sideLabel = sides.find(s => s.id === side)?.label ?? side
-  const [q, setQ] = useState('')
+  const [ownSearch, setOwnSearch] = useState('')
+  const q = search ?? ownSearch
+  const setQ = onSearch ?? setOwnSearch
   // A drag across a row's chart (a zoom) that ends outside the chart finishes
   // its click on the row, which would open the row behind the zoom. Where the
   // press started decides — the same guard as the Errors page's table.
   const pressedInSpark = useRef(false)
 
   const where = whereOf ?? (e => (side === 'client' ? e.spanName : e.endpoint))
+  const text = textOf ?? (e => where(e) + ' ' + e.exception + ' ' + e.message)
   const filtered = q
-    ? groups.filter(e => (where(e) + ' ' + e.exception + ' ' + e.message).toLowerCase().includes(q.toLowerCase()))
+    ? groups.filter(e => text(e).toLowerCase().includes(q.toLowerCase()))
     : groups
   // Each side, and each search, is a new list.
   const { rows: shown, sentinel } = useRevealRows(filtered, -1, `${side}\n${q}`)
@@ -155,7 +172,7 @@ export default function ErrorGroupsPanel({
         <SearchCount active={!!q} shown={filtered.length} total={groups.length} noun={noun} />
       </div>
       <div className="err-head">
-        <span>Endpoint</span><span>Error</span><span className="err-count-head">Count</span><span /><span />
+        <span>{whereTitle}</span><span>Error</span><span className="err-count-head">Count</span><span /><span />
       </div>
       {shown.map(e => {
         const delta = prevText != null ? deltaChip(e.count, e.prevCount, prevText) : null
@@ -188,11 +205,12 @@ export default function ErrorGroupsPanel({
               <button
                 type="button"
                 className="err-open"
-                aria-label={`See traces for ${where(e)}, ${e.exception}`}
+                aria-label={`${openVerb} ${where(e)}, ${e.exception}`}
                 onClick={ev => { ev.stopPropagation(); openRow(e) }}
               >
                 {renderWhere ? renderWhere(e) : where(e)}
               </button>
+              {renderUnder?.(e)}
             </div>
             <div className="err-exc">{errorCell(e)}</div>
             {/* The chip sits under the number, as on the Errors page, so the
@@ -217,8 +235,8 @@ export default function ErrorGroupsPanel({
               <button
                 type="button"
                 className="row-icon-btn"
-                title="View these errors in Traces"
-                aria-label={`View these errors in Traces: ${chartTitle}`}
+                title={openTitle}
+                aria-label={`${openTitle}: ${chartTitle}`}
                 onClick={ev => { ev.stopPropagation(); openRow(e) }}
               >
                 <ArrowUpRight strokeWidth={2} aria-hidden="true" />
@@ -231,7 +249,7 @@ export default function ErrorGroupsPanel({
       {filtered.length === 0 && (
         <div className="err-empty">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="10"/></svg>
-          <div>{groups.length === 0 ? `No ${sideLabel.toLowerCase()} errors in ${win.label}` : `No errors match "${q}"`}</div>
+          <div>{groups.length === 0 ? emptyText ?? `No ${sideLabel.toLowerCase()} errors in ${win.label}` : `No errors match "${q}"`}</div>
         </div>
       )}
     </div>

@@ -1,0 +1,197 @@
+/* The Mobile page (src/pages/MobileView.jsx, src/components/mobile/).
+
+   Additive only: every rule is under a mob- class, every colour is a token, so
+   both themes follow with nothing here to keep in step. The page is built from
+   the service page's and Browser's classes (card-tab-strip, svc-main,
+   charts-row, panel, table-scroll); what is here is what those do not say. */
+
+/* ---- links ---- */
+
+/* A way on, as a link or a button (MobLink): one look for both. */
+.mob-link {
+  all: unset; cursor: pointer; color: var(--brand);
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.mob-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.mob-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 3px; }
+.mob-link svg { width: 12px; height: 12px; flex-shrink: 0; }
+
+/* A row's name: the row's own action for a keyboard, in the row's own type. It
+   turns into a link under the pointer, since the whole row is one. */
+.mob-name {
+  all: unset; cursor: pointer; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); font-size: 12.5px;
+}
+.mob-name.mono { font-family: var(--font-mono); font-size: 12px; }
+tr:hover .mob-name { color: var(--brand); }
+.mob-name:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 3px; }
+
+/* An icon with no box, inside a line of text. */
+.mob-icon, .mob-chev {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px;
+  background: none; color: var(--text-muted); cursor: pointer;
+}
+.mob-icon svg { width: 12px; height: 12px; }
+.mob-chev svg { width: 14px; height: 14px; transition: transform .12s; }
+.mob-chev.is-open svg { transform: rotate(180deg); }
+.mob-icon:hover, .mob-chev:hover { background: var(--panel-2); color: var(--text-primary); }
+:is(.mob-icon, .mob-chev):focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+
+/* The button in the toast about a link's filters. */
+.mob-toast-btn {
+  margin-left: 8px; padding: 0; border: 0; background: none; cursor: pointer;
+  font-family: inherit; font-size: inherit; font-weight: 600; color: var(--brand); white-space: nowrap;
+}
+.mob-toast-btn:hover { text-decoration: underline; }
+.mob-toast-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 2px; }
+
+.mob-muted { color: var(--text-muted); font-size: 12px; font-weight: 400; }
+/* The neutral chip: a fact about a row, not a verdict on it. A tint rather than
+   --brand-muted, which is a picked row's own fill. */
+.kpi-chip.mob-chip { background: color-mix(in srgb, var(--brand) 18%, transparent); color: var(--brand-on-muted); font-weight: 600; }
+
+/* ---- the filters ---- */
+
+/* Six of them, so they hug what they say instead of keeping the service page's
+   177px each, and wrap under the picker where a row does not hold them. */
+.mob-filters { flex-wrap: wrap; row-gap: 6px; }
+.mob-filters .filter-select { min-width: 0; max-width: 230px; min-height: 30px; }
+.mob-clear { padding: 4px 6px; font-size: 11.5px; }
+.mob-clear:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; border-radius: 3px; }
+
+/* ---- what is picked ---- */
+
+/* The strip is one line on the Runtime tab; here it carries a sentence and up
+   to three links, so it wraps, the sentence taking a line of its own. */
+.mob-panel { --rt-pad-top: var(--svc-pad-top); }
+.mob-panel .rt-scope { flex-wrap: wrap; row-gap: 4px; }
+.mob-panel .rt-scope-detail { order: 3; flex-basis: 100%; }
+.mob-panel .rt-scope-end { flex-wrap: wrap; row-gap: 4px; white-space: normal; }
+.mob-panel .rt-scope-end .logs-filters-clear { font-size: 12px; padding: 0; }
+.mob-panel .rt-scope-end .logs-filters-clear:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 2px; }
+
+/* ---- tables ---- */
+
+.mob-table td { vertical-align: middle; }
+/* The first column takes what the figures leave and cuts its name there, down to
+   a width that still tells one row from the next; the table scrolls from there. */
+.mob-table td:first-child { max-width: 0; width: 38%; }
+.mob-table th:first-child { min-width: 170px; }
+.mob-external th:first-child, .mob-crashes th:first-child { min-width: 250px; }
+.mob-anrs td:first-child { width: 62%; }
+.mob-two { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.mob-two-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mob-two-sub { font-size: 11.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; }
+/* An ANR is described in a sentence: two lines of it, the whole as its title. */
+.mob-anrs .mob-name.is-text { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.mob-count { display: inline-flex; align-items: baseline; gap: 6px; }
+.mob-seen { font-variant-numeric: tabular-nums; }
+/* The bar at one width, so the dots beside it stand in a column. */
+.mob-rated { display: inline-flex; align-items: center; justify-content: flex-end; gap: 7px; }
+.mob-rated .cell-bar { min-width: 50px; }
+/* The arrow at a row's end is an action, not a figure. */
+.mob-external th:last-child, .mob-external td:last-child { width: 48px; padding-left: 8px; padding-right: 12px; }
+.mob-external .row-icon-btn { vertical-align: middle; }
+
+.mob-intro { margin: 0 0 14px; font-size: 12px; line-height: 1.5; color: var(--text-muted); }
+
+/* ---- the Errors list ---- */
+
+.mob-errors :is(.err-head, .err-row) { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 68px minmax(240px, 1.4fr) 52px; }
+.mob-errors .err-spark { height: 88px; }
+.mob-errors .err-endpoint { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; white-space: normal; overflow-wrap: break-word; }
+.mob-errors .err-open { overflow-wrap: anywhere; }
+.mob-errors.is-kind .err-open { font-family: var(--font-sans, inherit); }
+.mob-errors .err-exc-msg { white-space: normal; }
+.mob-errors .errp-codes { flex-wrap: wrap; gap: 5px 10px; white-space: normal; }
+.mob-err { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.mob-under { font-family: 'Rubik', sans-serif; font-size: 11.5px; }
+
+/* ---- one crash or ANR ---- */
+
+.mob-fatal { display: flex; flex-direction: column; gap: 14px; }
+.mob-fatal > .panel, .mob-pair > .panel { margin-bottom: 0; }
+.mob-fatal-top { display: flex; }
+.mob-back { font-size: 12px; }
+.mob-fatal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.mob-fatal-head > .hbtn { flex-shrink: 0; }
+.mob-fatal-name { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.mob-fatal-name h2 { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--text-primary); overflow-wrap: anywhere; }
+.mob-fatal-why { margin: 0; font-size: 12.5px; color: var(--critical-fg); overflow-wrap: anywhere; }
+.mob-line { display: flex; flex-wrap: wrap; align-items: baseline; margin: 2px 0 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--text-secondary); }
+.mob-line li + li::before { content: '·'; margin: 0 8px; color: var(--border-strong); }
+.mob-line li:first-child { color: var(--text-primary); font-weight: 500; }
+
+.mob-pair { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; }
+.mob-who { display: flex; flex-direction: column; min-width: 0; }
+.mob-who .table-scroll { max-height: 330px; overflow-y: auto; }
+
+.mob-sample-head { flex-wrap: wrap; }
+.mob-sample-title { flex-wrap: wrap; row-gap: 4px; gap: 10px; }
+.mob-sample-title .mob-link { font-weight: 400; font-size: 12px; }
+.mob-sample-when { font-weight: 400; font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.mob-sample-session { display: inline-flex; align-items: center; gap: 4px; font-weight: 400; font-size: 12px; color: var(--text-muted); }
+.mob-sample-session .mono { font-size: 11.5px; color: var(--text-secondary); }
+
+.mob-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 20px; margin: 0; padding: 12px 16px; }
+.mob-facts dt { font-size: 11px; color: var(--text-muted); }
+.mob-facts dd { margin: 2px 0 0; font-size: 12.5px; color: var(--text-primary); overflow-wrap: anywhere; }
+
+.mob-block { padding: 14px 16px; border-top: 1px solid var(--border-subtle); }
+.mob-block-head { display: flex; align-items: center; gap: 10px; min-height: 26px; margin: 0 0 8px; font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
+.mob-trail-order { margin-left: auto; }
+.mob-lead { margin: 0; max-width: 150ch; font-size: 12.5px; line-height: 1.55; color: var(--text-primary); overflow-wrap: anywhere; }
+.mob-lead-sub { margin: 4px 0 0; max-width: 150ch; font-size: 12px; line-height: 1.5; color: var(--text-muted); }
+.mob-ways { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 0; font-size: 12px; }
+.mob-none { margin: 0; font-size: 12.5px; color: var(--text-muted); }
+.mob-asked { font-size: 11.5px; overflow-wrap: anywhere; }
+
+/* What a record or a dump says, as it came. */
+.mob-raw {
+  margin: 6px 0 10px; padding: 10px 12px; max-height: 320px; overflow: auto;
+  border: 1px solid var(--border-subtle); border-radius: 5px; background: var(--panel);
+  font-size: 11.5px; line-height: 1.55; color: var(--text-secondary); white-space: pre;
+}
+
+/* ---- the event trail ---- */
+
+.mob-trail { margin: 0; padding: 0; list-style: none; }
+.mob-ev { border-top: 1px solid var(--border-subtle); }
+.mob-ev:first-child { border-top: 0; }
+.mob-ev-line { display: flex; align-items: center; gap: 12px; min-height: 36px; font-size: 12.5px; }
+.mob-ev-gap { flex: none; width: 74px; font-size: 11.5px; color: var(--text-muted); text-align: right; }
+.mob-ev-kind { flex: none; width: 92px; color: var(--text-secondary); }
+.mob-ev-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+.mob-ev-text.mono { font-size: 12px; }
+.mob-ev-took { flex: none; font-size: 11.5px; color: var(--text-muted); }
+.mob-ev-end { display: flex; align-items: center; gap: 10px; margin-left: auto; flex: none; font-size: 12px; }
+.mob-ev .tw-code { flex: none; }
+.mob-ev.is-fatal :is(.mob-ev-gap, .mob-ev-kind) { color: var(--critical-fg); font-weight: 500; }
+
+/* ---- the thread dump ---- */
+
+.mob-dump { display: flex; flex-direction: column; gap: 10px; }
+.mob-fold {
+  all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+  align-self: flex-start; margin-bottom: 6px; font-size: 12.5px; color: var(--text-secondary);
+}
+.mob-fold svg { width: 14px; height: 14px; color: var(--text-muted); transform: rotate(-90deg); transition: transform .12s; }
+.mob-fold.is-open svg { transform: none; }
+.mob-fold:hover { color: var(--text-primary); }
+.mob-fold:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 3px; }
+.mob-thread-name { font-weight: 600; color: var(--text-primary); }
+
+/* ---- narrow ---- */
+
+/* Eight tabs are the most any strip here has: closer together they fit a 900px
+   window, and below that the strip scrolls. */
+@media (max-width: 1000px) {
+  .mob-tabs { overflow-x: auto; scrollbar-width: none; }
+  .mob-tabs .view-tab { padding-left: 11px; padding-right: 11px; flex-shrink: 0; }
+}
+@media (max-width: 1100px) {
+  .mob-pair { grid-template-columns: minmax(0, 1fr); }
+  .mob-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mob-errors :is(.err-head, .err-row) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 62px minmax(150px, 1fr) 52px; }
+}

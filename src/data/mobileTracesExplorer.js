@@ -27,7 +27,7 @@
 //      like everything else, a week dilutes it.
 
 import {
-  BASE_TIME, REFERENCE_WINDOW, calibratePeak, incidentWeight, pinToReference, sampleAt, sampleCount,
+  BASE_TIME, REFERENCE_WINDOW, calibratePeak, incidentWeight, noiseAt, pinToReference, sampleAt, sampleCount,
   spreadTimes, windowMean,
 } from './timeWindow'
 import { statusForHttpStatus } from '@/utils/status'
@@ -131,8 +131,43 @@ function decodeTraceId(id) {
   }
 }
 
+/** An install is a trace of one root span, and every one has this span id. */
+export const MOBILE_INSTALL_SPAN = '0000000000000001'
+
+// The agent's own ids are sixteen digits. The same three numbers fill them, the
+// last two digits saying which id this is: a request's place in the session for
+// its span, and one of these for the session and its device. Shuffled, so that
+// neighbours do not look alike, and read back the same way, so that a query for
+// "this session" or "this span" finds it from the id and nothing else.
+const SESSION_ID = 0xfe
+const DEVICE_ID = 0xff
+const SHORT_OFFSET_HEX = 10
+const SHUFFLE = [23051, 23052, 23053, 23054]
+const shuffled = (seed, n) => Math.floor(noiseAt(seed, n | 0) * 2 ** 32)
+
+function shortId(offset, word, which) {
+  const payload = hex(offset % 16 ** SHORT_OFFSET_HEX, SHORT_OFFSET_HEX) + hex(word, WORD_HEX) + hex(which, INDEX_HEX)
+  let [a, b] = [parseInt(payload.slice(0, 8), 16), parseInt(payload.slice(8), 16)]
+  for (const seed of SHUFFLE) [a, b] = [b, (a ^ shuffled(seed, b)) >>> 0]
+  return hex(a, 8) + hex(b, 8)
+}
+
+function readShortId(id) {
+  let [a, b] = [parseInt(id.slice(0, 8), 16), parseInt(id.slice(8), 16)]
+  for (const seed of [...SHUFFLE].reverse()) [a, b] = [(b ^ shuffled(seed, a)) >>> 0, a]
+  const payload = hex(a, 8) + hex(b, 8)
+  return {
+    offset: parseInt(payload.slice(0, SHORT_OFFSET_HEX), 16),
+    word: parseInt(payload.slice(SHORT_OFFSET_HEX, SHORT_OFFSET_HEX + WORD_HEX), 16),
+    which: parseInt(payload.slice(SHORT_OFFSET_HEX + WORD_HEX), 16),
+  }
+}
+
 /* ---- vocabulary ---- */
 
+// `osOf` and `makerOf` are the phones that are not the platform's usual pair: a
+// Samsung or a Xiaomi keeps its own maker, and each is a version or two behind
+// a Pixel, so "is it one phone or one Android version?" has a real answer.
 const PLATFORMS = {
   ios: {
     platform: 'ios', os_name: 'iOS', agent_name: 'iOSAgent', agent_version: '7.5.3', manufacturer: 'Apple',
@@ -140,14 +175,18 @@ const PLATFORMS = {
   },
   android: {
     platform: 'android', os_name: 'Android', agent_name: 'AndroidAgent', agent_version: '7.6.0', manufacturer: 'Google',
-    osVersions: ['14'], models: ['Pixel 7a', 'Pixel 8'], screenSuffix: 'Activity',
+    osVersions: ['14'], models: ['Pixel 7a', 'Pixel 8', 'Galaxy S23', 'Redmi Note 12'], screenSuffix: 'Activity',
+    osOf: { 'Galaxy S23': '13', 'Redmi Note 12': '12' },
+    makerOf: { 'Galaxy S23': 'Samsung', 'Redmi Note 12': 'Xiaomi' },
   },
 }
 
-const OS_BUILDS = { '17.6': '21G80', '18.0': '22A3354', 14: 'AP2A.240905.003' }
+const OS_BUILDS = {
+  '17.6': '21G80', '18.0': '22A3354', 14: 'AP2A.240905.003', 13: 'TP1A.220624.014', 12: 'SP1A.210812.016',
+}
 const RESOLUTIONS = {
   'iPhone 15 Pro': '1179x2556', 'iPhone 16': '1179x2556', 'iPad Air': '1640x2360',
-  'Pixel 7a': '1080x2400', 'Pixel 8': '1080x2400',
+  'Pixel 7a': '1080x2400', 'Pixel 8': '1080x2400', 'Galaxy S23': '1080x2340', 'Redmi Note 12': '1080x2400',
 }
 
 // Newest build most common: a store rollout takes a week to reach most phones.
@@ -225,10 +264,19 @@ const NETWORK_ERRORS = {
   ],
 }
 
-// The three crashes prod's index carries, each with the request whose failure
-// left the app in the state it crashed on, and the journey that reaches it.
+// The crashes the app has, each with the request whose failure left the app in
+// the state it crashed on, and the journey that reaches it. Three are iOS code
+// and four are Kotlin, so a crash decides its platform rather than the other way
+// round. `weight` is how often each one happens next to the others; ImageCache
+// leads because the newest build brought it (`build`: it crashes on no other).
+// `firstSeenDays` and `firstSeenIn` are when and in which release a crash first
+// appeared, which is what tells a new one from one the app has always had.
+//
+// Every trigger comes before the payment call. The outage ends a visit there,
+// so a crash placed after it would come and go with the incident.
 const CRASHES = [
   {
+    platform: 'ios', weight: 19, firstSeenDays: 111, firstSeenIn: '4.1.0',
     journey: 'checkout', trigger: 'stripeConfirm', nth: 1, network: 0,
     location: 'CheckoutViewController.swift line 96 in Cubedemo.CheckoutViewController.submitOrder',
     name: 'NSInvalidArgumentException',
@@ -241,6 +289,7 @@ const CRASHES = [
     ],
   },
   {
+    platform: 'ios', weight: 26, firstSeenDays: 15, firstSeenIn: '4.2.8', build: '4.2.8',
     journey: 'cart', trigger: 'productImage', nth: 3, network: 1,
     location: 'ImageCache.swift line 133 in Cubedemo.ImageCache.evict',
     name: 'SIGSEGV',
@@ -253,6 +302,7 @@ const CRASHES = [
     ],
   },
   {
+    platform: 'ios', weight: 6, firstSeenDays: 111, firstSeenIn: '4.1.0',
     journey: 'search', trigger: 'search', nth: 1, network: 0,
     location: 'CatalogDataSource.swift line 58 in Cubedemo.CatalogDataSource.item',
     name: 'NSRangeException',
@@ -264,9 +314,78 @@ const CRASHES = [
       { className: 'CALayer', fileName: '', lineNumber: 0, methodName: 'layoutSublayers', symbolInfo: 'QuartzCore' },
     ],
   },
+  {
+    platform: 'android', weight: 22, firstSeenDays: 111, firstSeenIn: '4.1.0',
+    journey: 'checkout', trigger: 'captcha', nth: 1, network: 0,
+    location: 'CheckoutViewModel.kt line 142 in com.cubedemo.shop.checkout.CheckoutViewModel.submitOrder',
+    name: 'java.lang.NullPointerException',
+    cause: "Attempt to invoke virtual method 'double com.cubedemo.shop.data.Order.getTotal()' on a null object reference",
+    frames: [
+      { className: 'com.cubedemo.shop.checkout.CheckoutViewModel', fileName: 'CheckoutViewModel.kt', lineNumber: 142, methodName: 'submitOrder', symbolInfo: 'com.cubedemo.shop.checkout.CheckoutViewModel.submitOrder' },
+      { className: 'com.cubedemo.shop.checkout.CaptchaCallback', fileName: 'CaptchaCallback.kt', lineNumber: 37, methodName: 'onFailure', symbolInfo: 'com.cubedemo.shop.checkout.CaptchaCallback.onFailure' },
+      { className: 'androidx.lifecycle.LiveData', fileName: 'LiveData.java', lineNumber: 133, methodName: 'considerNotify', symbolInfo: 'androidx.lifecycle.LiveData.considerNotify' },
+      { className: 'android.os.Handler', fileName: 'Handler.java', lineNumber: 958, methodName: 'handleCallback', symbolInfo: 'android.os.Handler.handleCallback' },
+      { className: 'android.os.Looper', fileName: 'Looper.java', lineNumber: 294, methodName: 'loop', symbolInfo: 'android.os.Looper.loop' },
+      { className: 'android.app.ActivityThread', fileName: 'ActivityThread.java', lineNumber: 8177, methodName: 'main', symbolInfo: 'android.app.ActivityThread.main' },
+    ],
+  },
+  {
+    platform: 'android', weight: 6, firstSeenDays: 64, firstSeenIn: '4.2.0',
+    journey: 'checkout', trigger: 'cartGet', nth: 1, network: 2,
+    location: 'CartFragment.kt line 119 in com.cubedemo.shop.cart.CartFragment.requireContext',
+    name: 'java.lang.IllegalStateException',
+    cause: 'Fragment CartFragment not attached to a context',
+    frames: [
+      { className: 'com.cubedemo.shop.cart.CartFragment', fileName: 'CartFragment.kt', lineNumber: 119, methodName: 'requireContext', symbolInfo: 'com.cubedemo.shop.cart.CartFragment.requireContext' },
+      { className: 'com.cubedemo.shop.cart.CartFragment', fileName: 'CartFragment.kt', lineNumber: 84, methodName: 'onCartFailed', symbolInfo: 'com.cubedemo.shop.cart.CartFragment.onCartFailed' },
+      { className: 'androidx.lifecycle.LiveData', fileName: 'LiveData.java', lineNumber: 133, methodName: 'considerNotify', symbolInfo: 'androidx.lifecycle.LiveData.considerNotify' },
+      { className: 'android.os.Handler', fileName: 'Handler.java', lineNumber: 958, methodName: 'handleCallback', symbolInfo: 'android.os.Handler.handleCallback' },
+      { className: 'android.os.Looper', fileName: 'Looper.java', lineNumber: 294, methodName: 'loop', symbolInfo: 'android.os.Looper.loop' },
+      { className: 'android.app.ActivityThread', fileName: 'ActivityThread.java', lineNumber: 8177, methodName: 'main', symbolInfo: 'android.app.ActivityThread.main' },
+    ],
+  },
+  {
+    platform: 'android', weight: 5, firstSeenDays: 64, firstSeenIn: '4.2.0',
+    journey: 'search', trigger: 'search', nth: 1, network: 1,
+    location: 'CatalogAdapter.kt line 71 in com.cubedemo.shop.catalog.CatalogAdapter.onBindViewHolder',
+    name: 'java.lang.IndexOutOfBoundsException',
+    cause: 'Index 12 out of bounds for length 8',
+    frames: [
+      { className: 'com.cubedemo.shop.catalog.CatalogAdapter', fileName: 'CatalogAdapter.kt', lineNumber: 71, methodName: 'onBindViewHolder', symbolInfo: 'com.cubedemo.shop.catalog.CatalogAdapter.onBindViewHolder' },
+      { className: 'com.cubedemo.shop.catalog.CatalogAdapter', fileName: 'CatalogAdapter.kt', lineNumber: 23, methodName: 'onBindViewHolder', symbolInfo: 'com.cubedemo.shop.catalog.CatalogAdapter.onBindViewHolder' },
+      { className: 'androidx.recyclerview.widget.RecyclerView$Recycler', fileName: 'RecyclerView.java', lineNumber: 6410, methodName: 'tryBindViewHolderByDeadline', symbolInfo: 'androidx.recyclerview.widget.RecyclerView$Recycler.tryBindViewHolderByDeadline' },
+      { className: 'android.view.Choreographer', fileName: 'Choreographer.java', lineNumber: 1035, methodName: 'doFrame', symbolInfo: 'android.view.Choreographer.doFrame' },
+      { className: 'android.os.Looper', fileName: 'Looper.java', lineNumber: 294, methodName: 'loop', symbolInfo: 'android.os.Looper.loop' },
+      { className: 'android.app.ActivityThread', fileName: 'ActivityThread.java', lineNumber: 8177, methodName: 'main', symbolInfo: 'android.app.ActivityThread.main' },
+    ],
+  },
+  {
+    platform: 'android', weight: 3, firstSeenDays: 41, firstSeenIn: '4.2.1',
+    journey: 'checkout', trigger: 'geocode', nth: 1, network: 1,
+    location: 'OrderCache.kt line 54 in com.cubedemo.shop.data.OrderCache.persist',
+    name: 'android.database.sqlite.SQLiteFullException',
+    cause: 'database or disk is full (code 13 SQLITE_FULL)',
+    frames: [
+      { className: 'com.cubedemo.shop.data.OrderCache', fileName: 'OrderCache.kt', lineNumber: 54, methodName: 'persist', symbolInfo: 'com.cubedemo.shop.data.OrderCache.persist' },
+      { className: 'com.cubedemo.shop.checkout.CheckoutViewModel', fileName: 'CheckoutViewModel.kt', lineNumber: 98, methodName: 'saveDraft', symbolInfo: 'com.cubedemo.shop.checkout.CheckoutViewModel.saveDraft' },
+      { className: 'android.database.sqlite.SQLiteStatement', fileName: 'SQLiteStatement.java', lineNumber: 88, methodName: 'executeInsert', symbolInfo: 'android.database.sqlite.SQLiteStatement.executeInsert' },
+      { className: 'android.os.Handler', fileName: 'Handler.java', lineNumber: 958, methodName: 'handleCallback', symbolInfo: 'android.os.Handler.handleCallback' },
+      { className: 'android.os.Looper', fileName: 'Looper.java', lineNumber: 294, methodName: 'loop', symbolInfo: 'android.os.Looper.loop' },
+      { className: 'android.app.ActivityThread', fileName: 'ActivityThread.java', lineNumber: 8177, methodName: 'main', symbolInfo: 'android.app.ActivityThread.main' },
+    ],
+  },
 ]
 
-const ANR_THREAD_DUMP = `"main" prio=5 tid=1 Blocked
+// The freezes the app has, each with what its process was doing: the thread that
+// owns the screen first, then the one it was waiting on. Only the first names a
+// lock, and there both ends of it are in the dump, so "blocked by whom" can be
+// read off it; the other two wait on work, and their dumps claim no holder.
+// Android reports a tap unanswered after exactly 5000 ms.
+const ANRS = [
+  {
+    weight: 13, importance: 'FOREGROUND', app_state: 'foreground',
+    description: 'Input dispatching timed out (com.cubedemo.shop/com.cubedemo.shop.checkout.CheckoutActivity is not responding. Waited 5000ms for MotionEvent)',
+    dump: `"main" prio=5 tid=1 Blocked
   | group="main" sCount=1 ucsCount=0 flags=1 obj=0x72f1c4a8 self=0xb400007a1c2e7be0
   at com.cubedemo.shop.checkout.PaymentRepository.awaitPreferences(PaymentRepository.kt:88)
   - waiting to lock <0x0c3f2a91> (a java.lang.Object) held by thread 23
@@ -275,7 +394,68 @@ const ANR_THREAD_DUMP = `"main" prio=5 tid=1 Blocked
   at android.view.View.performClick(View.java:7659)
   at android.os.Handler.handleCallback(Handler.java:958)
   at android.os.Looper.loop(Looper.java:294)
-  at android.app.ActivityThread.main(ActivityThread.java:8177)`
+  at android.app.ActivityThread.main(ActivityThread.java:8177)
+
+"payment-retry" prio=5 tid=23 Native
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x13c409b8 self=0xb400007a1c3d12f0
+  at libcore.io.Linux.recvfrom(Native method)
+  at okhttp3.internal.http1.Http1ExchangeCodec.readResponseHeaders(Http1ExchangeCodec.kt:180)
+  at com.cubedemo.shop.checkout.PaymentRepository.fetchPreferences(PaymentRepository.kt:61)
+  - locked <0x0c3f2a91> (a java.lang.Object)
+  at java.lang.Thread.run(Thread.java:1012)`,
+  },
+  {
+    weight: 4, importance: 'SERVICE', app_state: 'background',
+    description: 'executing service com.cubedemo.shop/.sync.CartSyncService',
+    dump: `"main" prio=5 tid=1 Waiting
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x72f1c4a8 self=0xb400007a1c2e7be0
+  at jdk.internal.misc.Unsafe.park(Native method)
+  at java.util.concurrent.locks.LockSupport.parkNanos(LockSupport.java:234)
+  at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:88)
+  at kotlinx.coroutines.BuildersKt.runBlocking(Builders.kt:59)
+  at com.cubedemo.shop.sync.CartSyncService.onStartCommand(CartSyncService.kt:37)
+  at android.app.ActivityThread.handleServiceArgs(ActivityThread.java:4912)
+  at android.os.Handler.dispatchMessage(Handler.java:106)
+  at android.os.Looper.loop(Looper.java:294)
+  at android.app.ActivityThread.main(ActivityThread.java:8177)
+
+"OkHttp Dispatcher" prio=5 tid=26 Native
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x13c5a2d0 self=0xb400007a1c3e84c0
+  at libcore.io.Linux.recvfrom(Native method)
+  at okhttp3.internal.http1.Http1ExchangeCodec.readResponseHeaders(Http1ExchangeCodec.kt:180)
+  at com.cubedemo.shop.sync.CartApi.pull(CartApi.kt:29)
+  at java.lang.Thread.run(Thread.java:1012)`,
+  },
+  {
+    weight: 4, importance: 'SERVICE', app_state: 'background',
+    description: 'Broadcast of Intent { act=android.net.conn.CONNECTIVITY_CHANGE flg=0x4200010 cmp=com.cubedemo.shop/.sync.NetworkChangeReceiver }',
+    dump: `"main" prio=5 tid=1 Waiting
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x72f1c4a8 self=0xb400007a1c2e7be0
+  at jdk.internal.misc.Unsafe.park(Native method)
+  at java.util.concurrent.CountDownLatch.await(CountDownLatch.java:235)
+  at android.app.SharedPreferencesImpl$EditorImpl.commit(SharedPreferencesImpl.java:602)
+  at com.cubedemo.shop.sync.PendingCartStore.markOnline(PendingCartStore.kt:41)
+  at com.cubedemo.shop.sync.NetworkChangeReceiver.onReceive(NetworkChangeReceiver.kt:22)
+  at android.app.ActivityThread.handleReceiver(ActivityThread.java:4632)
+  at android.os.Handler.dispatchMessage(Handler.java:106)
+  at android.os.Looper.loop(Looper.java:294)
+  at android.app.ActivityThread.main(ActivityThread.java:8177)
+
+"queued-work-looper" prio=5 tid=19 Native
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x13c1f7e8 self=0xb400007a1c3b90a0
+  at libcore.io.Linux.fsync(Native method)
+  at android.system.Os.fsync(Os.java:255)
+  at android.app.SharedPreferencesImpl.writeToFile(SharedPreferencesImpl.java:812)
+  at android.os.Looper.loop(Looper.java:294)
+  at android.os.HandlerThread.run(HandlerThread.java:67)`,
+  },
+]
+
+/** The one of `kinds` a draw `u` lands on, each as likely as its weight. */
+function byWeight(kinds, u) {
+  let left = u * kinds.reduce((sum, k) => sum + k.weight, 0)
+  return kinds.find(k => (left -= k.weight) < 0) ?? kinds[0]
+}
 
 /* ---- sessions ---- */
 
@@ -283,19 +463,28 @@ const ANR_THREAD_DUMP = `"main" prio=5 tid=1 Blocked
 // identity word are the session's slot (which also cycles its journey, so a
 // small window still has every journey and every event type they emit); the
 // top four say whether it was forced to show a rare record.
-const SCENARIO = { natural: 0, crash: 1, anr: 2, install: 3, paymentOutage: 4 }
+//
+// `calm` and `outage` force no record. They are the slot's natural session with
+// the outage settled, none of it or all of it, wherever in time it is put. The
+// Mobile page counts over those two, so a request it counted can be built again
+// from its id with the answer it was counted for.
+const SCENARIO = { natural: 0, crash: 1, anr: 2, install: 3, paymentOutage: 4, calm: 5, outage: 6 }
 const JOURNEYS = ['browse', 'search', 'cart', 'checkout', 'promo']
 
+/** How many sessions a scenario can tell apart: the slot's twelve bits. */
+const SLOTS = 4096
 const wordOf = (scenario, slot) => ((scenario & 0xf) << 12) | (slot & 0xfff)
 
 function sessionContext(word, startMs) {
   // Content is seeded by the word alone, so where a session sits in time moves
   // nothing but its clock and the incident it meets; ids are hashed off the
   // start too, so two windows' sessions in the same slot are different visits.
-  const rnd = seededRnd(hashStr(`mob:${word}`) % 233280)
-  const idRnd = seededRnd(hashStr(`mob:${word}:${BASE_MS - startMs}`) % 233280)
-  const forced = word >> 12
+  const asked = word >> 12
   const slot = word & 0xfff
+  const settled = asked === SCENARIO.calm || asked === SCENARIO.outage
+  const forced = settled ? SCENARIO.natural : asked
+  const rnd = seededRnd(hashStr(`mob:${settled ? wordOf(SCENARIO.natural, slot) : word}`) % 233280)
+  const idRnd = seededRnd(hashStr(`mob:${word}:${BASE_MS - startMs}`) % 233280)
 
   // Always drawn, whatever the word says, so a forced session's later draws
   // line up with a natural one's.
@@ -306,28 +495,41 @@ function sessionContext(word, startMs) {
         : r < 0.075 ? SCENARIO.install
           : SCENARIO.natural
 
+  // One draw picks the crash or the freeze, and the platform follows from it.
   const rp = rnd()
-  const platform = scenario === SCENARIO.crash ? 'ios'
-    : scenario === SCENARIO.anr ? 'android'
+  const rf = rnd()
+  const crash = scenario === SCENARIO.crash ? byWeight(CRASHES, rf) : null
+  const anr = scenario === SCENARIO.anr ? byWeight(ANRS, rf) : null
+  const platform = crash ? crash.platform
+    : anr ? 'android'
       : rp < 0.58 ? 'ios' : 'android'
   const P = PLATFORMS[platform]
-  const crash = scenario === SCENARIO.crash ? CRASHES[Math.floor(rnd() * CRASHES.length)] : (rnd(), null)
   const journey = crash ? crash.journey
     : scenario === SCENARIO.anr || scenario === SCENARIO.paymentOutage ? 'checkout'
       : JOURNEYS[slot % JOURNEYS.length]
   const model = pick(rnd, P.models)
-  const osVersion = pick(rnd, P.osVersions)
-  const appBuild = pick(rnd, APP_BUILDS)
+  // Drawn even where the phone or the crash settles it, so the draws after
+  // these land where they would have.
+  const drawnOs = pick(rnd, P.osVersions)
+  const drawnBuild = pick(rnd, APP_BUILDS)
+  const osVersion = P.osOf?.[model] ?? drawnOs
+  const appBuild = crash?.build ?? drawnBuild
+  const maker = P.makerOf?.[model] ?? P.manufacturer
   const country = pick(rnd, COUNTRIES)
   const connection = pick(rnd, CONNECTIONS)
 
   // Sixteen hex digits, as the agents report them; only the app exit id of an
   // ANR is a UUID.
-  const sessionId = hexId(idRnd, 16)
-  const deviceId = hexId(idRnd, 16)
+  const offset = BASE_MS - startMs
+  const sessionId = shortId(offset, word, SESSION_ID)
+  const deviceId = shortId(offset, word, DEVICE_ID)
 
   return {
-    word, slot, startMs, offset: BASE_MS - startMs, scenario, crash, journey, platform, P, rnd,
+    word, slot, startMs, offset, scenario, crash, anr, journey, platform, P, rnd,
+    // How much of the outage it meets; null is as much as there is where it
+    // stands. One that ends in a crash or a freeze meets none, so that its
+    // timeline up to there is the same wherever it is put.
+    outage: crash || anr || asked === SCENARIO.calm ? 0 : asked === SCENARIO.outage ? 1 : null,
     sessionId,
     exitId: uuid(idRnd),
     processId: String(4000 + Math.floor(idRnd() * 28000)),
@@ -336,9 +538,9 @@ function sessionContext(word, startMs) {
     common: {
       session_id: sessionId,
       device_id: deviceId,
-      device_manufacturer: P.manufacturer,
+      device_manufacturer: maker,
       device_model: model,
-      device_name: P.manufacturer,
+      device_name: maker,
       os_name: P.os_name,
       os_version: osVersion,
       os_major_version: osVersion.split('.')[0],
@@ -363,16 +565,27 @@ function sessionContext(word, startMs) {
 
 const between = (u, [lo, hi]) => lo + u * (hi - lo)
 
+// What a visit adds after its last event: 25 seconds at the least and forty
+// times that at the most, most of them near the low end.
+const READING_SEC = 25
+const READING_SPREAD = 40
+
 /**
  * A session's events, in order, each with its offset from the session's start.
  *
- * The clock only ever advances by gaps drawn from the session's own seed — a
- * request's duration and whether it failed never move the next event — so the
- * timeline is the same wherever the session is placed, up to the one branch
- * the incident decides: a payment the outage failed ends the visit there. Every
- * forced record comes before that branch, which is what lets a forced session
- * be slid back from "now" until its record is inside the window without the
- * record moving within the session.
+ * An event stands where it was recorded, and a request is recorded when it
+ * ends. The clock advances by gaps drawn from the session's own seed, and a
+ * request's duration does not move the next event: most of what an app asks for
+ * loads while the visit goes on. A session that ends in a crash or a freeze is
+ * the exception. It is read event by event on its own page, so there a request
+ * takes its time, and the tap that sent one that waited a minute for nothing is
+ * a minute before it.
+ *
+ * Either way the timeline is the same wherever the session is placed, up to the
+ * one branch the incident decides: a payment the outage failed ends the visit
+ * there. Every forced record comes before that branch, which is what lets a
+ * forced session be slid back from "now" until its record is inside the window
+ * without the record moving within the session.
  */
 function buildSession(word, startMs) {
   const s = sessionContext(word, startMs)
@@ -382,6 +595,7 @@ function buildSession(word, startMs) {
   let screen = `Display Home${P.screenSuffix}`
   let ended = false
   const cart = { items: 0, value: 0 }
+  const waits = Boolean(s.crash || s.anr)
 
   const push = (ev, gap) => {
     at += Math.max(1, Math.round(gap))
@@ -395,8 +609,7 @@ function buildSession(word, startMs) {
     at += Math.max(1, Math.round(gap))
     if (ended) return null
     const target = TARGETS[key]
-    const tMs = s.startMs + at
-    const w = incidentWeight((NOW_MS - tMs) / 60000)
+    const w = s.outage ?? incidentWeight((NOW_MS - s.startMs - at) / 60000)
     const quiet = QUIET_FAILURE[target.category]
     const surge = (target.incident ? INCIDENT_FAILURE.payment : target.category === 'api' ? INCIDENT_FAILURE.api : 0) * w
     let outcome = { code: '200' }
@@ -416,6 +629,7 @@ function buildSession(word, startMs) {
       : outcome.incident
         ? 1500 + d * 3000
         : between(d, target.ms) * (failed ? 1.2 : 1)
+    if (waits) at += Math.round(durMs)
     const ev = {
       kind: 'request', key, target, failed,
       code: outcome.network ? '0' : outcome.code,
@@ -449,7 +663,7 @@ function buildSession(word, startMs) {
   // A crash ends the session where its trigger request failed: the request
   // never got an answer, the app read the missing answer, and the process died.
   const calls = {}
-  const crashFail = () => ({ network: NETWORK_ERRORS.ios[s.crash.network] })
+  const crashFail = () => ({ network: NETWORK_ERRORS[s.platform][s.crash.network] })
   const call = (key, gap) => {
     calls[key] = (calls[key] ?? 0) + 1
     if (s.crash && s.crash.trigger === key && s.crash.nth === calls[key] && !ended) {
@@ -463,7 +677,10 @@ function buildSession(word, startMs) {
 
   /* opening the app */
   if (s.scenario === SCENARIO.install) push({ kind: 'install' }, 0)
-  push({ kind: 'session', timeSinceLoad: (0.6 + rnd() * 1.8).toFixed(3) }, s.scenario === SCENARIO.install ? 40 + rnd() * 200 : 0)
+  // How long the visit goes on after its last event is this draw's; the length
+  // itself is only known once the events are, so it is written at the end.
+  const reading = rnd()
+  push({ kind: 'session' }, s.scenario === SCENARIO.install ? 40 + rnd() * 200 : 0)
   push({ kind: 'launch', name: 'MobileUserAction', actionType: 'AppLaunch' }, 5 + rnd() * 35)
   call('appConfig', 50 + rnd() * 100)
   call(s.scenario === SCENARIO.install ? 'branchInstall' : 'branchOpen', quick())
@@ -529,7 +746,8 @@ function buildSession(word, startMs) {
       // holds the payment lock, and the next tap is never dispatched.
       request(provider, 600 + rnd() * 1800, (v) => ({ code: v < 0.5 ? '400' : '429' }))
       tap('PlaceOrderButton', dwell())
-      push({ kind: 'anr', waitedMs: 5000 + Math.floor(rnd() * 400) }, 5000 + rnd() * 400)
+      rnd()
+      push({ kind: 'anr', anr: s.anr }, 5000 + rnd() * 400)
       ended = true
       return
     }
@@ -579,6 +797,14 @@ function buildSession(word, startMs) {
     if (s.journey === 'checkout') checkout(false)
     else if (rnd() < 0.5) addToCart(productDetail())
   }
+
+  // The session lasts to its last event and then for as long as the last screen
+  // is read: under three minutes for half of them, seventeen at the longest. A
+  // crash or a freeze is the end of the visit, so nothing follows it.
+  const last = events[events.length - 1]
+  const fatal = last.kind === 'crash' || last.kind === 'anr'
+  s.lengthSec = last.at / 1000 + (fatal ? 0 : READING_SEC * READING_SPREAD ** reading)
+  events.find(ev => ev.kind === 'session').timeSinceLoad = s.lengthSec.toFixed(3)
 
   s.events = events
   return s
@@ -637,8 +863,11 @@ function analyticsTrail(s, idx) {
  * Tags are flat strings, and a field the record does not have is absent rather
  * than blank: a crash has no duration, which is a different statement from a
  * request that took no time.
+ *
+ * `placed` is false for what the record says whenever it happened: its fields
+ * with no ids of its own, a third of the work when a hundred thousand are read.
  */
-function recordOf(s, ev, idx) {
+function recordOf(s, ev, idx, placed = true) {
   const tMs = s.startMs + ev.at
   const time = new Date(tMs)
   const head = { service: MOBILE_SERVICE }
@@ -650,8 +879,8 @@ function recordOf(s, ev, idx) {
       head.span_kind = 'client'
       head['event.domain'] = 'nr.mobile'
       head.status_code = 'UNSET'
-      head.trace_id = encodeTraceId(s.offset, s.word, idx)
-      head.span_id = '0000000000000001'
+      head.trace_id = placed ? encodeTraceId(s.offset, s.word, idx) : '-'
+      head.span_id = MOBILE_INSTALL_SPAN
       body = { count: '1' }
       break
     }
@@ -696,13 +925,12 @@ function recordOf(s, ev, idx) {
       break
     }
     case 'request': {
-      const traceId = encodeTraceId(s.offset, s.word, idx)
       const durationNs = Math.round(ev.durMs * 1e6)
       Object.assign(head, {
         span_name: `HTTP ${ev.target.method} ${ev.target.domain}`, span_kind: 'client',
         eventType: ev.failed ? 'MobileRequestError' : 'MobileRequest', category: ev.target.category,
         'event.domain': 'nr.mobile', status_code: ev.code, duration: String(durationNs),
-        trace_id: traceId, span_id: digest(traceId, ['mob-s1', 'mob-s2'], 16),
+        trace_id: placed ? encodeTraceId(s.offset, s.word, idx) : '-', span_id: placed ? shortId(s.offset, s.word, idx) : '-',
       })
       body = {
         statusCode: ev.code,
@@ -750,13 +978,13 @@ function recordOf(s, ev, idx) {
         span_name: 'ANR', span_kind: 'client', eventType: 'ANR', 'cube.eventType': 'ANR', 'event.domain': 'nr.mobile.error',
       })
       body = {
-        description: `Input dispatching timed out (com.cubedemo.shop/com.cubedemo.shop.checkout.CheckoutActivity, Waited ${ev.waitedMs}ms for MotionEvent)`,
+        description: ev.anr.description,
         app_exit_id: s.exitId,
-        app_state: 'foreground',
-        importance: 'FOREGROUND',
+        app_state: ev.anr.app_state,
+        importance: ev.anr.importance,
         process_id: s.processId,
         process_name: 'com.cubedemo.shop',
-        thread_dump: ANR_THREAD_DUMP,
+        thread_dump: ev.anr.dump,
       }
       break
     }
@@ -765,6 +993,7 @@ function recordOf(s, ev, idx) {
   }
 
   const tags = { ...head, ...body, ...s.common, last_interaction: ev.lastInteraction ?? screenSpan(s, 'Home') }
+  if (!placed) return { spanName: tags.span_name, tags }
   const durationNs = tags.duration != null ? Number(tags.duration) : null
   return {
     id: `mob_${s.offset.toString(36)}_${s.word.toString(36)}_${idx}`,
@@ -782,6 +1011,56 @@ function recordOf(s, ev, idx) {
     traceId: tags.trace_id ?? '',
     spanId: tags.span_id ?? '',
     tags,
+  }
+}
+
+/* ---- for the Mobile page ---- */
+
+// The Mobile page counts over the same sessions this index is made of, so its
+// crashes and its devices are the ones a record here opens on. It asks for
+// them through these rather than keeping a second description of the app.
+export {
+  SCENARIO as MOBILE_SCENARIO, TARGETS as MOBILE_TARGETS, CRASHES as MOBILE_CRASHES, ANRS as MOBILE_ANRS,
+  wordOf as mobileWord, sessionContext as mobileIdentity, buildSession as buildMobileSession,
+}
+
+/** The row one event of a built session has in this index. */
+export const mobileRecordAt = (session, idx) => recordOf(session, session.events[idx], idx)
+/** What that row says whenever the session was: its fields, its ids left out. */
+export const mobileFieldsAt = (session, idx) => recordOf(session, session.events[idx], idx, false)
+
+// When each crash was first reported: whole days before today, at an hour of
+// its own. The local calendar's days, so the date read on screen is that many
+// days back whatever the clock did in between.
+let firstSeen = null
+export function mobileFirstSeen(location) {
+  if (!firstSeen) {
+    firstSeen = new Map(CRASHES.map((c, i) => {
+      const sec = Math.floor(noiseAt(23060, i) * 86400)
+      return [c.location, new Date(BASE_TIME.getFullYear(), BASE_TIME.getMonth(), BASE_TIME.getDate() - c.firstSeenDays, 0, 0, sec).getTime()]
+    }))
+  }
+  return firstSeen.get(location) ?? null
+}
+
+/** No minute has more crashes, or more freezes, than this. */
+export const MOBILE_FATALS_PER_MIN = 16
+const FATAL_SEEDS = { crash: [23110, 23111, 23112], anr: [23020, 23021, 23022] }
+
+/**
+ * The app's crashes and freezes are laid out by how long ago they happened, a
+ * minute at a time: how likely minute `k` before now is to hold one more than
+ * its rate, and the `j`th one in it, `ageMs` ago, the end of session `word`.
+ * How many there are is the Mobile page's to say (mobileSamples.js).
+ */
+export const mobileFatalChance = (kind, k) => noiseAt(FATAL_SEEDS[kind][0], k)
+export function mobileFatalAt(kind, k, j) {
+  const slot = k * MOBILE_FATALS_PER_MIN + j
+  return {
+    // A second at the least, so an event is never later than the window's own
+    // now, which is this one with its milliseconds dropped.
+    ageMs: 1000 + Math.floor((k + noiseAt(FATAL_SEEDS[kind][1], slot)) * 60_000),
+    word: wordOf(SCENARIO[kind], Math.floor(noiseAt(FATAL_SEEDS[kind][2], slot) * SLOTS)),
   }
 }
 
@@ -803,10 +1082,11 @@ const LEAD_SEC = 150
 // an ANR (after a 4xx from the payment provider), a first launch (the install
 // record) and a checkout that runs into the outage (a 5xx). Placed at a fixed
 // share of the window, the outage last so a window ending now meets it inside
-// the incident.
+// the incident. The crash and the ANR are the nearest to there of those the
+// Mobile page counts, so the two pages speak of the same ones.
 const FORCED = [
-  { scenario: SCENARIO.crash, at: 0.2 },
-  { scenario: SCENARIO.anr, at: 0.45 },
+  { scenario: SCENARIO.crash, at: 0.2, fatal: 'crash' },
+  { scenario: SCENARIO.anr, at: 0.45, fatal: 'anr' },
   { scenario: SCENARIO.install, at: 0.68 },
   { scenario: SCENARIO.paymentOutage, at: 0.86 },
 ]
@@ -822,9 +1102,37 @@ const FORCED_RECORD = {
   [SCENARIO.paymentOutage]: ev => ev.kind === 'request' && ev.key === 'payment' && ev.failed,
 }
 
+// A minute whose chance is above this holds one at any hour of the day, however
+// quiet: a freeze is the rarer, one every other minute.
+const SURE = 0.75
+// Room for the failed request in front of it.
+const LEAD_MS = 90_000
+
+/** The session of the crash or freeze nearest to `want` that is sure to have happened, or null. */
+function fatalSession({ scenario, fatal: kind }, want, startMs, endMs) {
+  const minuteOf = ms => Math.floor((BASE_MS - ms) / 60_000)
+  const found = (k) => {
+    if (k < 0 || mobileFatalChance(kind, k) < SURE) return null
+    const { ageMs, word } = mobileFatalAt(kind, k, 0)
+    const t = BASE_MS - ageMs
+    if (t < startMs + LEAD_MS || t >= endMs) return null
+    const s = buildSession(word, t)
+    if (s.crash && t < mobileFirstSeen(s.crash.location)) return null
+    return buildSession(word, t - s.events.find(FORCED_RECORD[scenario]).at)
+  }
+  const reach = Math.ceil((endMs - startMs) / 60_000)
+  for (let off = 0; off <= reach; off++) {
+    const s = found(minuteOf(want) + off) ?? found(minuteOf(want) - off)
+    if (s) return s
+  }
+  return null
+}
+
 function forcedSessions(startMs, endMs) {
   const out = []
   FORCED.forEach((f, k) => {
+    const own = f.fatal && fatalSession(f, startMs + f.at * (endMs - startMs), startMs, endMs)
+    if (own) return out.push(own)
     const word = wordOf(f.scenario, FORCED_SLOT + k)
     // The timeline up to the forced record does not depend on where the
     // session sits, so one build at any start says how far in it falls.
@@ -833,7 +1141,7 @@ function forcedSessions(startMs, endMs) {
     const reach = (target?.at ?? 0) + 5000
     const want = Math.floor(startMs + f.at * (endMs - startMs))
     const at = Math.max(startMs, Math.min(want, endMs - reach))
-    out.push(buildSession(word, at))
+    return out.push(buildSession(word, at))
   })
   return out
 }
@@ -885,6 +1193,25 @@ export function mobileRecordForTraceId(id) {
   if (s.startMs + ev.at >= NOW_MS) return null
   const row = recordOf(s, ev, ref.idx)
   return row.traceId === id ? row : null
+}
+
+/**
+ * Every record from `startMs` to `endMs` that an id can stand for: one for a
+ * trace or a span, a whole visit for a session or a device. Whatever sixteen
+ * digits say they are, the caller still asks each record for that id.
+ */
+export function mobileRecordsForId(id, startMs, endMs) {
+  if (!/^[0-9a-f]{16}$/.test(id)) {
+    const row = mobileRecordForTraceId(id)
+    return row && row.time >= startMs && row.time < endMs ? [row] : []
+  }
+  const { offset, word, which } = readShortId(id)
+  const s = buildSession(word, BASE_MS - offset)
+  const whole = which === SESSION_ID || which === DEVICE_ID
+  return s.events.flatMap((ev, idx) => {
+    const t = s.startMs + ev.at
+    return t < startMs || t >= endMs || !(whole || idx === which) ? [] : [recordOf(s, ev, idx)]
+  })
 }
 
 /* ---- volume ---- */

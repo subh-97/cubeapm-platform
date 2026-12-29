@@ -119,13 +119,17 @@ export function getMobileFieldValue(row, field) {
 /**
  * Columns the table opens with: the span table's, in its order, then the one
  * column prod adds for this index. `link` tells the shared cell how a value
- * leads somewhere — `trace` opens the request's trace, `filter` narrows the
- * results to it (prod links crash_location to the Mobile page's Crashes tab,
- * which this product does not have yet).
+ * leads somewhere: `trace` opens the request's trace, and `page` leaves for
+ * another page, here the crash on the Mobile page's Crashes tab, as prod's
+ * link does.
  */
 export const MOBILE_COLUMNS = [
   ...SPAN_COLUMNS,
-  { key: 'crash_location', label: 'crash_location', width: 320, link: 'filter', linkTitle: 'Show every crash at this location' },
+  {
+    key: 'crash_location', label: 'crash_location', width: 320,
+    link: 'page', linkTitle: 'Open this crash in Mobile',
+    linkFor: v => ({ view: 'mobile', tab: 'crashes', crash_location: v }),
+  },
 ]
 
 const MOBILE_COLUMN_META = Object.fromEntries(MOBILE_COLUMNS.map(c => [c.key, c]))

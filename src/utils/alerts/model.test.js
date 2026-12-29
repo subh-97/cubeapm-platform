@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { alertsSeed, ruleDefsFor, evaluateRules, ruleHistory, ALERTS_NOW } from '@/data/alerts'
-import { ruleView, sortRules, countRules, ruleFacets, ruleScope, ruleMetric, ALERT_ORDER } from './model.js'
+import { ruleView, sortRules, countRules, ruleFacets, ruleScope, ruleMetric, ruleManagedBy, ALERT_ORDER } from './model.js'
 
 const state = alertsSeed()
 const defs = ruleDefsFor(state)
@@ -57,9 +57,10 @@ test('scope is derived, from production\'s own query too, though Explore cannot 
 
 test('what a rule measures, and the unit its threshold is in', () => {
   const m = id => { const x = v.get(id); return `${x.metric}|${x.unit}` }
-  assert.deepEqual([437, 501, 502, 504, 510, 514, 515, 9011, 426].map(m), [
-    'Error %|%', 'Error %|%', 'p90 latency|ms', 'Log count|count', 'RPM|rpm', 'Memory|MB', 'CPU|%', 'Burn rate|x', 'Monitor up|null',
+  assert.deepEqual([437, 501, 502, 504, 510, 514, 515, 9011, 9013, 426].map(m), [
+    'Error %|%', 'Error %|%', 'p90 latency|ms', 'Log count|count', 'RPM|rpm', 'Memory|MB', 'CPU|%', 'Error budget burn rate|x', 'Latency budget burn rate|x', 'Monitor up|null',
   ])
+  assert.deepEqual(ruleMetric({ query: 'max(cube_synthetic_monitor_error{id="15"}) == 1', datasource: 'prometheus' }), { metric: 'Monitor unreachable', unit: null })
   assert.deepEqual(ruleMetric({ query: '(sum(x)) > 3', datasource: 'prometheus' }), { metric: 'Value', unit: null })
   // A grouped count is still a count, and the templates' measures have names.
   const of = (query, datasource = 'prometheus') => ruleMetric({ query, datasource })
@@ -90,7 +91,16 @@ test('rules other modules manage say which, and the SLO\'s cannot be edited here
   assert.equal(v.get(426).readonly, false, 'synthetic rules stay editable (Q6)')
   assert.deepEqual(v.get(9011).managedBy, { kind: 'slo', sloId: 1, service: 'payment-service', endpoint: 'POST /v1/payments', objective: 'error', speed: 'fast' })
   assert.equal(v.get(9011).readonly, true)
+  assert.equal(v.get(9013).managedBy.objective, 'latency')
   assert.equal(v.get(501).managedBy, null)
+})
+
+test('a monitor\'s rule is tied to it by the id its query names, on either metric, and to nothing when it names no one', () => {
+  const monitors = [{ id: 15, name: 'Docs' }]
+  const of = query => ruleManagedBy({ query, labels: { kind: 'synthetic' } }, { monitors })
+  assert.deepEqual(of('max(cube_synthetic_monitor_error{id="15"}) by (id) == 1'), { kind: 'synthetic', monitorId: 15, monitorName: 'Docs' })
+  assert.deepEqual(of('max(cube_synthetic_monitor{id="99"}) by (id) == 0'), { kind: 'synthetic', monitorId: 99, monitorName: null }, 'deleted since')
+  assert.deepEqual(of('min(cube_synthetic_monitor{group="Shop"}) by (name) == 0'), { kind: 'synthetic', monitorId: null, monitorName: null })
 })
 
 test('one instance per series, at its worst tier, against the threshold it crossed', () => {

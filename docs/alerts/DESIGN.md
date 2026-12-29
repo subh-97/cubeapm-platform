@@ -271,7 +271,8 @@ down from the top at the user's request, 2026-12-02):
   Any / On / Off at the user's request, 2026-12-02), Has receiver, Muted now, Notification
   grouping;
 - **a text box** (`FacetText`): Query contains (substring);
-- **a section per tag key** (`tag.<key>`): the rule's own labels.
+- **a section per tag key** (`tag.<key>`): the rule's own labels and its alerts', each value whole
+  ("Payment API health" is one value, not three, since 2026-12-28).
 Four **quick chips** sit above the list: Firing, Switched off, No receiver, Muted now. There is **no
 separate Severity filter** — State is that dimension. Counts still sit over every rule and keep a
 seeded value at 0. Old links keep working: the old facet keys fold onto the rail's (`status`→
@@ -1407,6 +1408,11 @@ opened in Rules all selected, and the bulk bar's Contact points… moved them at
 came out on review (2026-10-23), so the link is "Show them in Rules" again and the refusal reads
 "Used by 3 rules: move them to another contact point first."
 
+**Revised 2026-12-28:** an SLO that sends its burn-rate alerts to a receiver group is a user of it
+too: "Used by 3 rules and 1 SLO", the SLO a link to its drawer. It is counted once, not as the rules
+it generates, which the Rules tab does not list; and it counts with its alerts off, because it keeps
+its receivers and the store refuses the delete.
+
 ## D10. Suppression: Snooze, Mute schedules and Pause, each defined once
 
 | | What it is | Where it is set | How it shows |
@@ -1645,7 +1651,8 @@ filtered by Status (ALL / SUCCESS / ERROR / MUTE / SNOOZE) and Alert.
   (`alertPayloadForExplore`).
 - **Home.** A nudge about the worst firing rule: a card filled with the panel tint, no outline or shadow, the
   severity in a tinted icon and the facts' own words rather than a red bar, the rule's name, its value
-  against its threshold and for how long on a line of their own, and Open rule. Nothing while
+  against its threshold (the condition it met, where there is no multiple: "critical when equal to
+  0") and for how long on a line of their own, and Open rule. Nothing while
   nothing fires. *Revised 2026-10-23:* the "Alerts firing" pill and the coverage line ("Alert rules
   watch 6 of 7 services", with the missing service's rule) came out on review, Home's summary strip
   with them, and the red banner became this nudge.
@@ -1828,8 +1835,9 @@ Two kinds of rule are created outside the editor. Both are in v1 (decided at sig
 - **In the list** they carry a "Synthetic" source chip and "From monitor <name>".
 - **They can be edited here, as in production.** The editor opens with a one-line note: "Created
   from the monitor 'Docs'. Changes apply to this rule only."
-- **Waits for Monitors.** The monitor-side entry point, the bell that lists a monitor's rules,
-  arrives with the Monitors page, which is not built yet.
+- **From the monitor's side** (built 2026-12). The alert button on `/synthetic` and on a monitor's
+  page lists the rules that watch it, each with its state, and creates one when there are none.
+  The rule page's "Open monitor" goes back (`docs/decisions/monitors-page.md`).
 
 **SLO burn-rate rules.**
 
@@ -1839,7 +1847,7 @@ Two kinds of rule are created outside the editor. Both are in v1 (decided at sig
 - **Revised 2026-11-26: they are left off the Rules tab.** They belong to their SLO, so the Rules
   tab (`RulesTab`, `isSloRule`) filters them out of the list, the firing band, the timeline and the
   facet counts; the Source facet no longer offers "SLO". They keep their own rule page (reached by
-  URL, and by the SLO page once it exists), where the data is unchanged. This supersedes the "appear
+  URL, and from the SLO they belong to), where the data is unchanged. This supersedes the "appear
   in Rules, read-only" treatment below, which held until then.
 - **How they read where they still appear (the rule page):**
   - an "SLO" source chip and "From the SLO for <service> <endpoint>";
@@ -1847,11 +1855,11 @@ Two kinds of rule are created outside the editor. Both are in v1 (decided at sig
   - fast burn reads Critical and slow burn reads Warning, following production's own copy ("deliver
     critical alerts (when budget is being consumed fast)", "non-critical alerts (when … slowly)").
 - **What you can do with them.** Snooze, because it holds notifications, not configuration.
-  Notification history. "Edit in SLO", disabled with "The SLO page comes later" until that page
-  exists. No Pause, Edit, Clone or Delete, because those would contradict the SLO's own switch.
+  Notification history. "Edit in SLO", a link to the SLO's drawer
+  (`/slo?tab=…&service=…&endpoint=…`). No Pause, Edit, Clone or Delete, because those would contradict the SLO's own switch.
 - **Data.** The prototype derives them from seeded SLO configs in production's `/slos` shape; the
-  evaluator still fires payment-service's fast burn during the incident, so the data is ready for a
-  dedicated SLO page even though the Rules tab no longer shows it. Integration needs the backend to
+  evaluator still fires payment-service's fast burn during the incident, and the SLO page
+  (`docs/decisions/slo-page.md`) shows it where the Rules tab no longer does. Integration needs the backend to
   expose them; see PLAN.md, "Needs from the backend".
 
 ## Decisions taken at sign-off (2026-10-15)
